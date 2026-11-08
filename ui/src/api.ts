@@ -1005,6 +1005,9 @@ export type CurrencyExposure = {
 };
 
 export type GeoRadarResult = {
+  sectors: { sector: string; value_minor: number; percentage: number }[];
+  sector_coverage_pct: number;
+  sources: { isin: string; name: string; as_of: string; source_url: string }[];
   regions: GeoExposure[];
   countries: GeoExposure[];
   currencies: CurrencyExposure[];
@@ -1017,6 +1020,9 @@ export type GeoRadarResult = {
 export async function getGeoRadar(includeCash = false): Promise<GeoRadarResult> {
   const res = await summaryClient.getGeoRadar({ includeCash });
   return {
+    sectors: res.sectors.map(s => ({ sector: s.sector, value_minor: Number(s.valueMinor), percentage: s.percentage })),
+    sector_coverage_pct: res.sectorCoveragePct,
+    sources: res.sources.map(s => ({ isin: s.isin, name: s.name, as_of: s.asOf, source_url: s.sourceUrl })),
     current_eur_usd_rate: Number(res.currentEurUsdRate),
     current_eur_usd_observed_on: res.currentEurUsdObservedOn ?? '',
     current_eur_usd_source_url: res.currentEurUsdSourceUrl ?? '',

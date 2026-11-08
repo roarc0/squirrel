@@ -66,3 +66,68 @@ func TestGeoRadarRestoresEstimatedLookThrough(t *testing.T) {
 		t.Fatalf("invented geography: %+v", r)
 	}
 }
+
+func TestGeoRadarReportedWeightsAndHedges(t *testing.T) {
+	accounts := []Account{{ID: 1, Currency: "EUR", BalanceMinor: 90000}, {ID: 2, Currency: "EUR", Archived: true}}
+	holdings := []Holding{{AccountID: 1, InstrumentID: 1, ValueMinor: 10000}, {AccountID: 1, InstrumentID: 2, ValueMinor: 10000}, {AccountID: 2, InstrumentID: 1, ValueMinor: 999999}}
+	instruments := map[int64]Instrument{
+		1: {AssetClass: "equity", IndexName: "FTSE Global All Cap", Composition: &InstrumentComposition{
+			Countries: []ExposureWeight{{"United States", 6000}, {"Japan", 1000}, {"Other", 3000}},
+			Sectors:   []ExposureWeight{{"Technology", 3500}, {"Finance", 2000}, {"Other", 4500}},
+		}},
+		2: {AssetClass: "bond", Name: "Global Aggregate Bond EUR Hedged", CurrencyHedged: true, Composition: &InstrumentComposition{Countries: []ExposureWeight{{"United States", 4000}, {"France", 6000}}}},
+	}
+	for _, cash := range []bool{false, true} {
+		r := CalculateGeoRadar(accounts, holdings, instruments, 0, cash)
+		if r.SectorCoveragePct != 50 || len(r.Sectors) != 3 || r.Sectors[0].ValueMinor != 4500 || r.Sectors[0].Percentage != 22.5 {
+			t.Fatalf("missing sector data was guessed or cash changed coverage: %+v", r)
+		}
+		var total int64
+		var hedged bool
+		for _, c := range r.Currencies {
+			total += c.ValueMinor
+			if c.IsHedged {
+				hedged = c.Currency == "EUR" && c.ValueMinor == 10000 && c.FXImpact5PctMinor == 0
+			}
+		}
+		want := int64(20000)
+		if cash {
+			want += 90000
+		}
+		if total != want || !hedged {
+			t.Fatalf("incorrect FX exposure: %+v", r.Currencies)
+		}
+	}
+	for _, tc := range []struct {
+		name, currency string
+		hedged         bool
+	}{
+		{"Global Bond EUR Hedged", "EUR", true},
+		{"Global Bond (USD Hedged)", "USD", true},
+		{"Global Bond EUR-Hedged", "EUR", true},
+		{"Global Bond", "UNKNOWN", true},
+		{"Global Bond USD Unhedged", "UNKNOWN", false},
+	} {
+		instruments[2] = Instrument{Name: tc.name, AssetClass: "bond", CurrencyHedged: tc.hedged, FundCurrency: "EUR", Composition: &InstrumentComposition{Countries: []ExposureWeight{{"United States", 10000}}}}
+		r := CalculateGeoRadar(accounts, holdings[1:2], instruments, 0, false)
+		if len(r.Currencies) != 1 || r.Currencies[0].Currency != tc.currency || len(r.Sectors) != 0 {
+			t.Fatalf("%s: invented currency/sector data: %+v", tc.name, r)
+		}
+	}
+	// Partial data stays partial; tiny holdings cannot produce negative remainders.
+	instruments[1] = Instrument{AssetClass: "equity", Composition: &InstrumentComposition{Countries: []ExposureWeight{{"United States", 6000}}, Sectors: []ExposureWeight{{"Technology", 3500}}}}
+	for _, value := range []int64{1, 7, 10001} {
+		holdings[0].ValueMinor = value
+		r := CalculateGeoRadar(accounts, holdings[:1], instruments, 0, false)
+		var total int64
+		for _, c := range r.Countries {
+			if c.ValueMinor < 0 {
+				t.Fatal("negative allocation")
+			}
+			total += c.ValueMinor
+		}
+		if total != value || r.SectorCoveragePct > 36 {
+			t.Fatalf("inflated partial allocation: %+v", r)
+		}
+	}
+}

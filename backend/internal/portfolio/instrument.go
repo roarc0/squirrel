@@ -34,31 +34,45 @@ const (
 )
 
 type Instrument struct {
-	ID                    int64  `json:"id,omitempty"`
-	ISIN                  string `json:"isin"`
-	Name                  string `json:"name"`
-	Ticker                string `json:"ticker,omitempty"`
-	InstrumentType        string `json:"instrument_type"`
-	Provider              string `json:"provider,omitempty"`
-	IndexName             string `json:"index_name,omitempty"`
-	InvestmentFocus       string `json:"investment_focus,omitempty"`
-	AssetClass            string `json:"asset_class,omitempty"`
-	Strategy              string `json:"strategy,omitempty"`
-	CurrencyHedged        bool   `json:"currency_hedged"`
-	Starred               bool   `json:"starred"`
-	DataStatus            string `json:"data_status"`
-	Distribution          string `json:"distribution"`
-	Replication           string `json:"replication"`
-	Domicile              string `json:"domicile,omitempty"`
-	FundCurrency          string `json:"fund_currency"`
-	TERBPS                int64  `json:"ter_bps"`
-	FundSizeMillion       int64  `json:"fund_size_million"`
-	InceptionDate         string `json:"inception_date,omitempty"`
-	TrackingDifferenceBPS *int64 `json:"tracking_difference_bps"`
-	TrackingErrorBPS      *int64 `json:"tracking_error_bps"`
-	UCITS                 bool   `json:"ucits"`
-	SourceURL             string `json:"source_url,omitempty"`
-	RefreshedAt           string `json:"refreshed_at,omitempty"`
+	ID                    int64                  `json:"id,omitempty"`
+	ISIN                  string                 `json:"isin"`
+	Name                  string                 `json:"name"`
+	Ticker                string                 `json:"ticker,omitempty"`
+	InstrumentType        string                 `json:"instrument_type"`
+	Provider              string                 `json:"provider,omitempty"`
+	IndexName             string                 `json:"index_name,omitempty"`
+	InvestmentFocus       string                 `json:"investment_focus,omitempty"`
+	AssetClass            string                 `json:"asset_class,omitempty"`
+	Strategy              string                 `json:"strategy,omitempty"`
+	CurrencyHedged        bool                   `json:"currency_hedged"`
+	Starred               bool                   `json:"starred"`
+	DataStatus            string                 `json:"data_status"`
+	Distribution          string                 `json:"distribution"`
+	Replication           string                 `json:"replication"`
+	Domicile              string                 `json:"domicile,omitempty"`
+	FundCurrency          string                 `json:"fund_currency"`
+	TERBPS                int64                  `json:"ter_bps"`
+	FundSizeMillion       int64                  `json:"fund_size_million"`
+	InceptionDate         string                 `json:"inception_date,omitempty"`
+	TrackingDifferenceBPS *int64                 `json:"tracking_difference_bps"`
+	TrackingErrorBPS      *int64                 `json:"tracking_error_bps"`
+	UCITS                 bool                   `json:"ucits"`
+	SourceURL             string                 `json:"source_url,omitempty"`
+	RefreshedAt           string                 `json:"refreshed_at,omitempty"`
+	Composition           *InstrumentComposition `json:"composition,omitempty"`
+}
+
+// InstrumentComposition contains only weights published by the profile source.
+type InstrumentComposition struct {
+	Countries []ExposureWeight `json:"countries,omitempty"`
+	Sectors   []ExposureWeight `json:"sectors,omitempty"`
+	AsOf      string           `json:"as_of,omitempty"`
+	SourceURL string           `json:"source_url"`
+}
+
+type ExposureWeight struct {
+	Name      string `json:"name"`
+	WeightBPS int64  `json:"weight_bps"`
 }
 
 func ValidateInstrument(instrument Instrument) error {

@@ -23,7 +23,23 @@ type CurrencyExposureItem struct {
 	FXImpact5PctMinor int64   `json:"fx_impact_5pct_minor"`
 }
 
+type SectorExposureItem struct {
+	Sector     string  `json:"sector"`
+	ValueMinor int64   `json:"value_minor"`
+	Percentage float64 `json:"percentage"`
+}
+
+type ExposureSource struct {
+	ISIN      string `json:"isin"`
+	Name      string `json:"name"`
+	AsOf      string `json:"as_of"`
+	SourceURL string `json:"source_url"`
+}
+
 type GeoRadarResult struct {
+	Sectors           []SectorExposureItem   `json:"sectors"`
+	SectorCoveragePct float64                `json:"sector_coverage_pct"`
+	Sources           []ExposureSource       `json:"sources"`
 	Regions           []GeoExposureItem      `json:"regions"`
 	Countries         []GeoExposureItem      `json:"countries"`
 	Currencies        []CurrencyExposureItem `json:"currencies"`
@@ -51,6 +67,9 @@ func CalculateGeoRadar(accounts []Account, holdings []Holding, instruments map[i
 	countryMap := make(map[string]*GeoExposureItem)
 	regionMap := make(map[string]*GeoExposureItem)
 	currencyMap := make(map[string]*CurrencyExposureItem)
+	sectorMap := make(map[string]int64)
+	sources := make(map[int64]bool)
+	var investmentTotal, sectorTotal int64
 	excluded := make(map[string]bool)
 	var total, unknown int64
 	toEUR := func(value int64, currency string) (int64, bool) {
@@ -98,28 +117,77 @@ func CalculateGeoRadar(accounts []Account, holdings []Holding, instruments map[i
 			continue
 		}
 		total += value
+		investmentTotal += value
 		inst := instruments[holding.InstrumentID]
-		weights := resolveWeights(inst)
-		remaining := value
-		for i, w := range weights {
-			portion := int64(math.Round(float64(value) * w.weight))
-			if i == len(weights)-1 {
-				portion = remaining
+		if c := inst.Composition; c != nil {
+			if !sources[holding.InstrumentID] {
+				result.Sources = append(result.Sources, ExposureSource{ISIN: inst.ISIN, Name: inst.Name, AsOf: c.AsOf, SourceURL: c.SourceURL})
+				sources[holding.InstrumentID] = true
 			}
-			remaining -= portion
+			var cumulative, assigned int64
+			for _, sector := range c.Sectors {
+				cumulative += sector.WeightBPS
+				next := int64(math.Round(float64(value) * float64(cumulative) / 10000))
+				sectorMap[sector.Name] += next - assigned
+				sectorTotal += next - assigned
+				assigned = next
+			}
+		}
+		targetCurrency := hedgeCurrency(inst)
+		isHedged := inst.CurrencyHedged || targetCurrency != ""
+		weights := resolveWeights(inst)
+		var cumulative float64
+		var assigned int64
+		for i, w := range weights {
+			cumulative += w.weight
+			next := int64(math.Round(float64(value) * cumulative))
+			if i == len(weights)-1 {
+				next = value
+			}
+			portion := next - assigned
+			assigned = next
+			if portion <= 0 {
+				continue
+			}
 			addExposure(countryMap, w.countryCode, w.countryName, w.region, portion)
 			addRegion(regionMap, w.region, portion)
 			currency := w.currency
-			// A hedge flag alone does not identify the hedge currency.
-			if inst.CurrencyHedged {
+			if inst.AssetClass == "bond" {
+				// Investment focus states denomination; issuer country does not.
 				currency = "UNKNOWN"
+				for _, part := range strings.Split(inst.InvestmentFocus, ",") {
+					if code := strings.TrimSpace(part); code == "EUR" || code == "USD" || code == "GBP" || code == "CHF" || code == "JPY" {
+						currency = code
+						break
+					}
+				}
 			}
-			addCurrency(currencyMap, currency, inst.CurrencyHedged, portion)
+			if isHedged {
+				currency = targetCurrency
+				if currency == "" {
+					currency = "UNKNOWN"
+				}
+			}
+			addCurrency(currencyMap, currency, isHedged, portion)
 			if w.countryCode == "UNKNOWN" {
 				unknown += portion
 			}
 		}
 	}
+	if investmentTotal > 0 {
+		result.SectorCoveragePct = float64(sectorTotal) / float64(investmentTotal) * 100
+		for sector, value := range sectorMap {
+			if value > 0 {
+				result.Sectors = append(result.Sectors, SectorExposureItem{Sector: sector, ValueMinor: value, Percentage: float64(value) / float64(investmentTotal) * 100})
+			}
+		}
+	}
+	sort.Slice(result.Sectors, func(i, j int) bool {
+		if result.Sectors[i].ValueMinor == result.Sectors[j].ValueMinor {
+			return result.Sectors[i].Sector < result.Sectors[j].Sector
+		}
+		return result.Sectors[i].ValueMinor > result.Sectors[j].ValueMinor
+	})
 	if total > 0 {
 		for _, item := range countryMap {
 			item.Percentage = float64(item.ValueMinor) / float64(total) * 100
@@ -146,10 +214,10 @@ func CalculateGeoRadar(accounts []Account, holdings []Holding, instruments map[i
 		return result.Currencies[i].ValueMinor > result.Currencies[j].ValueMinor
 	})
 	if total > 0 {
-		result.Diagnostics = append(result.Diagnostics, Diagnostic{ID: "geo-coverage", Category: "allocation", Severity: SeverityInfo, Title: "Estimated geographic and FX exposure", Message: "Investment breakdowns use static index proxies, not current fund holdings. Currency weights approximate market exposure, not company revenues. Cash geography and unrecognized or hedged investment currencies remain unknown."})
+		result.Diagnostics = append(result.Diagnostics, Diagnostic{ID: "geo-coverage", Category: "allocation", Severity: SeverityInfo, Title: "Estimated geographic and FX exposure", Message: "Published country weights are used where available; other investments use static index estimates. Equity currencies approximate country exposure, not company revenues. Explicit hedge currencies are recognized. Unreported countries, unspecified hedge currencies and cash geography remain unknown."})
 	}
 	if unknown > 0 {
-		result.Diagnostics = append(result.Diagnostics, Diagnostic{ID: "fx-coverage", Category: "allocation", Severity: SeverityInfo, Title: "Partial exposure coverage", Message: "Some investments have no recognized index proxy. Their values remain in the totals as unknown exposure."})
+		result.Diagnostics = append(result.Diagnostics, Diagnostic{ID: "fx-coverage", Category: "allocation", Severity: SeverityInfo, Title: "Partial exposure coverage", Message: "Some investments have no published country weights or recognized index estimate. Their unmapped values remain in the totals as unknown exposure."})
 	}
 	currencies := make([]string, 0, len(excluded))
 	for currency := range excluded {
@@ -163,10 +231,14 @@ func CalculateGeoRadar(accounts []Account, holdings []Holding, instruments map[i
 }
 
 func addExposure(m map[string]*GeoExposureItem, code, name, region string, value int64) {
-	if item, ok := m[code]; ok {
+	key := code
+	if code == "OTHER" {
+		key += "_" + region
+	}
+	if item, ok := m[key]; ok {
 		item.ValueMinor += value
 	} else {
-		m[code] = &GeoExposureItem{
+		m[key] = &GeoExposureItem{
 			CountryCode: code,
 			CountryName: name,
 			Region:      region,
@@ -200,6 +272,9 @@ func addCurrency(m map[string]*CurrencyExposureItem, ccy string, isHedged bool, 
 }
 
 func resolveWeights(inst Instrument) []itemWeight {
+	if weights := reportedCountryWeights(inst); len(weights) > 0 {
+		return weights
+	}
 	isin := strings.ToUpper(inst.ISIN)
 	focus := strings.ToLower(inst.InvestmentFocus + " " + inst.IndexName + " " + inst.Name)
 

@@ -32,7 +32,13 @@ func TestRefreshPersistsAcrossRestart(t *testing.T) {
 	<div data-testid="tl_etf-basics_value_fund-currency">USD</div>
 	<div data-testid="tl_etf-basics_value_launch-date">23 July 2019</div>
 	<div data-testid="tl_etf-basics_value_distribution-policy">Accumulating</div>
-	<table><tr><td>UCITS compliance</td><td>Yes</td></tr></table>`
+	<table><tr><td>UCITS compliance</td><td>Yes</td></tr></table>
+	<table><tr data-testid="etf-holdings_countries_row"><td data-testid="tl_etf-holdings_countries_value_name">United States</td><td data-testid="tl_etf-holdings_countries_value_percentage">60%</td></tr>
+	<tr data-testid="etf-holdings_countries_row"><td data-testid="tl_etf-holdings_countries_value_name">Other</td><td data-testid="tl_etf-holdings_countries_value_percentage">40%</td></tr></table>
+	<table><tr data-testid="etf-holdings_sectors_row"><td data-testid="tl_etf-holdings_sectors_value_name">Technology</td><td data-testid="tl_etf-holdings_sectors_value_percentage">35%</td></tr>
+	<tr data-testid="etf-holdings_sectors_row"><td data-testid="tl_etf-holdings_sectors_value_name">Finance</td><td data-testid="tl_etf-holdings_sectors_value_percentage">20%</td></tr>
+	<tr data-testid="etf-holdings_sectors_row"><td data-testid="tl_etf-holdings_sectors_value_name">Other</td><td data-testid="tl_etf-holdings_sectors_value_percentage">45%</td></tr></table>
+	<div data-testid="tl_etf-holdings_reference-date">As of 31/08/2026</div>`
 	chart := `{"series":[{"date":"2026-09-01","value":{"raw":0}},{"date":"2026-09-02","value":{"raw":1.5}}]}`
 	status, requests := http.StatusOK, 0
 	original := http.DefaultTransport
@@ -56,7 +62,10 @@ func TestRefreshPersistsAcrossRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	saved := instrumentFromProto(lookup.Msg.Instrument)
+	saved, err := st.GetInstrumentByISIN(ctx, lookup.Msg.Instrument.Isin)
+	if err != nil || saved.Composition == nil || len(saved.Composition.Countries) != 2 || len(saved.Composition.Sectors) != 3 || saved.Composition.AsOf != "2026-08-31" {
+		t.Fatalf("composition not collected: %+v %v", saved.Composition, err)
+	}
 	if saved.DataStatus != "enriched" || saved.RefreshedAt == "" {
 		t.Fatalf("refresh not saved: %+v", saved)
 	}
@@ -137,6 +146,30 @@ func TestRefreshPersistsAcrossRestart(t *testing.T) {
 	loaded, err := st.GetInstrumentByISIN(ctx, isin)
 	if err != nil || !reflect.DeepEqual(loaded, saved) {
 		t.Fatalf("profile lost on restart: %+v %v", loaded, err)
+	}
+	account := portfolio.Account{Name: "Broker", Currency: "EUR"}
+	if err := st.SaveAccount(ctx, &account, ""); err != nil {
+		t.Fatal(err)
+	}
+	holding := portfolio.Holding{AccountID: account.ID, InstrumentID: loaded.ID, ValueMinor: 10000, TaxBPS: 2600}
+	if err := st.SaveHolding(ctx, &holding); err != nil {
+		t.Fatal(err)
+	}
+	radar, err := srv.GetGeoRadar(ctx, connect.NewRequest(&portv1.GetGeoRadarRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if radar.Msg.SectorCoveragePct != 100 || len(radar.Msg.Sectors) != 3 || radar.Msg.Sectors[0].ValueMinor != 4500 || len(radar.Msg.Countries) != 2 || radar.Msg.Countries[0].ValueMinor != 6000 || len(radar.Msg.Sources) != 1 || radar.Msg.Sources[0].AsOf != "2026-08-31" {
+		t.Fatalf("composition missing from radar after restart: %v", radar.Msg)
+	}
+	// A manual profile save that has no composition must retain the sourced weights.
+	manual := instrumentFromProto(lookup.Msg.Instrument)
+	if err := st.SaveInstrument(ctx, &manual); err != nil {
+		t.Fatal(err)
+	}
+	preserved, err := st.GetInstrumentByISIN(ctx, isin)
+	if err != nil || !reflect.DeepEqual(preserved.Composition, saved.Composition) {
+		t.Fatalf("composition erased: %+v %v", preserved, err)
 	}
 	requestCount := requests
 	res, err := srv.GetInstrumentPerformance(ctx, connect.NewRequest(&portv1.GetInstrumentPerformanceRequest{Isin: isin}))

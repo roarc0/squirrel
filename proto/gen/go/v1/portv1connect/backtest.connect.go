@@ -40,7 +40,7 @@ const (
 
 // BacktestServiceClient is a client for the v1.BacktestService service.
 type BacktestServiceClient interface {
-	// Stateless historical replay of today's allocations. Resolves saved history
+	// Stateless historical replay of the selected allocations. Resolves saved history
 	// (fetching on first use); never changes holdings, budgets or trades.
 	RunBacktest(context.Context, *connect.Request[v1.RunBacktestRequest]) (*connect.Response[v1.RunBacktestResponse], error)
 }
@@ -77,7 +77,7 @@ func (c *backtestServiceClient) RunBacktest(ctx context.Context, req *connect.Re
 
 // BacktestServiceHandler is an implementation of the v1.BacktestService service.
 type BacktestServiceHandler interface {
-	// Stateless historical replay of today's allocations. Resolves saved history
+	// Stateless historical replay of the selected allocations. Resolves saved history
 	// (fetching on first use); never changes holdings, budgets or trades.
 	RunBacktest(context.Context, *connect.Request[v1.RunBacktestRequest]) (*connect.Response[v1.RunBacktestResponse], error)
 }

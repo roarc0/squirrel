@@ -222,9 +222,17 @@ func (s *Server) GetGeoRadar(ctx context.Context, req *connect.Request[portv1.Ge
 	radar := portfolio.CalculateGeoRadar(accounts, holdings, byID, eurUsdRate, includeCash)
 
 	res := &portv1.GetGeoRadarResponse{
+		SectorCoveragePct:       radar.SectorCoveragePct,
 		CurrentEurUsdRate:       radar.CurrentEURUSDRate,
 		CurrentEurUsdObservedOn: eurUsdObservedOn,
 		CurrentEurUsdSourceUrl:  eurUsdSourceURL,
+	}
+
+	for _, sector := range radar.Sectors {
+		res.Sectors = append(res.Sectors, &portv1.SectorExposure{Sector: sector.Sector, ValueMinor: sector.ValueMinor, Percentage: sector.Percentage})
+	}
+	for _, source := range radar.Sources {
+		res.Sources = append(res.Sources, &portv1.ExposureSource{Isin: source.ISIN, Name: source.Name, AsOf: source.AsOf, SourceUrl: source.SourceURL})
 	}
 
 	for _, r := range radar.Regions {

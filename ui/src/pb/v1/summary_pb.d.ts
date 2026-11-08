@@ -377,6 +377,23 @@ export declare type GetGeoRadarResponse = Message<"v1.GetGeoRadarResponse"> & {
    * @generated from field: string current_eur_usd_source_url = 7;
    */
   currentEurUsdSourceUrl: string;
+
+  /**
+   * @generated from field: repeated v1.SectorExposure sectors = 8;
+   */
+  sectors: SectorExposure[];
+
+  /**
+   * Reported sector weights as a percentage of included investments, excluding cash.
+   *
+   * @generated from field: double sector_coverage_pct = 9;
+   */
+  sectorCoveragePct: number;
+
+  /**
+   * @generated from field: repeated v1.ExposureSource sources = 10;
+   */
+  sources: ExposureSource[];
 };
 
 /**
@@ -384,6 +401,65 @@ export declare type GetGeoRadarResponse = Message<"v1.GetGeoRadarResponse"> & {
  * Use `create(GetGeoRadarResponseSchema)` to create a new message.
  */
 export declare const GetGeoRadarResponseSchema: GenMessage<GetGeoRadarResponse>;
+
+/**
+ * @generated from message v1.SectorExposure
+ */
+export declare type SectorExposure = Message<"v1.SectorExposure"> & {
+  /**
+   * @generated from field: string sector = 1;
+   */
+  sector: string;
+
+  /**
+   * @generated from field: int64 value_minor = 2;
+   */
+  valueMinor: bigint;
+
+  /**
+   * Percentage of included investments, excluding cash; missing data is not rescaled.
+   *
+   * @generated from field: double percentage = 3;
+   */
+  percentage: number;
+};
+
+/**
+ * Describes the message v1.SectorExposure.
+ * Use `create(SectorExposureSchema)` to create a new message.
+ */
+export declare const SectorExposureSchema: GenMessage<SectorExposure>;
+
+/**
+ * @generated from message v1.ExposureSource
+ */
+export declare type ExposureSource = Message<"v1.ExposureSource"> & {
+  /**
+   * @generated from field: string isin = 1;
+   */
+  isin: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string as_of = 3;
+   */
+  asOf: string;
+
+  /**
+   * @generated from field: string source_url = 4;
+   */
+  sourceUrl: string;
+};
+
+/**
+ * Describes the message v1.ExposureSource.
+ * Use `create(ExposureSourceSchema)` to create a new message.
+ */
+export declare const ExposureSourceSchema: GenMessage<ExposureSource>;
 
 /**
  * SummaryService provides aggregated wealth totals, currency summaries, portfolio health diagnostics, and geographic risk exposure.

@@ -108,4 +108,22 @@ message GetGeoRadarResponse {
   double current_eur_usd_rate = 5;
   string current_eur_usd_observed_on = 6;
   string current_eur_usd_source_url = 7;
+  repeated SectorExposure sectors = 8;
+  // Reported sector weights as a percentage of included investments, excluding cash.
+  double sector_coverage_pct = 9;
+  repeated ExposureSource sources = 10;
+}
+
+message SectorExposure {
+  string sector = 1;
+  int64 value_minor = 2;
+  // Percentage of included investments, excluding cash; missing data is not rescaled.
+  double percentage = 3;
+}
+
+message ExposureSource {
+  string isin = 1;
+  string name = 2;
+  string as_of = 3;
+  string source_url = 4;
 }

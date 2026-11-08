@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -14,7 +15,7 @@ var ErrNotFound = errors.New("record not found")
 
 const instrumentSelectColumns = `i.id, i.isin, i.name, i.ticker, i.instrument_type, i.provider, i.index_name, i.investment_focus, i.asset_class, i.strategy, i.currency_hedged,
 	CASE WHEN s.isin IS NOT NULL THEN 1 ELSE 0 END AS starred,
-	i.data_status, i.distribution, i.replication, i.domicile, i.fund_currency, i.ter_bps, i.fund_size_million, i.inception_date, i.tracking_difference_bps, i.tracking_error_bps, i.ucits, i.source_url, i.refreshed_at`
+	i.data_status, i.distribution, i.replication, i.domicile, i.fund_currency, i.ter_bps, i.fund_size_million, i.inception_date, i.tracking_difference_bps, i.tracking_error_bps, i.ucits, i.source_url, i.refreshed_at, i.composition_json`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -23,15 +24,21 @@ type rowScanner interface {
 func scanInstrument(scanner rowScanner) (portfolio.Instrument, error) {
 	var instrument portfolio.Instrument
 	var trackingDifference, trackingError sql.NullInt64
+	var composition sql.NullString
 	if err := scanner.Scan(
 		&instrument.ID, &instrument.ISIN, &instrument.Name, &instrument.Ticker, &instrument.InstrumentType,
 		&instrument.Provider, &instrument.IndexName, &instrument.InvestmentFocus, &instrument.AssetClass,
 		&instrument.Strategy, &instrument.CurrencyHedged, &instrument.Starred, &instrument.DataStatus,
 		&instrument.Distribution, &instrument.Replication, &instrument.Domicile, &instrument.FundCurrency,
 		&instrument.TERBPS, &instrument.FundSizeMillion, &instrument.InceptionDate, &trackingDifference,
-		&trackingError, &instrument.UCITS, &instrument.SourceURL, &instrument.RefreshedAt,
+		&trackingError, &instrument.UCITS, &instrument.SourceURL, &instrument.RefreshedAt, &composition,
 	); err != nil {
 		return portfolio.Instrument{}, err
+	}
+	if composition.Valid {
+		if err := json.Unmarshal([]byte(composition.String), &instrument.Composition); err != nil {
+			return portfolio.Instrument{}, err
+		}
 	}
 	if trackingDifference.Valid {
 		instrument.TrackingDifferenceBPS = &trackingDifference.Int64
@@ -121,9 +128,17 @@ func (s *Store) SaveInstrument(ctx context.Context, instrument *portfolio.Instru
 	if instrument.RefreshedAt == "" {
 		instrument.RefreshedAt = now
 	}
+	var composition any
+	if instrument.Composition != nil {
+		encoded, err := json.Marshal(instrument.Composition)
+		if err != nil {
+			return err
+		}
+		composition = string(encoded)
+	}
 	err := s.db.QueryRowContext(ctx, `
-		INSERT INTO instruments (isin, name, ticker, instrument_type, provider, index_name, investment_focus, asset_class, strategy, currency_hedged, starred, data_status, distribution, replication, domicile, fund_currency, ter_bps, fund_size_million, inception_date, tracking_difference_bps, tracking_error_bps, ucits, source_url, refreshed_at, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO instruments (isin, name, ticker, instrument_type, provider, index_name, investment_focus, asset_class, strategy, currency_hedged, starred, data_status, distribution, replication, domicile, fund_currency, ter_bps, fund_size_million, inception_date, tracking_difference_bps, tracking_error_bps, ucits, source_url, refreshed_at, created_at, updated_at, composition_json)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(isin) DO UPDATE SET name=excluded.name, ticker=excluded.ticker,
 		instrument_type=excluded.instrument_type,
 		provider=excluded.provider,
@@ -139,10 +154,11 @@ func (s *Store) SaveInstrument(ctx context.Context, instrument *portfolio.Instru
 		tracking_difference_bps=excluded.tracking_difference_bps,
 		tracking_error_bps=excluded.tracking_error_bps, ucits=excluded.ucits,
 		source_url=excluded.source_url,
+		composition_json=COALESCE(excluded.composition_json, instruments.composition_json),
 		refreshed_at=excluded.refreshed_at,
 		updated_at=excluded.updated_at
 		WHERE instruments.data_status <> 'enriched' OR excluded.data_status <> 'catalog'
-		RETURNING id, starred`, instrument.ISIN, instrument.Name, instrument.Ticker, instrument.InstrumentType, instrument.Provider, instrument.IndexName, instrument.InvestmentFocus, instrument.AssetClass, instrument.Strategy, instrument.CurrencyHedged, instrument.Starred, instrument.DataStatus, instrument.Distribution, instrument.Replication, instrument.Domicile, instrument.FundCurrency, instrument.TERBPS, instrument.FundSizeMillion, instrument.InceptionDate, instrument.TrackingDifferenceBPS, instrument.TrackingErrorBPS, instrument.UCITS, instrument.SourceURL, instrument.RefreshedAt, now, now).Scan(&instrument.ID, &instrument.Starred)
+		RETURNING id, starred`, instrument.ISIN, instrument.Name, instrument.Ticker, instrument.InstrumentType, instrument.Provider, instrument.IndexName, instrument.InvestmentFocus, instrument.AssetClass, instrument.Strategy, instrument.CurrencyHedged, instrument.Starred, instrument.DataStatus, instrument.Distribution, instrument.Replication, instrument.Domicile, instrument.FundCurrency, instrument.TERBPS, instrument.FundSizeMillion, instrument.InceptionDate, instrument.TrackingDifferenceBPS, instrument.TrackingErrorBPS, instrument.UCITS, instrument.SourceURL, instrument.RefreshedAt, now, now, composition).Scan(&instrument.ID, &instrument.Starred)
 	if errors.Is(err, sql.ErrNoRows) {
 		stored, readErr := s.GetInstrumentByISIN(ctx, instrument.ISIN)
 		if readErr != nil {
@@ -244,7 +260,6 @@ func (s *Store) ReclassifyInstruments(ctx context.Context) (int, int, error) {
 	}
 	return updated, len(instruments), nil
 }
-
 
 func (s *Store) SetInstrumentStarredForUser(ctx context.Context, userID, isin string, starred bool) error {
 	isin = strings.ToUpper(strings.TrimSpace(isin))

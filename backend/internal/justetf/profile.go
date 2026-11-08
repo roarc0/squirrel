@@ -3,8 +3,10 @@ package justetf
 import (
 	"bytes"
 	"context"
+	"encoding/xml"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"net/http"
 	"net/url"
@@ -19,6 +21,7 @@ import (
 )
 
 var numberPattern = regexp.MustCompile(`[0-9]+(?:[,.][0-9]+)*`)
+var compositionCallbackPattern = regexp.MustCompile(`"u"\s*:\s*"([^"\n]*holdingsSection-(?:countries|sectors)-loadMore[^"\n]+)"`)
 
 func (c *Client) fetchProfile(ctx context.Context, client *http.Client, isin string) (portfolio.Instrument, error) {
 	if err := c.waitForProfile(ctx); err != nil {
@@ -130,10 +133,138 @@ func (c *Client) fetchProfile(ctx context.Context, client *http.Client, isin str
 		RefreshedAt:     now,
 	}
 	portfolio.ClassifyInstrument(&etf)
+	countries, sectors := profileWeights(doc, "countries"), profileWeights(doc, "sectors")
+	for _, section := range []struct {
+		kind    string
+		weights *[]portfolio.ExposureWeight
+	}{{"countries", &countries}, {"sectors", &sectors}} {
+		expanded, err := c.expandedProfileWeights(ctx, client, profileURL, body, section.kind)
+		if err != nil {
+			if ctx.Err() != nil {
+				return portfolio.Instrument{}, ctx.Err()
+			}
+			slog.WarnContext(ctx, "using summarized ETF composition", "isin", isin, "section", section.kind, "error", err)
+			if errors.Is(err, ErrRateLimited) {
+				c.backOffProfiles(2 * time.Minute)
+				break
+			}
+			continue
+		}
+		if len(expanded) > 0 {
+			*section.weights = expanded
+		}
+	}
+	if len(countries)+len(sectors) > 0 {
+		asOf, _ := time.Parse("02/01/2006", strings.TrimPrefix(value("tl_etf-holdings_reference-date"), "As of "))
+		etf.Composition = &portfolio.InstrumentComposition{Countries: countries, Sectors: sectors, SourceURL: profileURL}
+		if !asOf.IsZero() {
+			etf.Composition.AsOf = asOf.Format(time.DateOnly)
+		}
+	}
 	if err := portfolio.ValidateInstrument(etf); err != nil {
 		return portfolio.Instrument{}, fmt.Errorf("justETF returned incomplete ETF data: %w", err)
 	}
 	return etf, nil
+}
+
+func (c *Client) expandedProfileWeights(ctx context.Context, client *http.Client, profileURL string, body []byte, kind string) ([]portfolio.ExposureWeight, error) {
+	var callback string
+	for _, match := range compositionCallbackPattern.FindAllSubmatch(body, -1) {
+		if strings.Contains(string(match[1]), "holdingsSection-"+kind+"-") {
+			var err error
+			callback, err = strconv.Unquote(`"` + string(match[1]) + `"`)
+			if err != nil {
+				return nil, err
+			}
+			break
+		}
+	}
+	if callback == "" {
+		return nil, nil
+	}
+	base, err := url.Parse(profileURL)
+	if err != nil {
+		return nil, err
+	}
+	relative, err := url.Parse(callback)
+	if err != nil {
+		return nil, err
+	}
+	address := base.ResolveReference(relative)
+	if address.Scheme != base.Scheme || address.Host != base.Host {
+		return nil, errors.New("justETF composition callback changed origin")
+	}
+	if err := c.waitForProfile(ctx); err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+	requestHeaders(req)
+	req.Header.Set("Referer", profileURL)
+	req.Header.Set("Wicket-Ajax", "true")
+	req.Header.Set("Wicket-Ajax-BaseURL", strings.TrimPrefix(base.RequestURI(), "/"))
+	req.Header.Set("X-Requested-With", "XMLHttpRequest")
+	response, err := do(client, req)
+	if err != nil {
+		return nil, err
+	}
+	var payload struct {
+		Components []string `xml:"component"`
+	}
+	if err := xml.Unmarshal(response, &payload); err != nil {
+		return nil, err
+	}
+	doc, err := html.Parse(strings.NewReader(strings.Join(payload.Components, "\n")))
+	if err != nil {
+		return nil, err
+	}
+	return profileWeights(doc, kind), nil
+}
+
+func profileWeights(doc *html.Node, kind string) []portfolio.ExposureWeight {
+	var weights []portfolio.ExposureWeight
+	var total int64
+	valid := true
+	var walk func(*html.Node)
+	walk = func(node *html.Node) {
+		for _, attr := range node.Attr {
+			if attr.Key != "data-testid" || attr.Val != "etf-holdings_"+kind+"_row" {
+				continue
+			}
+			name := testIDText(node, "tl_etf-holdings_"+kind+"_value_name")
+			raw := testIDText(node, "tl_etf-holdings_"+kind+"_value_percentage")
+			percentage, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSuffix(raw, "%"), ",", "."), 64)
+			if name == "" || !strings.HasSuffix(raw, "%") || err != nil || math.IsNaN(percentage) || math.IsInf(percentage, 0) || percentage < 0 || percentage > 100 {
+				valid = false
+				return
+			}
+			bps := int64(math.Round(percentage * 100))
+			if bps > 0 {
+				weights = append(weights, portfolio.ExposureWeight{Name: name, WeightBPS: bps})
+				total += bps
+			}
+			return
+		}
+		for child := node.FirstChild; child != nil; child = child.NextSibling {
+			walk(child)
+		}
+	}
+	walk(doc)
+	// Published tables can total 100.09%; tolerate at most 0.1% reporting drift.
+	if !valid || total > 10010 {
+		return nil
+	}
+	if total > 10000 {
+		var cumulative, assigned int64
+		for i := range weights {
+			cumulative += weights[i].WeightBPS
+			next := int64(math.Round(float64(cumulative) / float64(total) * 10000))
+			weights[i].WeightBPS, assigned = next-assigned, next
+		}
+	}
+	return weights
 }
 
 func testIDText(node *html.Node, id string) string {
@@ -275,4 +406,3 @@ func detectCurrencyFromName(name string) string {
 	}
 	return "EUR"
 }
-

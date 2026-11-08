@@ -121,3 +121,4 @@ export const RunBacktestResponseSchema = /*@__PURE__*/
  */
 export const BacktestService = /*@__PURE__*/
   serviceDesc(file_v1_backtest, 0);
+

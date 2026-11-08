@@ -99,7 +99,7 @@ export function GeoRadarSection() {
                   </Text>
                 </Stack>
                 <Badge size="lg" color="blue" variant="light">
-                  {data.currencies.length} Currencies
+                  {new Set(data.currencies.filter(c => c.currency !== 'UNKNOWN').map(c => c.currency)).size} Currencies
                 </Badge>
               </Group>
 
@@ -124,6 +124,7 @@ export function GeoRadarSection() {
                       <Badge color={chipColor(c.currency || 'other')} variant="light">{c.percentage.toFixed(1)}%</Badge>
                     </Group>
                     <Text fz="1.6rem" fw={800} mt="xs">{money(c.value_minor, 'EUR')}</Text>
+                    {c.currency === 'UNKNOWN' && <Text size="xs" c="dimmed" mt={4}>{c.is_hedged ? 'Hedge currency is not specified.' : 'Currency weights are unavailable for this portion.'}</Text>}
                     {c.fx_impact_5pct_minor > 0 && (
                       <Text size="xs" c="dimmed" mt={4}>
                         ±5% FX shift: {money(c.fx_impact_5pct_minor, 'EUR')}
@@ -188,12 +189,52 @@ export function GeoRadarSection() {
             </Stack>
           </Paper>
 
+          {data.sectors.length > 0 && (
+            <Paper withBorder radius="lg" p="lg">
+              <Stack gap="md">
+                <Group justify="space-between">
+                  <Text fw={700} fz="lg">Market Sector Distribution</Text>
+                  <Badge color="blue" variant="light">{data.sector_coverage_pct.toFixed(1)}% coverage</Badge>
+                </Group>
+                <Text size="xs" c="dimmed">
+                  Published sector weights, as a share of total investments (excluding cash). Investments without sector data are omitted; “Other” is the source’s grouped remainder.
+                </Text>
+                <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }}>
+                  {data.sectors.map(s => (
+                    <Card key={s.sector} withBorder radius="md" p="md">
+                      <Group justify="space-between">
+                        <Text fw={700}>{s.sector}</Text>
+                        <Badge color={chipColor(s.sector)} variant="light">{s.percentage.toFixed(1)}%</Badge>
+                      </Group>
+                      <Text fz="1.6rem" fw={800} mt="xs">{money(s.value_minor, 'EUR')}</Text>
+                      <Progress value={s.percentage} color={chipColor(s.sector)} size="xs" mt="sm" radius="xl" />
+                    </Card>
+                  ))}
+                </SimpleGrid>
+              </Stack>
+            </Paper>
+          )}
+
+          {data.sources.length > 0 && (
+            <Paper withBorder radius="lg" p="lg">
+              <Stack gap="xs">
+                <Text fw={700}>Country & Sector Data Sources</Text>
+                {data.sources.map(s => (
+                  <Text key={s.isin} size="xs" c="dimmed">
+                    <Anchor href={s.source_url} target="_blank" rel="noreferrer">{s.name}</Anchor>
+                    {s.as_of && ` · As of ${s.as_of}`}
+                  </Text>
+                ))}
+              </Stack>
+            </Paper>
+          )}
+
           {/* Top Country Exposure Table */}
           <Paper withBorder radius="lg" p="lg">
             <Stack gap="md">
               <Group justify="space-between">
                 <Text fw={700} fz="lg">Top Country Exposures</Text>
-                <Badge size="md" color="blue">{data.countries.length} Countries Mapped</Badge>
+                <Badge size="md" color="blue">{data.countries.filter(c => c.country_code !== 'UNKNOWN' && c.country_code !== 'OTHER').length} Countries Mapped</Badge>
               </Group>
               <Table highlightOnHover layout="fixed">
                 <Table.Thead>
@@ -206,7 +247,7 @@ export function GeoRadarSection() {
                 </Table.Thead>
                 <Table.Tbody>
                   {data.countries.map(c => (
-                    <Table.Tr key={c.country_code}>
+                    <Table.Tr key={`${c.country_code}_${c.region}`}>
                       <Table.Td>
                         <Group gap="xs">
                           <Badge color={chipColor(c.country_code || 'other')} size="sm" variant="filled">{c.country_code}</Badge>
@@ -240,7 +281,7 @@ export function GeoRadarView() {
     <ViewShell>
       <SectionHeader
         title="Geographic & Currency Risk Radar"
-        subtitle="Estimated country and currency exposure using index proxies, with unknown holdings shown separately."
+        subtitle="Published country and sector weights where available, with estimated currency exposure and unmapped portions shown separately."
       />
       <GeoRadarSection />
     </ViewShell>
