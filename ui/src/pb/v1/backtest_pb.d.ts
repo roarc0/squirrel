@@ -99,7 +99,7 @@ export declare type RunBacktestRequest = Message<"v1.RunBacktestRequest"> & {
   initialMinor: bigint;
 
   /**
-   * Only for custom allocations; PACs use their saved account budgets.
+   * Custom allocations or the shared monthly deposit for a strategy comparison.
    *
    * @generated from field: int64 monthly_minor = 6;
    */
@@ -128,6 +128,14 @@ export declare type RunBacktestRequest = Message<"v1.RunBacktestRequest"> & {
    * @generated from field: repeated v1.BacktestDraftPlan draft_plans = 10;
    */
   draftPlans: BacktestDraftPlan[];
+
+  /**
+   * Two or three alternatives. Each gets the full initial and monthly amount.
+   * Leave individual draft budgets at zero. No combined portfolio is returned.
+   *
+   * @generated from field: bool compare_strategies = 11;
+   */
+  compareStrategies: boolean;
 };
 
 /**
@@ -309,6 +317,45 @@ export declare type BacktestHoldingPeriod = Message<"v1.BacktestHoldingPeriod"> 
 export declare const BacktestHoldingPeriodSchema: GenMessage<BacktestHoldingPeriod>;
 
 /**
+ * A fresh investment on the first day of a month through the anniversary close,
+ * immediately before the next deposit.
+ *
+ * @generated from message v1.BacktestStart
+ */
+export declare type BacktestStart = Message<"v1.BacktestStart"> & {
+  /**
+   * @generated from field: string start_date = 1;
+   */
+  startDate: string;
+
+  /**
+   * @generated from field: string end_date = 2;
+   */
+  endDate: string;
+
+  /**
+   * @generated from field: int32 years = 3;
+   */
+  years: number;
+
+  /**
+   * @generated from field: double value = 4;
+   */
+  value: number;
+
+  /**
+   * @generated from field: double annualized_return = 5;
+   */
+  annualizedReturn: number;
+};
+
+/**
+ * Describes the message v1.BacktestStart.
+ * Use `create(BacktestStartSchema)` to create a new message.
+ */
+export declare const BacktestStartSchema: GenMessage<BacktestStart>;
+
+/**
  * @generated from message v1.BacktestPortfolio
  */
 export declare type BacktestPortfolio = Message<"v1.BacktestPortfolio"> & {
@@ -418,6 +465,11 @@ export declare type BacktestPortfolio = Message<"v1.BacktestPortfolio"> & {
    * @generated from field: double duration_years = 21;
    */
   durationYears: number;
+
+  /**
+   * @generated from field: repeated v1.BacktestStart starts = 22;
+   */
+  starts: BacktestStart[];
 };
 
 /**

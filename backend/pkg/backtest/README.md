@@ -128,3 +128,9 @@ Formula references: [Sharpe's original discussion](https://web.stanford.edu/~wfs
 [CFA Institute's Sortino note](https://rpc.cfainstitute.org/-/media/documents/code/gips/the-sortino-ratio.pdf),
 [Ulcer Index definition](https://www.tangotools.com/ui/ui.htm), and
 [GIPS performance calculation guidance](https://www.gipsstandards.org/standards/gips-standards-for-firms/gips-standards-handbook-for-firms/).
+
+## Strategy comparisons
+
+The comparison request takes two or three independent draft allocations and one EUR budget. Every strategy receives the same initial amount and monthly deposits over the intersection of all histories. The response omits the combined account. Existing multi-account runs still split the opening investment by budget.
+
+Each eligible first of the month starts a new simulation. A window ends on its 1, 3, 5, 10 or 15 year anniversary, just before that day's contribution. This gives a three-year window exactly 36 deposits plus the opening lump sum. All trades occur at monthly boundaries, so sampling those closes preserves ending wealth and the unitized index. The engine validates every daily observation before sampling. Annualized returns use elapsed days divided by 365.25. Samples overlap and describe the available history only.

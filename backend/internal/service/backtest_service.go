@@ -23,7 +23,7 @@ func (s *Server) RunBacktest(ctx context.Context, req *connect.Request[portv1.Ru
 	invalid := func(err error) (*connect.Response[portv1.RunBacktestResponse], error) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	options := backtest.Options{Rebalance: r.Rebalance, RiskFree: r.RiskFreeRate, Target: r.TargetReturn}
+	options := backtest.Options{CompareStrategies: r.CompareStrategies, Rebalance: r.Rebalance, RiskFree: r.RiskFreeRate, Target: r.TargetReturn}
 	if options.Rebalance == "" {
 		options.Rebalance = "none"
 	}
@@ -138,15 +138,18 @@ func (s *Server) backtestPlans(ctx context.Context, r *portv1.RunBacktestRequest
 	invalid := func(message string) ([]backtest.Plan, error) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New(message))
 	}
+	if r.CompareStrategies && (len(r.DraftPlans) < 2 || len(r.DraftPlans) > 3 || r.InitialMinor+r.MonthlyMinor == 0) {
+		return invalid("compare two or three drafts with a positive shared investment")
+	}
 	if len(r.DraftPlans) > 0 {
-		if r.MonthlyMinor != 0 {
+		if !r.CompareStrategies && r.MonthlyMinor != 0 {
 			return invalid("draft plans use their own monthly budgets")
 		}
 		var plans []backtest.Plan
 		var budget float64
 		seen := map[string]bool{}
 		for _, draft := range r.DraftPlans {
-			if draft.Id == "" || draft.Id == "combined" || len(draft.Id) > 128 || seen[draft.Id] || len(draft.Name) > 200 {
+			if draft == nil || draft.Id == "" || draft.Id == "combined" || len(draft.Id) > 128 || seen[draft.Id] || len(draft.Name) > 200 {
 				return invalid("draft plans need unique IDs and names of at most 200 characters")
 			}
 			seen[draft.Id] = true
@@ -157,11 +160,21 @@ func (s *Server) backtestPlans(ctx context.Context, r *portv1.RunBacktestRequest
 			if plan.Name == "" {
 				plan.Name = "Backtest portfolio"
 			}
+			if r.CompareStrategies {
+				if draft.MonthlyMinor != 0 {
+					return invalid("comparisons use a single shared monthly budget")
+				}
+				plan.Initial = float64(r.InitialMinor) / 100
+				plan.Monthly = float64(r.MonthlyMinor) / 100
+			}
 			for _, a := range draft.Allocations {
-				plan.Allocations = append(plan.Allocations, backtest.Allocation{AssetID: strings.ToUpper(strings.TrimSpace(a.Isin)), Weight: float64(a.WeightBps) / 10000})
+				plan.Allocations = append(plan.Allocations, backtest.Allocation{AssetID: strings.ToUpper(strings.TrimSpace(a.GetIsin())), Weight: float64(a.GetWeightBps()) / 10000})
 			}
 			budget += plan.Monthly
 			plans = append(plans, plan)
+		}
+		if r.CompareStrategies {
+			return plans, nil
 		}
 		for i := range plans {
 			share := 1 / float64(len(plans))
@@ -181,7 +194,7 @@ func (s *Server) backtestPlans(ctx context.Context, r *portv1.RunBacktestRequest
 		}
 		plan := backtest.Plan{ID: "custom", Name: "Custom portfolio", Initial: float64(r.InitialMinor) / 100, Monthly: float64(r.MonthlyMinor) / 100}
 		for _, a := range r.Allocations {
-			plan.Allocations = append(plan.Allocations, backtest.Allocation{AssetID: strings.ToUpper(strings.TrimSpace(a.Isin)), Weight: float64(a.WeightBps) / 10000})
+			plan.Allocations = append(plan.Allocations, backtest.Allocation{AssetID: strings.ToUpper(strings.TrimSpace(a.GetIsin())), Weight: float64(a.GetWeightBps()) / 10000})
 		}
 		return []backtest.Plan{plan}, nil
 	}

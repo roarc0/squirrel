@@ -221,3 +221,35 @@ func TestSimulationValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestFreshStartsMatchIndependentDailyRuns(t *testing.T) {
+	from := time.Date(2008, 1, 16, 0, 0, 0, 0, time.UTC)
+	assets := []Asset{
+		assetHistory("a", from, 6000, func(i int) float64 { return 100 + float64(i)/10 }),
+		assetHistory("b", from, 6000, func(i int) float64 { return 80 + 50*math.Cos(float64(i)/100) }),
+	}
+	plans := []Plan{{ID: "A", Monthly: 123.45, Initial: 700, Allocations: []Allocation{{"a", 0.6}, {"b", 0.25}}}}
+	for _, freq := range []string{"none", "monthly", "annually"} {
+		run, err := Run(assets, plans, Options{CompareStrategies: true, Rebalance: freq})
+		if err != nil {
+			t.Fatal(err)
+		}
+		starts := run.Portfolios[0].Starts
+		if len(starts) < 10 || starts[0].From.Format(time.DateOnly) != "2008-02-01" {
+			t.Fatal("partial start included")
+		}
+		for j, years := range []int{1, 3, 5, 10, 15} {
+			w := starts[5+j]
+			if w.Years != years || !w.From.AddDate(years, 0, 0).Equal(w.To) {
+				t.Fatal(w)
+			}
+			daily, err := Run(assets, plans, Options{Rebalance: freq, Start: w.From, End: w.To})
+			if err != nil {
+				t.Fatal(err)
+			}
+			last := daily.Combined.Days[len(daily.Combined.Days)-1]
+			near(t, w.Value, last.Value-plans[0].Monthly)
+			near(t, w.Annualized, math.Pow(last.Index, 365.25*24/w.To.Sub(w.From).Hours())-1)
+		}
+	}
+}

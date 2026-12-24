@@ -27,9 +27,10 @@ type Plan struct {
 }
 
 type Options struct {
-	Start, End       time.Time // optional inclusive UTC dates
-	Rebalance        string    // none, monthly or annually (calendar boundaries)
-	RiskFree, Target float64   // effective annual fractions
+	CompareStrategies bool
+	Start, End        time.Time // optional inclusive UTC dates
+	Rebalance         string    // none, monthly or annually (calendar boundaries)
+	RiskFree, Target  float64   // effective annual fractions
 }
 
 type Day struct {
@@ -38,6 +39,7 @@ type Day struct {
 }
 
 type Portfolio struct {
+	Starts   []Start
 	ID, Name string
 	Days     []Day
 }

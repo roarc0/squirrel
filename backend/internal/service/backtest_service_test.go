@@ -116,6 +116,29 @@ func TestBacktestAPI(t *testing.T) {
 	if err != nil || lumpSum.Msg.Plans[0].Initial != 300 || lumpSum.Msg.Plans[1].Initial != 300 {
 		t.Fatal("all-lump-sum drafts should split the initial investment equally", err)
 	}
+	compare := &portv1.RunBacktestRequest{CompareStrategies: true, DraftPlans: drafts, InitialMinor: 60000, MonthlyMinor: 12550}
+	alternatives, err := client.RunBacktest(ctx, connect.NewRequest(compare))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if alternatives.Msg.Combined != nil || len(alternatives.Msg.Portfolios) != 2 {
+		t.Fatal("alternatives were pooled")
+	}
+	for i, p := range alternatives.Msg.Portfolios {
+		if p.Series[0].Value != 725.50 || alternatives.Msg.Plans[i].Monthly != 125.50 || len(p.Starts) != 15 || p.Starts[0].StartDate != "2023-01-01" || p.Starts[0].EndDate != "2024-01-01" {
+			t.Fatalf("unexpected funding or shared windows for %s", p.Name)
+		}
+	}
+	for _, bad := range []*portv1.RunBacktestRequest{
+		{CompareStrategies: true, AccountIds: ids[:2]},
+		{CompareStrategies: true, DraftPlans: drafts[:1], MonthlyMinor: 100},
+		{CompareStrategies: true, DraftPlans: drafts},
+		{CompareStrategies: true, DraftPlans: []*portv1.BacktestDraftPlan{drafts[0], {Id: "b", MonthlyMinor: 500}}, MonthlyMinor: 100},
+	} {
+		if _, err := client.RunBacktest(ctx, connect.NewRequest(bad)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Fatalf("invalid comparison accepted: %v", err)
+		}
+	}
 	// A custom portfolio can use the same saved instrument with a partial cash allocation.
 	custom, err := client.RunBacktest(ctx, connect.NewRequest(&portv1.RunBacktestRequest{Allocations: []*portv1.BacktestAllocation{{Isin: isin, WeightBps: 6000}}, InitialMinor: 10000, StartDate: "2022-01-01", EndDate: "2023-02-01"}))
 	if err != nil {

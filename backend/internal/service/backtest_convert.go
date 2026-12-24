@@ -19,13 +19,15 @@ func backtestToProto(result backtest.Result, plans []backtest.Plan, options back
 	h := result.History
 	res := &portv1.RunBacktestResponse{StartDate: dateString(h.Dates[0]), EndDate: dateString(h.Dates[len(h.Dates)-1]), Currency: "EUR",
 		Rebalance: options.Rebalance, RiskFreeRate: options.RiskFree, TargetReturn: options.Target}
-	var err error
-	res.Combined, err = backtestPortfolioToProto(result.Combined, options)
-	if err != nil {
-		return nil, err
-	}
-	if len(plans) == 1 {
-		res.Combined.Name = plans[0].Name
+	if !options.CompareStrategies {
+		var err error
+		res.Combined, err = backtestPortfolioToProto(result.Combined, options)
+		if err != nil {
+			return nil, err
+		}
+		if len(plans) == 1 {
+			res.Combined.Name = plans[0].Name
+		}
 	}
 	for _, p := range result.Portfolios {
 		pb, err := backtestPortfolioToProto(p, options)
@@ -74,6 +76,9 @@ func backtestPortfolioToProto(p backtest.Portfolio, options backtest.Options) (*
 		LongestDrawdownUnrecovered: a.Drawdowns.Unrecovered, Notes: a.Notes}
 	if a.Metrics != nil {
 		pb.Metrics = riskMetricsToProto(*a.Metrics)
+	}
+	for _, start := range p.Starts {
+		pb.Starts = append(pb.Starts, &portv1.BacktestStart{StartDate: dateString(start.From), EndDate: dateString(start.To), Years: int32(start.Years), Value: start.Value, AnnualizedReturn: start.Annualized})
 	}
 	for i, day := range p.Days {
 		pb.Series = append(pb.Series, &portv1.BacktestObservation{Date: dateString(day.Time), Value: day.Value, Contributed: day.Contributed, Index: day.Index, Drawdown: a.Drawdowns.Values[i]})

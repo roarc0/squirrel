@@ -151,15 +151,18 @@ type RunBacktestRequest struct {
 	EndDate     string                `protobuf:"bytes,4,opt,name=end_date,json=endDate,proto3" json:"end_date,omitempty"`
 	// EUR cents. For PACs the initial sum is split in proportion to monthly budgets.
 	InitialMinor int64 `protobuf:"varint,5,opt,name=initial_minor,json=initialMinor,proto3" json:"initial_minor,omitempty"`
-	// Only for custom allocations; PACs use their saved account budgets.
+	// Custom allocations or the shared monthly deposit for a strategy comparison.
 	MonthlyMinor int64   `protobuf:"varint,6,opt,name=monthly_minor,json=monthlyMinor,proto3" json:"monthly_minor,omitempty"`
 	Rebalance    string  `protobuf:"bytes,7,opt,name=rebalance,proto3" json:"rebalance,omitempty"` // none (default), monthly, annually
 	RiskFreeRate float64 `protobuf:"fixed64,8,opt,name=risk_free_rate,json=riskFreeRate,proto3" json:"risk_free_rate,omitempty"`
 	TargetReturn float64 `protobuf:"fixed64,9,opt,name=target_return,json=targetReturn,proto3" json:"target_return,omitempty"`
 	// Alternative to account_ids or allocations. Each draft remains a separate PAC.
-	DraftPlans    []*BacktestDraftPlan `protobuf:"bytes,10,rep,name=draft_plans,json=draftPlans,proto3" json:"draft_plans,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	DraftPlans []*BacktestDraftPlan `protobuf:"bytes,10,rep,name=draft_plans,json=draftPlans,proto3" json:"draft_plans,omitempty"`
+	// Two or three alternatives. Each gets the full initial and monthly amount.
+	// Leave individual draft budgets at zero. No combined portfolio is returned.
+	CompareStrategies bool `protobuf:"varint,11,opt,name=compare_strategies,json=compareStrategies,proto3" json:"compare_strategies,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *RunBacktestRequest) Reset() {
@@ -260,6 +263,13 @@ func (x *RunBacktestRequest) GetDraftPlans() []*BacktestDraftPlan {
 		return x.DraftPlans
 	}
 	return nil
+}
+
+func (x *RunBacktestRequest) GetCompareStrategies() bool {
+	if x != nil {
+		return x.CompareStrategies
+	}
+	return false
 }
 
 type BacktestObservation struct {
@@ -638,6 +648,84 @@ func (x *BacktestHoldingPeriod) GetNonnegativeFraction() float64 {
 	return 0
 }
 
+// A fresh investment on the first day of a month through the anniversary close,
+// immediately before the next deposit.
+type BacktestStart struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	StartDate        string                 `protobuf:"bytes,1,opt,name=start_date,json=startDate,proto3" json:"start_date,omitempty"`
+	EndDate          string                 `protobuf:"bytes,2,opt,name=end_date,json=endDate,proto3" json:"end_date,omitempty"`
+	Years            int32                  `protobuf:"varint,3,opt,name=years,proto3" json:"years,omitempty"`
+	Value            float64                `protobuf:"fixed64,4,opt,name=value,proto3" json:"value,omitempty"`
+	AnnualizedReturn float64                `protobuf:"fixed64,5,opt,name=annualized_return,json=annualizedReturn,proto3" json:"annualized_return,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *BacktestStart) Reset() {
+	*x = BacktestStart{}
+	mi := &file_v1_backtest_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BacktestStart) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BacktestStart) ProtoMessage() {}
+
+func (x *BacktestStart) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_backtest_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BacktestStart.ProtoReflect.Descriptor instead.
+func (*BacktestStart) Descriptor() ([]byte, []int) {
+	return file_v1_backtest_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *BacktestStart) GetStartDate() string {
+	if x != nil {
+		return x.StartDate
+	}
+	return ""
+}
+
+func (x *BacktestStart) GetEndDate() string {
+	if x != nil {
+		return x.EndDate
+	}
+	return ""
+}
+
+func (x *BacktestStart) GetYears() int32 {
+	if x != nil {
+		return x.Years
+	}
+	return 0
+}
+
+func (x *BacktestStart) GetValue() float64 {
+	if x != nil {
+		return x.Value
+	}
+	return 0
+}
+
+func (x *BacktestStart) GetAnnualizedReturn() float64 {
+	if x != nil {
+		return x.AnnualizedReturn
+	}
+	return 0
+}
+
 type BacktestPortfolio struct {
 	state                      protoimpl.MessageState   `protogen:"open.v1"`
 	Id                         string                   `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -661,13 +749,14 @@ type BacktestPortfolio struct {
 	Notes                      []string                 `protobuf:"bytes,19,rep,name=notes,proto3" json:"notes,omitempty"`
 	MaxDrawdown                float64                  `protobuf:"fixed64,20,opt,name=max_drawdown,json=maxDrawdown,proto3" json:"max_drawdown,omitempty"`
 	DurationYears              float64                  `protobuf:"fixed64,21,opt,name=duration_years,json=durationYears,proto3" json:"duration_years,omitempty"` // elapsed calendar days / 365.25, not observation count
+	Starts                     []*BacktestStart         `protobuf:"bytes,22,rep,name=starts,proto3" json:"starts,omitempty"`
 	unknownFields              protoimpl.UnknownFields
 	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *BacktestPortfolio) Reset() {
 	*x = BacktestPortfolio{}
-	mi := &file_v1_backtest_proto_msgTypes[9]
+	mi := &file_v1_backtest_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -679,7 +768,7 @@ func (x *BacktestPortfolio) String() string {
 func (*BacktestPortfolio) ProtoMessage() {}
 
 func (x *BacktestPortfolio) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_backtest_proto_msgTypes[9]
+	mi := &file_v1_backtest_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -692,7 +781,7 @@ func (x *BacktestPortfolio) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BacktestPortfolio.ProtoReflect.Descriptor instead.
 func (*BacktestPortfolio) Descriptor() ([]byte, []int) {
-	return file_v1_backtest_proto_rawDescGZIP(), []int{9}
+	return file_v1_backtest_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *BacktestPortfolio) GetId() string {
@@ -842,6 +931,13 @@ func (x *BacktestPortfolio) GetDurationYears() float64 {
 	return 0
 }
 
+func (x *BacktestPortfolio) GetStarts() []*BacktestStart {
+	if x != nil {
+		return x.Starts
+	}
+	return nil
+}
+
 type BacktestCoverage struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Isin          string                 `protobuf:"bytes,1,opt,name=isin,proto3" json:"isin,omitempty"`
@@ -855,7 +951,7 @@ type BacktestCoverage struct {
 
 func (x *BacktestCoverage) Reset() {
 	*x = BacktestCoverage{}
-	mi := &file_v1_backtest_proto_msgTypes[10]
+	mi := &file_v1_backtest_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -867,7 +963,7 @@ func (x *BacktestCoverage) String() string {
 func (*BacktestCoverage) ProtoMessage() {}
 
 func (x *BacktestCoverage) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_backtest_proto_msgTypes[10]
+	mi := &file_v1_backtest_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -880,7 +976,7 @@ func (x *BacktestCoverage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BacktestCoverage.ProtoReflect.Descriptor instead.
 func (*BacktestCoverage) Descriptor() ([]byte, []int) {
-	return file_v1_backtest_proto_rawDescGZIP(), []int{10}
+	return file_v1_backtest_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *BacktestCoverage) GetIsin() string {
@@ -929,7 +1025,7 @@ type BacktestCorrelation struct {
 
 func (x *BacktestCorrelation) Reset() {
 	*x = BacktestCorrelation{}
-	mi := &file_v1_backtest_proto_msgTypes[11]
+	mi := &file_v1_backtest_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -941,7 +1037,7 @@ func (x *BacktestCorrelation) String() string {
 func (*BacktestCorrelation) ProtoMessage() {}
 
 func (x *BacktestCorrelation) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_backtest_proto_msgTypes[11]
+	mi := &file_v1_backtest_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -954,7 +1050,7 @@ func (x *BacktestCorrelation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BacktestCorrelation.ProtoReflect.Descriptor instead.
 func (*BacktestCorrelation) Descriptor() ([]byte, []int) {
-	return file_v1_backtest_proto_rawDescGZIP(), []int{11}
+	return file_v1_backtest_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *BacktestCorrelation) GetLeft() string {
@@ -989,7 +1085,7 @@ type BacktestCorrelationWindow struct {
 
 func (x *BacktestCorrelationWindow) Reset() {
 	*x = BacktestCorrelationWindow{}
-	mi := &file_v1_backtest_proto_msgTypes[12]
+	mi := &file_v1_backtest_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1001,7 +1097,7 @@ func (x *BacktestCorrelationWindow) String() string {
 func (*BacktestCorrelationWindow) ProtoMessage() {}
 
 func (x *BacktestCorrelationWindow) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_backtest_proto_msgTypes[12]
+	mi := &file_v1_backtest_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1014,7 +1110,7 @@ func (x *BacktestCorrelationWindow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BacktestCorrelationWindow.ProtoReflect.Descriptor instead.
 func (*BacktestCorrelationWindow) Descriptor() ([]byte, []int) {
-	return file_v1_backtest_proto_rawDescGZIP(), []int{12}
+	return file_v1_backtest_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *BacktestCorrelationWindow) GetYears() int32 {
@@ -1051,7 +1147,7 @@ type BacktestPlan struct {
 
 func (x *BacktestPlan) Reset() {
 	*x = BacktestPlan{}
-	mi := &file_v1_backtest_proto_msgTypes[13]
+	mi := &file_v1_backtest_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1063,7 +1159,7 @@ func (x *BacktestPlan) String() string {
 func (*BacktestPlan) ProtoMessage() {}
 
 func (x *BacktestPlan) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_backtest_proto_msgTypes[13]
+	mi := &file_v1_backtest_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1076,7 +1172,7 @@ func (x *BacktestPlan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BacktestPlan.ProtoReflect.Descriptor instead.
 func (*BacktestPlan) Descriptor() ([]byte, []int) {
-	return file_v1_backtest_proto_rawDescGZIP(), []int{13}
+	return file_v1_backtest_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *BacktestPlan) GetId() string {
@@ -1134,7 +1230,7 @@ type RunBacktestResponse struct {
 
 func (x *RunBacktestResponse) Reset() {
 	*x = RunBacktestResponse{}
-	mi := &file_v1_backtest_proto_msgTypes[14]
+	mi := &file_v1_backtest_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1146,7 +1242,7 @@ func (x *RunBacktestResponse) String() string {
 func (*RunBacktestResponse) ProtoMessage() {}
 
 func (x *RunBacktestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_backtest_proto_msgTypes[14]
+	mi := &file_v1_backtest_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1159,7 +1255,7 @@ func (x *RunBacktestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunBacktestResponse.ProtoReflect.Descriptor instead.
 func (*RunBacktestResponse) Descriptor() ([]byte, []int) {
-	return file_v1_backtest_proto_rawDescGZIP(), []int{14}
+	return file_v1_backtest_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RunBacktestResponse) GetStartDate() string {
@@ -1259,7 +1355,7 @@ const file_v1_backtest_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12#\n" +
 	"\rmonthly_minor\x18\x03 \x01(\x03R\fmonthlyMinor\x128\n" +
-	"\vallocations\x18\x04 \x03(\v2\x16.v1.BacktestAllocationR\vallocations\"\x94\x03\n" +
+	"\vallocations\x18\x04 \x03(\v2\x16.v1.BacktestAllocationR\vallocations\"\xc3\x03\n" +
 	"\x12RunBacktestRequest\x12\x1f\n" +
 	"\vaccount_ids\x18\x01 \x03(\x03R\n" +
 	"accountIds\x128\n" +
@@ -1274,7 +1370,8 @@ const file_v1_backtest_proto_rawDesc = "" +
 	"\rtarget_return\x18\t \x01(\x01R\ftargetReturn\x126\n" +
 	"\vdraft_plans\x18\n" +
 	" \x03(\v2\x15.v1.BacktestDraftPlanR\n" +
-	"draftPlans\"\x93\x01\n" +
+	"draftPlans\x12-\n" +
+	"\x12compare_strategies\x18\v \x01(\bR\x11compareStrategies\"\x93\x01\n" +
 	"\x13BacktestObservation\x12\x12\n" +
 	"\x04date\x18\x01 \x01(\tR\x04date\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x01R\x05value\x12 \n" +
@@ -1302,7 +1399,14 @@ const file_v1_backtest_proto_rawDesc = "" +
 	"\fworst_return\x18\x03 \x01(\x01H\x00R\vworstReturn\x88\x01\x01\x126\n" +
 	"\x14nonnegative_fraction\x18\x04 \x01(\x01H\x01R\x13nonnegativeFraction\x88\x01\x01B\x0f\n" +
 	"\r_worst_returnB\x17\n" +
-	"\x15_nonnegative_fraction\"\xd7\a\n" +
+	"\x15_nonnegative_fraction\"\xa2\x01\n" +
+	"\rBacktestStart\x12\x1d\n" +
+	"\n" +
+	"start_date\x18\x01 \x01(\tR\tstartDate\x12\x19\n" +
+	"\bend_date\x18\x02 \x01(\tR\aendDate\x12\x14\n" +
+	"\x05years\x18\x03 \x01(\x05R\x05years\x12\x14\n" +
+	"\x05value\x18\x04 \x01(\x01R\x05value\x12+\n" +
+	"\x11annualized_return\x18\x05 \x01(\x01R\x10annualizedReturn\"\x82\b\n" +
 	"\x11BacktestPortfolio\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12/\n" +
@@ -1325,7 +1429,8 @@ const file_v1_backtest_proto_rawDesc = "" +
 	"\x1clongest_drawdown_unrecovered\x18\x12 \x01(\bR\x1alongestDrawdownUnrecovered\x12\x14\n" +
 	"\x05notes\x18\x13 \x03(\tR\x05notes\x12!\n" +
 	"\fmax_drawdown\x18\x14 \x01(\x01R\vmaxDrawdown\x12%\n" +
-	"\x0eduration_years\x18\x15 \x01(\x01R\rdurationYearsB\a\n" +
+	"\x0eduration_years\x18\x15 \x01(\x01R\rdurationYears\x12)\n" +
+	"\x06starts\x18\x16 \x03(\v2\x11.v1.BacktestStartR\x06startsB\a\n" +
 	"\x05_xirrB\x12\n" +
 	"\x10_positive_monthsB\x10\n" +
 	"\x0e_monthly_var95B\x10\n" +
@@ -1385,7 +1490,7 @@ func file_v1_backtest_proto_rawDescGZIP() []byte {
 	return file_v1_backtest_proto_rawDescData
 }
 
-var file_v1_backtest_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_v1_backtest_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_v1_backtest_proto_goTypes = []any{
 	(*BacktestAllocation)(nil),        // 0: v1.BacktestAllocation
 	(*BacktestDraftPlan)(nil),         // 1: v1.BacktestDraftPlan
@@ -1396,13 +1501,14 @@ var file_v1_backtest_proto_goTypes = []any{
 	(*BacktestReturnPoint)(nil),       // 6: v1.BacktestReturnPoint
 	(*BacktestRollingWindow)(nil),     // 7: v1.BacktestRollingWindow
 	(*BacktestHoldingPeriod)(nil),     // 8: v1.BacktestHoldingPeriod
-	(*BacktestPortfolio)(nil),         // 9: v1.BacktestPortfolio
-	(*BacktestCoverage)(nil),          // 10: v1.BacktestCoverage
-	(*BacktestCorrelation)(nil),       // 11: v1.BacktestCorrelation
-	(*BacktestCorrelationWindow)(nil), // 12: v1.BacktestCorrelationWindow
-	(*BacktestPlan)(nil),              // 13: v1.BacktestPlan
-	(*RunBacktestResponse)(nil),       // 14: v1.RunBacktestResponse
-	(*InstrumentRiskMetrics)(nil),     // 15: v1.InstrumentRiskMetrics
+	(*BacktestStart)(nil),             // 9: v1.BacktestStart
+	(*BacktestPortfolio)(nil),         // 10: v1.BacktestPortfolio
+	(*BacktestCoverage)(nil),          // 11: v1.BacktestCoverage
+	(*BacktestCorrelation)(nil),       // 12: v1.BacktestCorrelation
+	(*BacktestCorrelationWindow)(nil), // 13: v1.BacktestCorrelationWindow
+	(*BacktestPlan)(nil),              // 14: v1.BacktestPlan
+	(*RunBacktestResponse)(nil),       // 15: v1.RunBacktestResponse
+	(*InstrumentRiskMetrics)(nil),     // 16: v1.InstrumentRiskMetrics
 }
 var file_v1_backtest_proto_depIdxs = []int32{
 	0,  // 0: v1.BacktestDraftPlan.allocations:type_name -> v1.BacktestAllocation
@@ -1410,25 +1516,26 @@ var file_v1_backtest_proto_depIdxs = []int32{
 	1,  // 2: v1.RunBacktestRequest.draft_plans:type_name -> v1.BacktestDraftPlan
 	6,  // 3: v1.BacktestRollingWindow.points:type_name -> v1.BacktestReturnPoint
 	3,  // 4: v1.BacktestPortfolio.series:type_name -> v1.BacktestObservation
-	15, // 5: v1.BacktestPortfolio.metrics:type_name -> v1.InstrumentRiskMetrics
+	16, // 5: v1.BacktestPortfolio.metrics:type_name -> v1.InstrumentRiskMetrics
 	4,  // 6: v1.BacktestPortfolio.months:type_name -> v1.BacktestMonth
 	5,  // 7: v1.BacktestPortfolio.years:type_name -> v1.BacktestYear
 	7,  // 8: v1.BacktestPortfolio.rolling:type_name -> v1.BacktestRollingWindow
 	8,  // 9: v1.BacktestPortfolio.holding_periods:type_name -> v1.BacktestHoldingPeriod
-	11, // 10: v1.BacktestCorrelationWindow.pairs:type_name -> v1.BacktestCorrelation
-	0,  // 11: v1.BacktestPlan.allocations:type_name -> v1.BacktestAllocation
-	9,  // 12: v1.RunBacktestResponse.combined:type_name -> v1.BacktestPortfolio
-	9,  // 13: v1.RunBacktestResponse.portfolios:type_name -> v1.BacktestPortfolio
-	10, // 14: v1.RunBacktestResponse.coverage:type_name -> v1.BacktestCoverage
-	12, // 15: v1.RunBacktestResponse.correlations:type_name -> v1.BacktestCorrelationWindow
-	13, // 16: v1.RunBacktestResponse.plans:type_name -> v1.BacktestPlan
-	2,  // 17: v1.BacktestService.RunBacktest:input_type -> v1.RunBacktestRequest
-	14, // 18: v1.BacktestService.RunBacktest:output_type -> v1.RunBacktestResponse
-	18, // [18:19] is the sub-list for method output_type
-	17, // [17:18] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	9,  // 10: v1.BacktestPortfolio.starts:type_name -> v1.BacktestStart
+	12, // 11: v1.BacktestCorrelationWindow.pairs:type_name -> v1.BacktestCorrelation
+	0,  // 12: v1.BacktestPlan.allocations:type_name -> v1.BacktestAllocation
+	10, // 13: v1.RunBacktestResponse.combined:type_name -> v1.BacktestPortfolio
+	10, // 14: v1.RunBacktestResponse.portfolios:type_name -> v1.BacktestPortfolio
+	11, // 15: v1.RunBacktestResponse.coverage:type_name -> v1.BacktestCoverage
+	13, // 16: v1.RunBacktestResponse.correlations:type_name -> v1.BacktestCorrelationWindow
+	14, // 17: v1.RunBacktestResponse.plans:type_name -> v1.BacktestPlan
+	2,  // 18: v1.BacktestService.RunBacktest:input_type -> v1.RunBacktestRequest
+	15, // 19: v1.BacktestService.RunBacktest:output_type -> v1.RunBacktestResponse
+	19, // [19:20] is the sub-list for method output_type
+	18, // [18:19] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_v1_backtest_proto_init() }
@@ -1438,15 +1545,15 @@ func file_v1_backtest_proto_init() {
 	}
 	file_v1_instrument_proto_init()
 	file_v1_backtest_proto_msgTypes[8].OneofWrappers = []any{}
-	file_v1_backtest_proto_msgTypes[9].OneofWrappers = []any{}
-	file_v1_backtest_proto_msgTypes[11].OneofWrappers = []any{}
+	file_v1_backtest_proto_msgTypes[10].OneofWrappers = []any{}
+	file_v1_backtest_proto_msgTypes[12].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_v1_backtest_proto_rawDesc), len(file_v1_backtest_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

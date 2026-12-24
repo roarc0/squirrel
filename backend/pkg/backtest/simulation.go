@@ -60,9 +60,17 @@ func Run(assets []Asset, plans []Plan, options Options) (Result, error) {
 		if err != nil {
 			return Result{}, err
 		}
+		if options.CompareStrategies {
+			p.Starts, err = monthlyStarts(h, plan, options.Rebalance)
+			if err != nil {
+				return Result{}, err
+			}
+		}
 		result.Portfolios = append(result.Portfolios, p)
 	}
-	result.Combined, err = combine(result.Portfolios)
+	if !options.CompareStrategies {
+		result.Combined, err = combine(result.Portfolios)
+	}
 	return result, err
 }
 

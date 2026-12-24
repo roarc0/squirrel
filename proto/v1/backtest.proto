@@ -25,13 +25,16 @@ message RunBacktestRequest {
   string end_date = 4;
   // EUR cents. For PACs the initial sum is split in proportion to monthly budgets.
   int64 initial_minor = 5;
-  // Only for custom allocations; PACs use their saved account budgets.
+  // Custom allocations or the shared monthly deposit for a strategy comparison.
   int64 monthly_minor = 6;
   string rebalance = 7; // none (default), monthly, annually
   double risk_free_rate = 8;
   double target_return = 9;
   // Alternative to account_ids or allocations. Each draft remains a separate PAC.
   repeated BacktestDraftPlan draft_plans = 10;
+  // Two or three alternatives. Each gets the full initial and monthly amount.
+  // Leave individual draft budgets at zero. No combined portfolio is returned.
+  bool compare_strategies = 11;
 }
 
 message BacktestObservation {
@@ -66,6 +69,16 @@ message BacktestHoldingPeriod {
   optional double worst_return = 3;
   optional double nonnegative_fraction = 4;
 }
+// A fresh investment on the first day of a month through the anniversary close,
+// immediately before the next deposit.
+message BacktestStart {
+  string start_date = 1;
+  string end_date = 2;
+  int32 years = 3;
+  double value = 4;
+  double annualized_return = 5;
+}
+
 message BacktestPortfolio {
   string id = 1;
   string name = 2;
@@ -88,6 +101,7 @@ message BacktestPortfolio {
   repeated string notes = 19;
   double max_drawdown = 20;
   double duration_years = 21; // elapsed calendar days / 365.25, not observation count
+  repeated BacktestStart starts = 22;
 }
 message BacktestCoverage {
   string isin = 1;
