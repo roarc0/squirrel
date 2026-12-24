@@ -813,7 +813,7 @@ test('ETF Explorer shares Finder actions and keeps the category through detail n
   });
   await page.route('**/v1.InstrumentService/GetInstrument*', route => route.fulfill({json: {}}));
   await open('/instruments', 'Instrument finder');
-  await page.getByPlaceholder('Search (e.g.', {exact: false}).fill('Bonds');
+  await page.getByLabel('Search catalog',{exact:true}).fill('Bonds');
   await page.getByRole('tab', {name: 'Discover'}).click();
   await page.getByText('Atlas World', {exact: true}).waitFor();
   await page.getByText('Tracking difference — · Error 0.00%').first().waitFor();
@@ -825,7 +825,7 @@ test('ETF Explorer shares Finder actions and keeps the category through detail n
   await page.getByRole('dialog').getByText('Atlas Global').waitFor();
   await page.keyboard.press('Escape');
   await page.getByRole('tab', {name: 'All instruments'}).click();
-  assert.equal(await page.getByPlaceholder('Search (e.g.').inputValue(), 'Bonds');
+  assert.equal(await page.getByLabel('Search catalog',{exact:true}).inputValue(), 'Bonds');
   await page.getByRole('tab', {name: 'Discover'}).click();
   await page.getByRole('button', {name: /Fixed income/}).click();
   await page.getByRole('button', {name: 'Details for Atlas Bonds'}).click();
@@ -1742,5 +1742,47 @@ test('strategy comparison replays a PAC, Sandbox and one ETF on the same budget 
   await button('View results').click();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=1366));
   assert.deepEqual(await post('HoldingService/ListHoldings'),before);
+  assert.deepEqual(errors,[]);
+});
+
+test('Finder keeps names pinned, clears limits and retries only failed imports', async t => {
+  const {page,open,errors} = await portfolioOnPhone(t);
+  const instruments = ['IE00B4L5Y983','IE00BKM4GZ66'].map((isin,i)=>({
+    isin,id:String(i+1),name:i?'Atlas Emerging':'Atlas World',instrumentType:'etf',ucits:true,
+    dataStatus:'enriched',assetClass:'equity',terBps:String(i?30:10),
+  }));
+  const imports = [];
+  const [a,b]=instruments;
+  const respond = route=>route.fulfill({json:{instruments}});
+  await page.route('**/v1.InstrumentService/ListInstruments',respond);
+  await page.route('**/v1.InstrumentService/SearchInstruments',respond);
+  await page.route('**/v1.InstrumentService/ImportInstruments',route=>{
+    imports.push(route.request().postDataJSON().isins);
+    return route.fulfill({json:imports.length===1 ? {instruments:[a],failedIsins:[b.isin]} : {instruments:[b]}});
+  });
+  const button = name=>page.getByRole('button',{name,exact:true});
+  await open('/instruments','Instrument finder');
+  await button('Filters').click();
+  await page.getByLabel('Max TER (%)',{exact:true}).fill('0.2');
+  await page.getByText('Showing 1–1 of 1 instruments',{exact:false}).waitFor();
+  await page.getByRole('button',{name:/Remove Max TER/}).click();
+  await button('Filters').click();
+  await button('Atlas Emerging').waitFor();
+  const pinned=await button('Atlas Emerging').evaluate(node=>{
+    const cell=node.closest('td');
+    let parent=cell.parentElement;
+    while(parent && !/(auto|scroll)/.test(getComputedStyle(parent).overflowX))parent=parent.parentElement;
+    parent.scrollLeft=parent.scrollWidth;
+    return parent.scrollLeft>100 && Math.abs(cell.getBoundingClientRect().left-parent.getBoundingClientRect().left)<2;
+  });
+  assert.ok(pinned);
+  await button('Import & sync').click();
+  await page.getByLabel('Find products on justETF').fill('Atlas');
+  await button('Search many').click();
+  await button('Import 2 selected').click();
+  await page.getByText('Imported 1. Retry '+b.isin+'.').waitFor();
+  await button('Import 1 selected').click();
+  await button('Import 1 selected').waitFor({state:'hidden'});
+  assert.deepEqual(imports,[[a.isin,b.isin],[b.isin]]);
   assert.deepEqual(errors,[]);
 });

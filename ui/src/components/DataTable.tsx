@@ -65,6 +65,8 @@ export function DataTable<T>({
               {columns.map(column => (
                 <Table.Th
                   key={column.key}
+                  data-column={column.key}
+                  aria-sort={sort === column.key ? (direction === 'asc' ? 'ascending' : 'descending') : undefined}
                   style={{
                     textAlign: column.align ?? 'left',
                     width: column.width ?? (column.key === 'actions' ? '1%' : undefined),
@@ -115,6 +117,7 @@ export function DataTable<T>({
                     {columns.map((column, colIdx) => (
                       <Table.Td
                         key={column.key}
+                        data-column={column.key}
                         style={{
                           textAlign: column.align ?? 'left',
                           width: column.width ?? (column.key === 'actions' ? '1%' : undefined),

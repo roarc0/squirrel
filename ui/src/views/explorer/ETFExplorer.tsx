@@ -17,7 +17,7 @@ export function ETFExplorer({ rows, actions, onOpenDetail }: Props) {
   const groups = useMemo(() => discover(rows), [rows]);
   const [category, setCategory] = useQueryParam('etfCategory');
   if (!groups.length) return (
-    <Empty title="No ETFs to explore yet" text="Use Catalog Tools & Search to sync and enrich ETF profiles. Discover needs UCITS ETFs with a known asset class, an index or investment focus, and a positive TER." />
+    <Empty title="No ETFs to explore yet" text="Use Import & sync to sync and enrich ETF profiles. Discover needs UCITS ETFs with a known asset class, an index or investment focus, and a positive TER." />
   );
   const active = groups.find(group => group.title === category) ?? groups[0];
 
