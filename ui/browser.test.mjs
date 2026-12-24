@@ -1493,22 +1493,44 @@ test('quick entry reviews saved movement conflicts in place and refuses a stale 
 });
 
 test('BTP Rank filters and drags locally, refreshes details and preserves the previous list on failure', async t => {
-  const { page, open, errors } = await portfolioOnPhone(t);
+  const { page, open, errors } = await portfolioOnPhone(t, true);
   const stamp = new Date(Date.now() - 60000).toISOString();
   const bond = { name: 'BTP Example 3%', isin: 'IT0000000001', bondType: 'Fixed', coupon: 3, price: 99.915,
     snapshotAt: stamp, scrapedAt: stamp, expiryDate: `01/01/${new Date().getFullYear()+6}`, maturityYears: 6, durationMod: 5, ytmNet: 3,
     analyticsAvailable: true, isTraded: true, tierRank: 'A', score: 75 };
+  await page.route('**/v1.ProfileService/GetProfile', route => route.fulfill({ json: { profile: { hideBalances: true } } }));
   let lists = 0;
   await page.route('**/v1.BtpService/ListBtps', route => {
     lists++;
     return route.fulfill({ json: { lastUpdated: stamp, btps: [bond,
       { ...bond, name: 'BTP Longer', isin: 'IT0000000002', durationMod: 10, ytmNet: 4, isStarred: true,
         bondType: 'Valore Insieme', coupon: 0, analyticsNote: 'One coupon at maturity. Estimated settlement 12 May 2028.' },
-      { ...bond, name: 'BTP Italia', isin: 'IT0000000003', analyticsAvailable: false },
+      { ...bond, name: 'BTP Short', isin: 'IT0000000004', maturityYears: 2, durationMod: 1.9,
+        expiryDate: `01/01/${new Date().getFullYear()+2}` },
+      { ...bond, name: 'BTP Italia', isin: 'IT0000000003', analyticsAvailable: false, expiryDate: '01/01/2055', maturityYears: 28 },
     ] } });
   });
   await page.route('**/v1.BtpService/RefreshBtps', route => route.fulfill({ json: {} }));
-  await open('/btp', 'Bond catalog · 3');
+  await open('/btp', 'Bond catalog · 1');
+  const limit = page.getByLabel('Hide bonds above target');
+  assert.ok(await limit.isChecked());
+  const years = page.getByRole('slider', { name: 'Target years to maturity' });
+  await years.press('Home');
+  for (let i = 0; i < 20; i++) await years.press('ArrowRight');
+  assert.equal(await years.getAttribute('aria-valuenow'), '2');
+  await page.getByRole('button', { name: /1 BTP Short/ }).waitFor();
+  assert.equal(await page.getByText('BTP Italia', {exact: true}).count(), 0);
+  const capped = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV' }).click();
+  const subset = await readFile(await (await capped).path(), 'utf8');
+  assert.match(subset, /BTP Short/);
+  assert.doesNotMatch(subset, /BTP Longer|BTP Example|2055/);
+  const plot = page.getByRole('img', {name: /Net yield by years to maturity/});
+  await plot.tap();
+  assert.equal(await years.getAttribute('aria-valuenow'), '15');
+  await limit.tap();
+  await page.getByText('Bond catalog · 4').waitFor();
+  await page.getByText('Duration', { exact: true }).first().click();
   const slider = page.getByRole('slider', { name: 'Target modified duration' });
   await slider.press('ArrowRight');
   assert.equal(await slider.getAttribute('aria-valuenow'), '5.1');
@@ -1529,13 +1551,23 @@ test('BTP Rank filters and drags locally, refreshes details and preserves the pr
   assert.equal(await slider.getAttribute('aria-valuenow'), '5');
   await page.getByText('Maturity year', { exact: true }).click();
   const maturity = page.getByRole('slider', { name: 'Target maturity year' });
+  await limit.check();
+  await page.getByText('Bond catalog · 1').waitFor();
   await maturity.press('ArrowRight');
+  await page.getByText('Bond catalog · 3').waitFor();
   await page.getByText('2 matches', { exact: true }).waitFor();
   await page.getByText('Starred (1)', { exact: true }).click();
   await page.getByText('Bond catalog · 1').waitFor();
   await page.getByRole('button', { name: 'Remove from starred' }).click();
   await page.getByText('No bonds match these filters.').waitFor();
-  await page.getByText('All BTPs (3)').click();
+  await page.getByText('All BTPs (4)').click();
+  await page.setViewportSize({width:1366, height:900});
+  const toggle = await page.getByText('Hide bonds above target', {exact:true}).boundingBox();
+  assert.ok(toggle.width > 0 && toggle.x >= 0 && toggle.x + toggle.width <= 1366);
+  await limit.uncheck();
+  await page.getByText('Bond catalog · 4').waitFor();
+  await limit.check();
+  await page.getByText('Bond catalog · 3').waitFor();
   await page.getByLabel('Search bonds').fill('Example');
   await page.getByText('Bond catalog · 1').waitFor();
   assert.equal(lists, 1);

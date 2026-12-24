@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { BtpBond } from '../api';
-import { annualCoupon, couponLabel, matchesForTarget, priceLabel } from './btpRank.ts';
+import { annualCoupon, couponLabel, matchesForTarget, priceLabel, withinTarget } from './btpRank.ts';
 
 const now = Date.parse('2026-03-04T10:00:00Z');
 const bond = { isin: 'A', bond_type: 'Fixed', coupon: 3, price: 99.915, is_traded: true, snapshot_at: '2026-03-03T17:00:00Z',
@@ -30,4 +30,17 @@ test('target suggestions include verified retail schedules and exclude unmodeled
   assert.equal(annualCoupon(retail), undefined);
   assert.equal(couponLabel(retail), 'At maturity');
   assert.equal(couponLabel(indexed), '3% real');
+});
+
+test('upper limit includes the target and measures actual maturity separately from duration', () => {
+  const b = { ...bond, duration_mod: 1.9, maturity_years: 2 };
+  const target = { axis: 'years', value: 2 } as const;
+  const later = { ...b, maturity_years: 2.01, isin: 'later' };
+  assert.ok(withinTarget(b, target));
+  assert.ok(!withinTarget(later, target));
+  assert.ok(withinTarget(later, { axis: 'duration', value: 2 }));
+  assert.ok(!withinTarget({ ...b, analytics_available: false }, { axis: 'duration', value: 2 }));
+  assert.ok(withinTarget(bond, { axis: 'maturity', value: 2032 }));
+  assert.ok(!withinTarget(bond, { axis: 'maturity', value: 2031 }));
+  assert.equal(matchesForTarget([b, later], target, now).length, 2);
 });
