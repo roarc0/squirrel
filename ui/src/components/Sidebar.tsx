@@ -103,6 +103,7 @@ export interface SidebarProps {
   onToggleCollapse: () => void;
   activeTab: string;
   onNavigate: (tab: string) => void;
+  onIntent: (tab: string) => void;
   agentStatus: { color: string; label: string };
   diagnosticsCount: number;
   diagnostics: Diagnostic[];
@@ -143,6 +144,7 @@ export function Sidebar({
   onToggleCollapse,
   activeTab,
   onNavigate,
+  onIntent,
   agentStatus,
   diagnosticsCount,
   diagnostics,
@@ -172,6 +174,10 @@ export function Sidebar({
     ? currentUser.email
     : 'Personal Portfolio';
 
+  const intent = (key:string) => ({
+    onPointerEnter: () => onIntent(key),
+    onFocus: () => onIntent(key),
+  });
   const tools = visibleTools(enableBtp);
   const toolActive = tools.some(tool => tool.key === activeTab);
   const [toolsOpen, setToolsOpen] = React.useState(toolActive);
@@ -422,6 +428,7 @@ export function Sidebar({
                 <button
                   type="button"
                   className={`sidebar-nav-item-collapsed ${isActive ? 'active' : ''}`}
+                  {...intent(item.key)}
                   onClick={(e) => handleLinkClick(e, item.href, onNavigate)}
                   aria-label={item.label}
                   aria-description={item.status}
@@ -440,7 +447,7 @@ export function Sidebar({
             <Menu.Dropdown>
               <Menu.Label>Tools</Menu.Label>
               {tools.map(({ key, label, icon: Icon }) => (
-                <Menu.Item component="a" key={key} href={`/${key}`} leftSection={<Icon size={16} />}
+                <Menu.Item component="a" key={key} {...intent(key)} href={`/${key}`} leftSection={<Icon size={16} />}
                   aria-current={activeTab === key ? 'page' : undefined}
                   onClick={e => handleLinkClick(e, `/${key}`, onNavigate)}>{label}</Menu.Item>
               ))}
@@ -622,6 +629,7 @@ export function Sidebar({
                 title={item.status}
                 aria-description={item.status}
                 className={`sidebar-nav-item ${isActive ? 'active' : ''}`}
+                {...intent(item.key)}
                 onClick={(e) => handleLinkClick(e, item.href, onNavigate)}
               >
                 <Box style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
@@ -653,7 +661,7 @@ export function Sidebar({
           {toolsOpen && <Stack gap={2} pl="md">
             {tools.map(({ key, label, icon: Icon }) => (
               <a key={key} className={`sidebar-nav-item ${activeTab === key ? 'active' : ''}`}
-                href={`/${key}`} onClick={e => handleLinkClick(e, `/${key}`, onNavigate)}
+                {...intent(key)} href={`/${key}`} onClick={e => handleLinkClick(e, `/${key}`, onNavigate)}
                 aria-current={activeTab === key ? 'page' : undefined}>
                 <Icon size={16} />
                 <Text size="xs" fw={500}>{label}</Text>

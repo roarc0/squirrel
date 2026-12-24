@@ -55,12 +55,14 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] **Charts.** Share pointer, touch, keyboard, tooltip and crosshair behavior across Overview, Investments, Backtest, Instrument Detail and Market Context. Align axes and colors, add drag zoom and double-click reset.
 - [x] **Instrument Finder.** Compact toolbar, advanced filters, dense table with a pinned identity column. Isolate catalog matching, import and sync. Generate repeated filters from one definition.
 - [x] **Navigation.** Restore list scroll, sort, selection and draft backtests on return. Respect Back and Forward. Keep temporary state in memory and isolate users.
-- [ ] **Startup.** Measure cold Overview, remove unrelated blocking requests, load secondary data on demand and prefetch likely destinations. Compare the same cold-load scenario after changes.
+- [x] **Startup.** Overview skips catalog and rates. Navigation warms page code on hover and focus. Five local Chromium loads with disposable data gave a median of 376 ms before and 77 ms after until Overview appeared in the DOM. With an 800 ms catalog delay the medians were 1,150 ms and 82 ms. The [browser checks](ui/browser.test.mjs) cover request counts, retry, an empty catalog and a delayed PAC handoff.
+- [ ] Profile the remaining 726 KB minified entry chunk. Keep initial JS below 240 KB gzip and compare cold loads before retaining another split.
+- [ ] Extend the layout checks with stable visual comparisons on phone and desktop and a broader accessibility audit of the main workflows.
 
 ## Next decisions
 
 - Migrations 16 and 17 and their rollback were rehearsed on private copies. Preserve the legacy PAC amount column and existing identifiers. Stop on any nonzero legacy amounts.
-- Check external use before retiring REST reclassification. Measure the Vite entry chunk on a cold load. Verify provider parsing against a small opt-in live sample.
+- Check external use before retiring REST reclassification. Verify provider parsing against a small opt-in live sample.
 
 ## P0 — Security and data integrity
 

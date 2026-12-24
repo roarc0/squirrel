@@ -49,6 +49,7 @@ Start with the feature that owns the behavior. A developer should be able to fol
 
 - Keep private components, mapping functions, hooks, fixtures and tests beside their feature. Extract shared code when independent callers need the same behavior. Keep the shared transport and cross-feature types in `ui/src/api.ts`. Import generated types so a field rename fails the build.
 - Compose features in App using route entry points and explicit callbacks. Avoid imports of another screen's private components and shared modules that import a view. Keep the update dialog shared across accounts, investments and snapshots.
+- Declare data needed by routes and dialogs in `ui/src/hooks/routeRows.ts`. Prefetch only static code on hover or focus. Test first visits with a delayed response before initializing forms from saved values. Empty results and pending requests have different meanings.
 - Keep existing Go package boundaries when they fit. Add feature-named files beside the matching tests. Split a package when it can own a coherent responsibility and dependencies flow one way. Avoid duplicating auth, transaction handling or calculation rules.
 - Keep observation dates, provider fetch times, record edits and confirmed amounts distinct. Show missing inputs as unavailable. Never manufacture a market signal from a missing series.
 - For a move, find every caller and old link, update imports and this map, remove the old path and test the route on a fresh load. Add a failing case for each behavior fix. Record unfinished work in `todo.md`.

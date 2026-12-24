@@ -3,6 +3,7 @@ import type { ReviewScope } from './views/investments/review/review';
 import { IconRefresh } from '@tabler/icons-react';
 import {
   Burger,
+  Modal,
   Button,
   Drawer,
   Paper,
@@ -16,22 +17,14 @@ import { notifications, Notifications } from '@mantine/notifications';
 import {
   getSummary,
   listAccounts,
-  listReferenceRates,
-  listTaxRates,
   listInstruments,
-  listHoldings,
-  listSnapshots,
   type Account,
-  type Instrument,
-  type Holding,
-  type ReferenceRate,
-  type Snapshot,
   type Summary,
-  type TaxRate,
 } from './api';
 import { ScrollPosition } from './components/ScrollPosition';
 import { AppSkeleton, InitialSkeleton } from './components/AppSkeleton';
 import { OpenResource, Resources } from './components/resources/Resources';
+import { readRows, routeRows, type RowKey, type Rows } from './hooks/routeRows';
 import { useQueryParam } from './hooks/useQueryParam';
 import { parseRoute } from './utils/routes';
 import { setHideBalancesState } from './utils/format';
@@ -47,19 +40,40 @@ import { SquirrelIcon, SquirrelBrandLogo } from './components/SquirrelLogo';
 
 const UpdateSituationModal = lazy(() => import('./views/investments/review/UpdateSituationModal').then(m => ({ default: m.UpdateSituationModal })));
 const QuickSearchModal = lazy(() => import('./components/QuickSearchModal').then(m => ({ default: m.QuickSearchModal })));
-const OverviewView = lazy(() => import('./views/overview/OverviewView').then(m => ({ default: m.OverviewView })));
-const AccountsView = lazy(() => import('./views/AccountsView').then(m => ({ default: m.AccountsView })));
-const BacktestView = lazy(() => import('./views/backtest/BacktestView').then(m => ({ default: m.BacktestView })));
-const SandboxView = lazy(() => import('./views/sandbox/SandboxView').then(m => ({ default: m.SandboxView })));
-const InstrumentFinderView = lazy(() => import('./views/InstrumentFinderView').then(m => ({ default: m.InstrumentFinderView })));
-const InstrumentDetailView = lazy(() => import('./views/InstrumentDetailView').then(m => ({ default: m.InstrumentDetailView })));
-const InvestmentWorkspace = lazy(() => import('./views/investments/InvestmentWorkspace'));
-const AgentView = lazy(() => import('./views/agent/AgentView').then(m => ({ default: m.AgentView })));
-const BtpRankView = lazy(() => import('./views/BtpRankView').then(m => ({ default: m.BtpRankView })));
-const MarketContextView = lazy(() => import('./views/market/MarketContextView').then(m => ({ default: m.MarketContextView })));
-const SettingsView = lazy(() => import('./views/SettingsView').then(m => ({ default: m.SettingsView })));
+const pages = {
+  overview: () => import('./views/overview/OverviewView').then(m => ({ default: m.OverviewView })),
+  accounts: () => import('./views/AccountsView').then(m => ({ default: m.AccountsView })),
+  backtest: () => import('./views/backtest/BacktestView').then(m => ({ default: m.BacktestView })),
+  sandbox: () => import('./views/sandbox/SandboxView').then(m => ({ default: m.SandboxView })),
+  instruments: () => import('./views/InstrumentFinderView').then(m => ({ default: m.InstrumentFinderView })),
+  detail: () => import('./views/InstrumentDetailView').then(m => ({ default: m.InstrumentDetailView })),
+  investments: () => import('./views/investments/InvestmentWorkspace'),
+  agent: () => import('./views/agent/AgentView').then(m => ({ default: m.AgentView })),
+  btp: () => import('./views/BtpRankView').then(m => ({ default: m.BtpRankView })),
+  market: () => import('./views/market/MarketContextView').then(m => ({ default: m.MarketContextView })),
+  settings: () => import('./views/SettingsView').then(m => ({ default: m.SettingsView })),
+};
 
-type Data = { summary: Summary; accounts: Account[]; rates: ReferenceRate[]; taxRates: TaxRate[]; instruments: Instrument[]; holdings: Holding[]; snapshots: Snapshot[] };
+function warmPage(section: string) {
+  // Load static code on intent. Only opening a section may request portfolio data.
+  if (Object.hasOwn(pages,section)) void pages[section as keyof typeof pages]().catch(()=>{});
+}
+
+const OverviewView = lazy(pages.overview);
+const AccountsView = lazy(pages.accounts);
+const BacktestView = lazy(pages.backtest);
+const SandboxView = lazy(pages.sandbox);
+const InstrumentFinderView = lazy(pages.instruments);
+const InstrumentDetailView = lazy(pages.detail);
+const InvestmentWorkspace = lazy(pages.investments);
+const AgentView = lazy(pages.agent);
+const BtpRankView = lazy(pages.btp);
+const MarketContextView = lazy(pages.market);
+const SettingsView = lazy(pages.settings);
+
+type Data = { summary: Summary; accounts: Account[] } & Partial<Rows>;
+const noRows: RowKey[] = [];
+const emptyRows: Rows = { instruments: [], rates: [], taxRates: [], holdings: [], snapshots: [] };
 const locationRoute = () => parseRoute(window.location.pathname, window.location.search);
 type ReloadOptions = {
   refreshInstruments?: boolean;
@@ -67,6 +81,12 @@ type ReloadOptions = {
 };
 
 export default function App() {
+  const [pickedFunds, setPickedFunds] = useState<string[]>([]);
+  const [backtest, setBacktest] = useState<{ draft?: string; revision: number }>();
+  const resetWorkspace = useCallback(() => {
+    setPickedFunds([]);
+    setBacktest(undefined);
+  }, []);
   const [needsLogin, setNeedsLogin] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [signedInUsers, setSignedInUsers] = useState<AuthUser[]>(listSignedInUsers);
@@ -80,29 +100,19 @@ export default function App() {
     const request = ++loadId.current;
     captureTokenFromURL();
     try {
-      const shouldFetchInstruments = !dataRef.current?.instruments?.length || Boolean(opts?.refreshInstruments);
-      const [summary, accounts, rates, taxRates, newInstruments, holdings, snapshots, user] = await Promise.all([
-        getSummary(),
-        listAccounts(),
-        listReferenceRates(),
-        listTaxRates(),
-        shouldFetchInstruments ? listInstruments() : Promise.resolve(null),
-        listHoldings(),
-        listSnapshots(),
-        fetchMe(),
-        loadProfile(),
+      const cached = dataRef.current;
+      const initial = locationRoute();
+      if (!cached) warmPage(initial.section === 'instruments' && initial.subtab ? 'detail' : initial.section);
+      // Refresh every previously opened slice after a write, including empty results.
+      const keys = cached
+        ? (Object.keys(emptyRows) as RowKey[]).filter(key => key === 'instruments' ? opts?.refreshInstruments : cached[key] !== undefined)
+        : routeRows[initial.section] ?? [];
+      const [summary, accounts, rows, user] = await Promise.all([
+        getSummary(), listAccounts(), readRows(keys), fetchMe(), loadProfile(),
       ]);
       if (request !== loadId.current) return;
       opts?.onLoaded?.();
-      setData(prev => ({
-        summary,
-        accounts: accounts ?? [],
-        rates: rates ?? [],
-        taxRates: taxRates ?? [],
-        instruments: newInstruments ?? prev?.instruments ?? [],
-        holdings: holdings ?? [],
-        snapshots: snapshots ?? [],
-      }));
+      setData(prev => ({ ...prev, summary, accounts, ...rows }));
       setNeedsLogin(false);
       setError('');
       setCurrentUser(user);
@@ -111,8 +121,7 @@ export default function App() {
       if (request !== loadId.current) return;
       if (isUnauthenticatedError(cause)) {
         setData(undefined);
-        setPickedFunds([]);
-        setBacktest(undefined);
+        resetWorkspace();
         setNeedsLogin(true);
         return;
       }
@@ -124,7 +133,7 @@ export default function App() {
         message,
       });
     }
-  }, []);
+  }, [resetWorkspace]);
   useEffect(() => {
     void load();
     const refresh = () => void load();
@@ -177,7 +186,7 @@ export default function App() {
   const [mobileNavOpened, setMobileNavOpened] = useState(false);
   const { tick: refreshTick, toggle: handleToggleRefresh } = useContinuousRefresh(currentUser?.google_id);
   useEffect(() => {
-    if (refreshTick?.phase !== 'waiting' || refreshTick.hasError) return;
+    if (refreshTick?.phase !== 'waiting' || refreshTick.hasError || !dataRef.current?.instruments) return;
     let active = true;
     listInstruments().then(instruments => {
       if (active) setData(current => current ? { ...current, instruments: instruments ?? [] } : current);
@@ -199,18 +208,39 @@ export default function App() {
 
   const [route, setRoute] = useState(locationRoute);
   const activeTab = route.section;
-  const [pickedFunds, setPickedFunds] = useState<string[]>([]);
-  const [backtest, setBacktest] = useState<{ draft?: string; revision: number }>();
+  const panelKeys = routeRows[activeTab] ?? noRows;
+  const dialogKeys = updateMode ? routeRows.review : quickSearchOpened ? routeRows.search : noRows;
+  const pending = (key:RowKey) => data?.[key] === undefined;
+  const panelLoading = panelKeys.some(pending);
+  const dialogLoading = dialogKeys.some(pending);
+  const missing = useMemo(() => [...new Set([...panelKeys, ...dialogKeys])].filter(key => data?.[key] === undefined),
+    [data, panelKeys, dialogKeys]);
+  const [rowsError, setRowsError] = useState('');
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
-    if (activeTab === 'backtest' && data && !backtest) setBacktest({ revision: 0 });
-  }, [activeTab, data, backtest]);
-  const resetWorkspace = () => {
-    setPickedFunds([]);
-    setBacktest(undefined);
-  };
+    setRowsError('');
+    if (!data || !missing.length) return;
+    let active = true;
+    readRows(missing).then(rows => {
+      if (active) setData(current => current === data ? { ...current, ...rows } : current);
+    }).catch(cause => {
+      if (!active) return;
+      if (isUnauthenticatedError(cause)) {
+        setData(undefined);
+        resetWorkspace();
+        setNeedsLogin(true);
+      } else setRowsError(cause instanceof Error ? cause.message : String(cause));
+    });
+    return () => {active = false;};
+  }, [data, missing, retry, resetWorkspace]);
+  useEffect(() => {
+    if (activeTab === 'backtest' && data && !panelLoading && !backtest) setBacktest({ revision: 0 });
+  }, [activeTab, data, panelLoading, backtest]);
+
 
   const handleSidebarNavigate = (val: string | null) => {
     const next = parseRoute(val || 'overview');
+    warmPage(next.section);
     const path = [next.section, next.subtab].filter(Boolean).join('/');
     setRoute(next);
     updateProfile({ active_tab: path });
@@ -357,6 +387,11 @@ export default function App() {
     );
   }
 
+  const readyData = { ...emptyRows, ...data };
+  const loadingRows = rowsError ? <Stack align="center" py="xl" role="alert">
+    <Text size="sm" c="red">{rowsError}</Text>
+    <Button size="xs" onClick={()=>setRetry(n=>n+1)}>Retry loading data</Button>
+  </Stack> : <AppSkeleton />;
   const diagnosticsCount = data.summary.diagnostics?.length ?? 0;
 
   const navigation = (
@@ -365,6 +400,7 @@ export default function App() {
       mobile={isMobile}
       onToggleCollapse={handleToggleSidebar}
       activeTab={activeTab}
+      onIntent={warmPage}
       onNavigate={tab => { handleSidebarNavigate(tab); setMobileNavOpened(false); }}
       agentStatus={agentStatus(profile.ai_settings_json, ai)}
       diagnosticsCount={diagnosticsCount}
@@ -425,11 +461,12 @@ export default function App() {
       <div className="app-main-content">
         <main className="app-content-container">
           <Suspense fallback={<AppSkeleton />}>
-            <Tabs value={activeTab} onChange={handleSidebarNavigate} keepMounted={false}>
+            {panelLoading && loadingRows}
+            <Tabs value={panelLoading ? null : activeTab} onChange={handleSidebarNavigate} keepMounted={false}>
             <Tabs.Panel value="overview" className="tab-content">
               <OverviewView
                 onUpdateValues={() => setUpdateMode('values')}
-                data={data}
+                data={readyData}
                 reload={load}
                 onSwitchTab={handleSidebarNavigate}
                 activeSubtab={(route.subtab as 'overview' | 'diagnostics') || 'overview'}
@@ -437,10 +474,10 @@ export default function App() {
               />
             </Tabs.Panel>
             <Tabs.Panel value="accounts" className="tab-content">
-              <AccountsView onUpdateCash={() => setUpdateMode('cash')} accounts={data.accounts} rates={data.rates} taxRates={data.taxRates} reload={load} />
+              <AccountsView onUpdateCash={() => setUpdateMode('cash')} accounts={data.accounts} rates={readyData.rates} taxRates={readyData.taxRates} reload={load} />
             </Tabs.Panel>
             <Tabs.Panel value="backtest" className="tab-content" keepMounted>
-              {(activeTab === 'backtest' || backtest) && <BacktestView
+              {(activeTab === 'backtest' || backtest) && data.holdings && data.instruments && <BacktestView
                 key={backtest?.revision ?? 0} initialDraft={backtest?.draft}
                 onReset={() => setBacktest(prev => ({ revision: (prev?.revision ?? 0) + 1 }))}
                 accounts={data.accounts} holdings={data.holdings} instruments={data.instruments} reload={load} />}
@@ -454,12 +491,12 @@ export default function App() {
                 key={currentUser?.google_id || 'guest'}
                 subtab={route.subtab} onNavigate={handleSidebarNavigate}
                 canRefresh={!currentUser || currentUser.is_admin}
-                snapshots={data.snapshots}
+                snapshots={readyData.snapshots}
                 onUpdateValues={scope => setUpdateMode(scope ?? 'values')}
-                holdings={data.holdings}
+                holdings={readyData.holdings}
                 accounts={data.accounts}
-                instruments={data.instruments}
-                taxRates={data.taxRates}
+                instruments={readyData.instruments}
+                taxRates={readyData.taxRates}
                 reload={load}
                 onOpenDetail={isin => handleSubtabChange('instruments', isin)}
               />
@@ -469,8 +506,8 @@ export default function App() {
                 ? <InstrumentDetailView
                     key={route.subtab}
                     isin={route.subtab}
-                    instrument={data.instruments.find(i => i.isin === route.subtab)}
-                    instruments={data.instruments}
+                    instrument={readyData.instruments.find(i => i.isin === route.subtab)}
+                    instruments={readyData.instruments}
                     onBack={() => handleSubtabChange('instruments', '')}
                     onOpenDetail={isin => handleSubtabChange('instruments', isin)}
                     reload={load}
@@ -478,23 +515,23 @@ export default function App() {
                 : <InstrumentFinderView
                     selectedCompareISINs={pickedFunds} setSelectedCompareISINs={setPickedFunds}
                     key={currentUser?.google_id || 'guest'}
-                    instruments={data.instruments}
+                    instruments={readyData.instruments}
                     reload={load}
                     onOpenDetail={isin => handleSubtabChange('instruments', isin)}
                   />
               }
             </Tabs.Panel>
-            <Tabs.Panel value="market" className="tab-content"><MarketContextView rates={data.rates} reload={load} /></Tabs.Panel>
+            <Tabs.Panel value="market" className="tab-content"><MarketContextView rates={readyData.rates} reload={load} /></Tabs.Panel>
             <Tabs.Panel value="agent" className="tab-content">
               <AgentView
                 config={ai}
                 refreshAI={refreshAI}
                 key={currentUser?.google_id || 'guest'}
                 summary={data.summary}
-                snapshots={data.snapshots}
+                snapshots={readyData.snapshots}
                 accounts={data.accounts}
-                holdings={data.holdings}
-                instruments={data.instruments}
+                holdings={readyData.holdings}
+                instruments={readyData.instruments}
               />
             </Tabs.Panel>
             <Tabs.Panel value="btp" className="tab-content">
@@ -511,25 +548,29 @@ export default function App() {
               />
             </Tabs.Panel>
           </Tabs>
-          <ScrollPosition key={currentUser?.google_id || 'guest'} page={activeTab + '/' + (route.subtab ?? '')} />
+          <ScrollPosition pending={panelLoading} key={currentUser?.google_id || 'guest'} page={activeTab + '/' + (route.subtab ?? '')} />
           </Suspense>
 
-          {updateMode && (
+          {dialogLoading && <Modal opened title="Loading data" onClose={() => {
+            setUpdateMode(null);
+            setQuickSearchOpened(false);
+          }}>{loadingRows}</Modal>}
+          {updateMode && !dialogLoading && (
             <Suspense fallback={null}>
               <UpdateSituationModal
-                instruments={data.instruments}
-                defaultTaxBps={data.taxRates[0]?.rate_bps ?? 2600}
+                instruments={readyData.instruments}
+                defaultTaxBps={readyData.taxRates[0]?.rate_bps ?? 2600}
                 initialCash={updateMode === 'cash'}
                 initialScope={typeof updateMode === 'object' ? updateMode : undefined}
-                snapshots={data.snapshots}
+                snapshots={readyData.snapshots}
                 onClose={() => setUpdateMode(null)}
                 accounts={data.accounts}
-                holdings={data.holdings}
+                holdings={readyData.holdings}
                 reload={load}
               />
             </Suspense>
           )}
-          {quickSearchOpened && (
+          {quickSearchOpened && !dialogLoading && (
             <Suspense fallback={null}>
               <QuickSearchModal
                 opened={quickSearchOpened}
@@ -539,7 +580,7 @@ export default function App() {
                 onToggleHideBalances={() => setHideBalances(v => !v)}
                 onUpdateCash={() => setUpdateMode('cash')}
                 hideBalances={hideBalances}
-                instruments={data.instruments}
+                instruments={readyData.instruments}
                 scheme={scheme}
                 accent={accent}
                 onApplyTheme={applyTheme}

@@ -30,7 +30,8 @@ import {
   IconMoon,
   IconPalette,
 } from '@tabler/icons-react';
-import { findTopics, OpenResource } from './resources/Resources';
+import { OpenResource } from './resources/Resources';
+import { findTopics } from './resources/GuideContent';
 import { visibleTools } from './tools';
 import type { Instrument, BtpBond } from '../api';
 import type { ThemeAccent, ThemeScheme } from './Sidebar';

@@ -1681,7 +1681,16 @@ test('strategy comparison replays a PAC, Sandbox and one ETF on the same budget 
   } finally { db.close(); }
   const button = name => page.getByRole('button',{name,exact:true});
   await open('/sandbox','Model Holdings & Target Percentage Shares');
-  await button('Compare in Backtest').click();
+  const catalog = Promise.withResolvers();
+  await page.route('**/v1.InstrumentService/ListInstruments', async route => {
+    await catalog.promise;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await button('Compare in Backtest').click();
+    await page.getByRole('status', {name:'Loading portfolio'}).waitFor();
+    assert.equal(await page.getByLabel('Monthly deposit (€)').count(), 0);
+  } finally { catalog.resolve(); }
   const run = button('Run comparison');
   await run.waitFor();
   assert.equal(await page.getByLabel('Monthly deposit (€)').inputValue(),'500');
@@ -1857,4 +1866,32 @@ test('Switching users clears the in-memory Backtest draft', async t=>{
   await compare.click();
   assert.equal(await budget.inputValue(),'300');
   assert.deepEqual(errors,[]);
+});
+
+test('Cold Overview skips catalog and rates, retries a failed catalog and reuses an empty catalog',async t=>{
+  const {page,origin}=await portfolioOnPhone(t);
+  await page.setViewportSize({width:1366,height:840});
+  const requests=[];
+  await page.route(/\/v1\..*\/List(Instruments|TaxRates|ReferenceRates)$/,async route=>{
+    const method=route.request().url().split('/').at(-1);
+    requests.push(method);
+    if(requests.length===1)return route.fulfill({status:503,json:{code:'unavailable',message:'Catalog offline'}});
+    return route.fulfill({json:{}});
+  });
+  await page.goto(origin+'/overview');
+  await page.locator('.overview').waitFor();
+  assert.deepEqual(requests,[]);
+  const navigate = name=>page.locator('.app-sidebar').getByRole('button',{name,exact:true}).click();
+  await page.locator('.app-sidebar').getByRole('button',{name:'Instruments',exact:true}).hover();
+  await page.waitForFunction(()=>performance.getEntriesByType('resource').some(e=>e.name.includes('/InstrumentFinderView-')&&e.name.endsWith('.js')));
+  assert.deepEqual(requests,[],'Hover should warm static code only');
+  await navigate('Instruments');
+  await page.getByText(/Catalog offline/).first().waitFor();
+  await page.getByRole('button',{name:'Retry loading data'}).click();
+  await page.getByText('No instrument data',{exact:true}).waitFor();
+  await navigate('Overview');
+  await page.locator('.overview').waitFor();
+  await navigate('Instruments');
+  await page.getByText('No instrument data',{exact:true}).waitFor();
+  assert.deepEqual(requests,['ListInstruments','ListInstruments']);
 });

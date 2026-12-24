@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef } from 'react';
 
 // Mount inside Suspense so restoration waits for the destination's layout.
-export function ScrollPosition({ page }: { page: string }) {
+export function ScrollPosition({ page, pending }: { page: string; pending: boolean }) {
   const positions = useRef(new Map<string, number>());
   useLayoutEffect(() => {
+    if (pending) return;
     const previous = history.scrollRestoration;
     history.scrollRestoration = 'manual';
     window.scrollTo(0, positions.current.get(page) ?? 0);
@@ -13,6 +14,6 @@ export function ScrollPosition({ page }: { page: string }) {
       window.removeEventListener('scroll', remember);
       history.scrollRestoration = previous;
     };
-  }, [page]);
+  }, [page, pending]);
   return null;
 }
