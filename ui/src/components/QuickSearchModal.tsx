@@ -25,12 +25,12 @@ import {
   IconEye,
   IconArrowRight,
   IconSparkles,
-  IconActivity,
+  IconRadar2,
   IconSun,
   IconMoon,
   IconPalette,
 } from '@tabler/icons-react';
-import { tools } from './tools';
+import { visibleTools } from './tools';
 import type { Instrument, BtpBond } from '../api';
 import type { ThemeAccent, ThemeScheme } from './Sidebar';
 import { copyToClipboard } from '../utils/copyToClipboard';
@@ -81,6 +81,7 @@ export function QuickSearchModal({
   onOpenUpdateModal,
   hideBalances,
   instruments = [],
+  enableBtp,
   btps = [],
   scheme = 'dark',
   accent = 'amber',
@@ -94,6 +95,7 @@ export function QuickSearchModal({
   onOpenUpdateModal: () => void;
   hideBalances: boolean;
   instruments?: Instrument[];
+  enableBtp: boolean;
   btps?: BtpBond[];
   scheme?: ThemeScheme;
   accent?: ThemeAccent;
@@ -185,7 +187,17 @@ export function QuickSearchModal({
           onClose();
         },
       },
-      ...tools.map(({key, label, icon: Icon, description, keywords}): QuickSearchAction => ({
+      {
+        id: 'nav-radar',
+        category: 'Navigation',
+        title: 'Geo & FX Radar',
+        subtitle: 'Investment exposure by country and currency',
+        icon: <IconRadar2 size={18} />,
+        keywords: ['investments', 'geo', 'fx', 'currency', 'geography', 'exposure', 'usd', 'eur'],
+        href: '/investments/radar',
+        onSelect: () => { onSwitchTab('investments/radar'); onClose(); },
+      },
+      ...visibleTools(enableBtp).map(({key, label, icon: Icon, description, keywords}): QuickSearchAction => ({
         id: `nav-${key}`,
         category: 'Navigation',
         title: label,
@@ -209,41 +221,15 @@ export function QuickSearchModal({
         },
       },
       {
-        id: 'nav-btp',
+        id: 'nav-agent',
         category: 'Navigation',
-        title: 'BTP Rank Analytics',
-        subtitle: 'Italian Sovereign Bonds yield curve and scoring',
-        icon: <IconFileCertificate size={18} color="var(--mantine-color-blue-6)" />,
-        keywords: ['btp', 'bonds', 'yield curve', 'ytm', 'italy', 'sovereign'],
-        href: '/btp',
-        onSelect: () => {
-          onSwitchTab('btp');
-          onClose();
-        },
-      },
-      {
-        id: 'nav-market',
-        category: 'Navigation',
-        title: 'Market Context',
-        subtitle: 'ECB rates, €STR, inflation benchmarks, and yield curves',
-        icon: <IconActivity size={18} color="var(--mantine-color-blue-6)" />,
-        keywords: ['market', 'rates', 'ecb', 'estr', 'inflation', 'benchmarks', 'yields'],
-        href: '/market',
-        onSelect: () => {
-          onSwitchTab('market');
-          onClose();
-        },
-      },
-      {
-        id: 'nav-consultant',
-        category: 'Navigation',
-        title: 'Portfolio Advisor',
+        title: 'Agent',
         subtitle: 'Interactive portfolio intelligence, allocation audits & advice',
         icon: <IconRobot size={18} color="var(--mantine-color-indigo-6)" />,
-        keywords: ['advisor', 'strategist', 'ai consultant', 'intelligence', 'advice'],
-        href: '/consultant',
+        keywords: ['portfolio advisor', 'strategist', 'ai consultant', 'intelligence', 'advice'],
+        href: '/agent',
         onSelect: () => {
-          onSwitchTab('consultant');
+          onSwitchTab('agent');
           onClose();
         },
       },
@@ -393,7 +379,7 @@ export function QuickSearchModal({
     }
 
     return actions;
-  }, [scheme, accent, hideBalances, onSwitchTab, onClose, onOpenUpdateModal, onToggleHideBalances, onApplyTheme]);
+  }, [enableBtp, scheme, accent, hideBalances, onSwitchTab, onClose, onOpenUpdateModal, onToggleHideBalances, onApplyTheme]);
 
   // High-performance search filter:
   // When query is empty: show core actions (Navigation, Quick Actions, Theme) with ZERO instrument overhead.

@@ -265,7 +265,7 @@ export function AISettingsModal({
       ].filter(g => g.items.length > 0);
 
   return (
-    <Modal opened={opened} onClose={onClose} title="Portfolio Advisor & Model Settings" size="lg">
+    <Modal opened={opened} onClose={onClose} title="Agent & Model Settings" size="lg">
       <Stack gap="md">
         {downloadError && <Alert color="red" withCloseButton onClose={() => setDownloadError('')}>{downloadError}</Alert>}
         {downloadNotice && <Alert color="teal" withCloseButton onClose={() => setDownloadNotice('')}>{downloadNotice}</Alert>}

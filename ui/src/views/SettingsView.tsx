@@ -204,7 +204,7 @@ export function SettingsView({
               </Badge>
             </Group>
             <Text size="xs" c="dimmed" mb="md">
-              This description is optional. The advisor sends it to your selected provider only when you choose to include it.
+              This description is optional. The agent sends it to your selected provider only when you choose to include it.
             </Text>
             <Stack gap="md">
               <Textarea
@@ -219,7 +219,7 @@ export function SettingsView({
               />
               <Alert icon={<IconInfoCircle size={16} />} color="blue" variant="light">
                 <Text size="xs">
-                  <strong>Financial Advice Disclaimer:</strong> All suggestions and recommendations provided by the AI Consultant are for analytical purposes only and do NOT constitute formal financial advice. Always evaluate recommendations with a grain of salt and consult a certified financial advisor before investing.
+                  <strong>Financial Advice Disclaimer:</strong> All suggestions and recommendations provided by the agent are for analytical purposes only and do NOT constitute formal financial advice. Always evaluate recommendations with a grain of salt and consult a certified financial advisor before investing.
                 </Text>
               </Alert>
             </Stack>
@@ -375,10 +375,11 @@ export function SettingsView({
                       </Text>
                     </Group>
                     <Text size="xs" c="dimmed">
-                      Enables the BTP Rank tab with yield curve analytics, Macaulay/Modified duration, and 6-factor composite bond rankings.
+                      Adds BTP Rank to Tools with yield curve analytics, Macaulay/Modified duration, and 6-factor composite bond rankings.
                     </Text>
                   </Box>
                   <Switch
+                    aria-label="Show BTP Rank in Tools"
                     checked={profile.enable_btp_ranks}
                     onChange={event => setProfile({ enable_btp_ranks: event.currentTarget.checked })}
                   />
@@ -390,9 +391,9 @@ export function SettingsView({
                       variant="light"
                       color="blue"
                       component="a"
-                      href="?tab=btp"
+                      href="/btp"
                     >
-                      Open BTP Rank Tab →
+                      Open BTP Rank →
                     </Button>
                   </Group>
                 )}

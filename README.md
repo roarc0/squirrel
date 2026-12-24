@@ -6,7 +6,7 @@ Local portfolio and cash-yield dashboard. The React/TypeScript UI is embedded in
 
 Investments groups all positions by active account. **Account %** measures the position against all investments in that account. **PAC share** controls its slice of the monthly budget. Click the pencil to edit either a budget or a share. A budget with no shares stays unallocated. Shares without a budget remain visible. New holdings start at zero PAC share.
 
-Use **Show details** for the weight across all active accounts in the same currency, fund size, costs and taxes. Search and asset filters narrow the rows while the totals still cover the selected accounts. **Tools** contains Geo & FX Radar, Backtest and Sandbox. Existing links into Investments still open the corresponding pages.
+Use **Show details** for the weight across all active accounts in the same currency, fund size, costs and taxes. Search and asset filters narrow the rows while the totals still cover the selected accounts. Use **Geo & FX Radar** beside **Holdings & PAC** to inspect your exposure. **Tools** contains Market Context, BTP Rank (when enabled in Settings), Backtest and Sandbox. Existing links into Investments still open the corresponding pages.
 
 ## Reviewing balances
 
@@ -57,9 +57,9 @@ Only use a copy after a successful check. Rehearse changes and rollback on furth
 
 Settings exports unencrypted, user-scoped JSON with accounts, holdings, snapshots, profile preferences, chat history and favorites. Configuration, credentials, shared instruments, reference rates and market history require separate protection. Restore replaces that user's records in a transaction. Review the counts and configure any required reference rates first. An empty portfolio requires explicit confirmation.
 
-## Advisor privacy
+## Agent privacy
 
-The selected model receives chat text, a portfolio summary, positions and permitted tool results. The browser excludes account and holding notes. Investor description and external searches are opt-in. Enabling search permits model-generated queries to leave the app. Existing conversation text can contain sensitive information. The MCP endpoint requires a session when Google authentication is enabled. Its read tools have a broader scope than the advisor. Keep unauthenticated instances on loopback.
+The selected model receives chat text, a portfolio summary, positions and permitted tool results. The browser excludes account and holding notes. Investor description and external searches are opt-in. Enabling search permits model-generated queries to leave the app. Existing conversation text can contain sensitive information. The MCP endpoint requires a session when Google authentication is enabled. Its read tools have a broader scope than the agent. Keep unauthenticated instances on loopback.
 
 ## Architecture
 

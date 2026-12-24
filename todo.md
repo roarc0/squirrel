@@ -7,7 +7,7 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] Show every position in active accounts, including zero market value, zero invested amount and no PAC. Keep separate rows when the same ISIN is held in two accounts. Only the owner decides which positions to remove. A price, PAC change, snapshot or provider refresh must never remove a holding.
 - [x] Add **Update values** on Accounts and Investments. Show compact record edits on each row and in the editor. Flag records at seven days or with unknown dates. Save only changed amounts and make the dated snapshot optional.
 - [ ] Track confirmed cash, position value and invested capital separately. Add a **Confirm unchanged** action and an optional review queue. Show the older input date for gain/loss, and flag missing inputs. Test a note edit, a PAC change, a price-only edit, a justETF refresh and a backdated snapshot. None should advance an unrelated confirmation. Start existing confirmations as unknown and preserve them in backup round trips.
-- [x] Combine holdings and PACs in one account view. Keep Tools separate with direct links for Radar, Backtest and Sandbox.
+- [x] Combine holdings and PACs in one account view. Keep Geo & FX Radar with Investments. Group Market Context, optional BTP Rank, Backtest and Sandbox under Tools.
 - [ ] Add a dated history chart to Investments with separate currencies and a clear distinction between contributions and performance. Keep the existing snapshot dialog while prototyping an in-place review.
 - [ ] Stage edits to cash, current value and cost basis alongside additions and removals. Distinguish stopping a PAC, closing a position and deleting an erroneous entry. Show a before/after review by account and currency. Cancel must leave the database unchanged.
 - [ ] Save the reviewed changes and optional dated snapshot together. Confirm replacements explicitly. Keep historical entries and shared instrument metadata unchanged when a position is removed. Test a failed write, a zero-value position with no PAC and the same ISIN in multiple accounts.
@@ -49,7 +49,7 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] **Make the default test suite hermetic.** ECB and MCP defaults use local fixtures/`httptest`, live probes require `SQUIRREL_INTEGRATION=1`, and `just test` builds the required embedded assets first.
 - [x] **Add financial golden cases.** Locked down tiered interest/tax rounding, boundary transitions, BTP zero-coupon closed form, matured/invalid bond boundaries, and multi-currency separation.
 - [x] [Phone journey](ui/browser.test.mjs) covers profile save failure and retry, backup preview/cancel/restore, snapshot confirmation and legacy navigation.
-- [ ] Extend the browser journey with interrupted advisor sessions and partial catalog imports. The service tests cover provider failures separately.
+- [ ] Extend the browser journey with interrupted agent sessions and partial catalog imports. The service tests cover provider failures separately.
 
 ## P2 — Doable features
 
@@ -61,7 +61,7 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 
 ## P2 — Refactoring and performance
 
-- [x] **Retire the legacy `api(path, init)` facade.** Use the generated Connect clients. Market, advisor and exposure mappings now use generated field names and types.
+- [x] **Retire the legacy `api(path, init)` facade.** Use the generated Connect clients. Market, agent and exposure mappings now use generated field names and types.
 - [x] **Modernize Mantine theming & CSS cleanup.** Replaced manual DOM mutations with native `CSSVariablesResolver` and consolidated CSS accent rules.
 - [x] **Extract UI modals & route-based code splitting.** Load routes and the update and search dialogs on demand. The current entry chunk still triggers the Vite warning.
 - [x] **Backend structured logging and globals cleanup.** Converted BTP package to `log/slog` and eliminated package-level globals (`globalChatJobs`, `activeDownloads`) on `Server`.

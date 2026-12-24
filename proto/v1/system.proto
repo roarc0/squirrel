@@ -224,13 +224,13 @@ service SystemService {
   rpc LoadOllamaModel(LoadOllamaModelRequest) returns (LoadOllamaModelResponse);
   // Restart the managed local llama-server process with a new model and context size.
   rpc RestartLocalServer(RestartLocalServerRequest) returns (RestartLocalServerResponse);
-  // List persistent AI Consultant chat sessions.
+  // List persistent agent chat sessions.
   rpc ListChatSessions(ListChatSessionsRequest) returns (ListChatSessionsResponse);
   // Get details and message history of a chat session.
   rpc GetChatSession(GetChatSessionRequest) returns (GetChatSessionResponse);
-  // Save or update an AI Consultant chat session and its messages.
+  // Save or update an agent chat session and its messages.
   rpc SaveChatSession(SaveChatSessionRequest) returns (SaveChatSessionResponse);
-  // Delete an AI Consultant chat session.
+  // Delete an agent chat session.
   rpc DeleteChatSession(DeleteChatSessionRequest) returns (DeleteChatSessionResponse);
   // Stop background generation for an active chat session.
   rpc StopChatSession(StopChatSessionRequest) returns (StopChatSessionResponse);

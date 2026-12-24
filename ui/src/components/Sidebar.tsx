@@ -1,5 +1,5 @@
 import React from 'react';
-import { tools } from './tools';
+import { visibleTools } from './tools';
 import {
   ActionIcon,
   Avatar,
@@ -32,7 +32,6 @@ import {
   IconCompass,
   IconEye,
   IconEyeOff,
-  IconFileCertificate,
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
   IconLogout,
@@ -206,6 +205,7 @@ export function Sidebar({
     ? currentUser.email
     : 'Personal Portfolio';
 
+  const tools = visibleTools(enableBtp);
   const toolActive = tools.some(tool => tool.key === activeTab);
   const [toolsOpen, setToolsOpen] = React.useState(toolActive);
   React.useEffect(() => {
@@ -217,11 +217,7 @@ export function Sidebar({
     { key: 'accounts', label: 'Accounts', icon: <IconBuildingBank size={18} />, href: '/accounts', badge: accountsCount > 0 ? String(accountsCount) : undefined },
     { key: 'investments', label: 'Investments', icon: <IconBriefcase size={18} />, href: '/investments' },
     { key: 'instruments', label: 'Instruments', icon: <IconCompass size={18} />, href: '/instruments' },
-    { key: 'market', label: 'Market Context', icon: <IconActivity size={18} />, href: '/market' },
-    { key: 'consultant', label: 'Portfolio Advisor', icon: <IconRobot size={18} />, href: '/consultant', badge: 'AI', badgeColor: 'teal' },
-    ...(enableBtp
-      ? [{ key: 'btp', label: 'BTP Rank', icon: <IconFileCertificate size={18} />, href: '/btp' }]
-      : []),
+    { key: 'agent', label: 'Agent', icon: <IconRobot size={18} />, href: '/agent', badge: 'AI', badgeColor: 'teal' },
   ];
 
   const renderDiagnosticsPopover = (trigger: React.ReactNode) => (

@@ -95,13 +95,13 @@ type SystemServiceClient interface {
 	LoadOllamaModel(context.Context, *connect.Request[v1.LoadOllamaModelRequest]) (*connect.Response[v1.LoadOllamaModelResponse], error)
 	// Restart the managed local llama-server process with a new model and context size.
 	RestartLocalServer(context.Context, *connect.Request[v1.RestartLocalServerRequest]) (*connect.Response[v1.RestartLocalServerResponse], error)
-	// List persistent AI Consultant chat sessions.
+	// List persistent agent chat sessions.
 	ListChatSessions(context.Context, *connect.Request[v1.ListChatSessionsRequest]) (*connect.Response[v1.ListChatSessionsResponse], error)
 	// Get details and message history of a chat session.
 	GetChatSession(context.Context, *connect.Request[v1.GetChatSessionRequest]) (*connect.Response[v1.GetChatSessionResponse], error)
-	// Save or update an AI Consultant chat session and its messages.
+	// Save or update an agent chat session and its messages.
 	SaveChatSession(context.Context, *connect.Request[v1.SaveChatSessionRequest]) (*connect.Response[v1.SaveChatSessionResponse], error)
-	// Delete an AI Consultant chat session.
+	// Delete an agent chat session.
 	DeleteChatSession(context.Context, *connect.Request[v1.DeleteChatSessionRequest]) (*connect.Response[v1.DeleteChatSessionResponse], error)
 	// Stop background generation for an active chat session.
 	StopChatSession(context.Context, *connect.Request[v1.StopChatSessionRequest]) (*connect.Response[v1.StopChatSessionResponse], error)
@@ -313,13 +313,13 @@ type SystemServiceHandler interface {
 	LoadOllamaModel(context.Context, *connect.Request[v1.LoadOllamaModelRequest]) (*connect.Response[v1.LoadOllamaModelResponse], error)
 	// Restart the managed local llama-server process with a new model and context size.
 	RestartLocalServer(context.Context, *connect.Request[v1.RestartLocalServerRequest]) (*connect.Response[v1.RestartLocalServerResponse], error)
-	// List persistent AI Consultant chat sessions.
+	// List persistent agent chat sessions.
 	ListChatSessions(context.Context, *connect.Request[v1.ListChatSessionsRequest]) (*connect.Response[v1.ListChatSessionsResponse], error)
 	// Get details and message history of a chat session.
 	GetChatSession(context.Context, *connect.Request[v1.GetChatSessionRequest]) (*connect.Response[v1.GetChatSessionResponse], error)
-	// Save or update an AI Consultant chat session and its messages.
+	// Save or update an agent chat session and its messages.
 	SaveChatSession(context.Context, *connect.Request[v1.SaveChatSessionRequest]) (*connect.Response[v1.SaveChatSessionResponse], error)
-	// Delete an AI Consultant chat session.
+	// Delete an agent chat session.
 	DeleteChatSession(context.Context, *connect.Request[v1.DeleteChatSessionRequest]) (*connect.Response[v1.DeleteChatSessionResponse], error)
 	// Stop background generation for an active chat session.
 	StopChatSession(context.Context, *connect.Request[v1.StopChatSessionRequest]) (*connect.Response[v1.StopChatSessionResponse], error)

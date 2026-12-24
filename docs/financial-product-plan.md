@@ -109,7 +109,7 @@ Reuse existing screens and routes where possible; preserve old deep links when g
 | Plan | Goals, reserve, policy, contributions, rebalance preview, withdrawal scenarios | Settings finance fields, Allocation Strategy, Sandbox, FIRE card |
 | Portfolio | Accounts, holdings, exposure; activity/performance once available | Accounts, Investments, Geo & FX Radar |
 | Research | ETF comparison, bond comparison, market context | Instruments, BTP Rank, Market Context |
-| Assistant | Explain the portfolio and plan with evidence | Portfolio Advisor |
+| Assistant | Explain the portfolio and plan with evidence | Agent |
 
 This arrangement is a product recommendation, not a requirement of financial theory. Keep Settings for application preferences, data management and provider setup. Avoid blank new navigation sections before their content ships.
 

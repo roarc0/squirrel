@@ -95,7 +95,7 @@ type ChatMessage = {
   toolCalls?: MCPToolCallRecord[];
 };
 
-export function AdvisorView({
+export function AgentView({
   summary,
   accounts,
   holdings,
@@ -516,7 +516,7 @@ export function AdvisorView({
   return (
     <ViewShell error={error} onCloseError={() => setError('')}>
       <SectionHeader
-        title="Portfolio Advisor"
+        title="Agent"
         subtitle="Interactive portfolio intelligence and strategic financial analysis."
         badge={<Badge color="teal" variant="light">MCP Proto API Enabled</Badge>}
         actions={
@@ -567,7 +567,7 @@ export function AdvisorView({
           <IconAlertTriangle size={15} color="#d97706" style={{ flexShrink: 0 }} />
           <Text size="xs" style={{ color: 'light-dark(#92400e, #fef3c7)', lineHeight: 1.45 }}>
             <Text span fw={700} inherit>Financial Disclaimer:</Text>{' '}
-            Portfolio Advisor analyses are for educational and informational purposes only and do not constitute certified financial, investment, legal, or tax advice. Always verify recommendations independently.
+            Agent analyses are for educational and informational purposes only and do not constitute certified financial, investment, legal, or tax advice. Always verify recommendations independently.
           </Text>
         </Group>
       </Box>
@@ -586,7 +586,7 @@ export function AdvisorView({
         >
           <Group justify="space-between" align="center">
             <Text size="xs" c="dimmed">
-              Your investor profile is currently empty. Completing it helps Portfolio Advisor provide personalized advice.
+              Your investor profile is currently empty. Add details to help the agent tailor its answers.
             </Text>
             <Button size="compact-xs" variant="light" color="teal" component="a" href="?tab=settings">
               Fill Profile in Settings →
@@ -681,7 +681,7 @@ export function AdvisorView({
               >
                 <Group justify="space-between" mb="xs">
                   <Text size="xs" fw={700} c={msg.role === 'user' ? 'teal.7' : 'dimmed'}>
-                    {msg.role === 'user' ? 'You' : 'Portfolio Advisor'}
+                    {msg.role === 'user' ? 'You' : 'Agent'}
                   </Text>
                   <Text size="xs" c="dimmed">
                     {msg.timestamp}

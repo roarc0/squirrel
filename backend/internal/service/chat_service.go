@@ -349,7 +349,7 @@ func (s *Server) runBackgroundChat(job *activeChatJob, msg *portv1.StreamChatReq
 	}
 
 	if !strings.Contains(strings.ToLower(systemPrompt), "grain of salt") {
-		systemPrompt += "\n\nDISCLAIMER WARNING: Nothing provided by this AI consultant constitutes financial advice. All recommendations and suggestions are to be taken with a grain of salt."
+		systemPrompt += "\n\nDISCLAIMER WARNING: Nothing provided by this AI agent constitutes financial advice. All recommendations and suggestions are to be taken with a grain of salt."
 	}
 
 	var conversation []map[string]interface{}

@@ -933,7 +933,7 @@ export declare const SystemService: GenService<{
     output: typeof RestartLocalServerResponseSchema;
   },
   /**
-   * List persistent AI Consultant chat sessions.
+   * List persistent agent chat sessions.
    *
    * @generated from rpc v1.SystemService.ListChatSessions
    */
@@ -953,7 +953,7 @@ export declare const SystemService: GenService<{
     output: typeof GetChatSessionResponseSchema;
   },
   /**
-   * Save or update an AI Consultant chat session and its messages.
+   * Save or update an agent chat session and its messages.
    *
    * @generated from rpc v1.SystemService.SaveChatSession
    */
@@ -963,7 +963,7 @@ export declare const SystemService: GenService<{
     output: typeof SaveChatSessionResponseSchema;
   },
   /**
-   * Delete an AI Consultant chat session.
+   * Delete an agent chat session.
    *
    * @generated from rpc v1.SystemService.DeleteChatSession
    */

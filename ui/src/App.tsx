@@ -28,6 +28,7 @@ import {
   type Summary,
   type TaxRate,
 } from './api';
+import { SubnavTabs } from './components/SubnavTabs';
 import { AppSkeleton } from './components/AppSkeleton';
 import { parseRoute } from './utils/routes';
 import { setHideBalancesState } from './utils/format';
@@ -49,7 +50,7 @@ const SandboxView = lazy(() => import('./views/sandbox/SandboxView').then(m => (
 const InvestmentsView = lazy(() => import('./views/investments/InvestmentsView').then(m => ({ default: m.InvestmentsView })));
 const InstrumentFinderView = lazy(() => import('./views/InstrumentFinderView').then(m => ({ default: m.InstrumentFinderView })));
 const InstrumentDetailView = lazy(() => import('./views/InstrumentDetailView').then(m => ({ default: m.InstrumentDetailView })));
-const AdvisorView = lazy(() => import('./views/advisor/AdvisorView').then(m => ({ default: m.AdvisorView })));
+const AgentView = lazy(() => import('./views/agent/AgentView').then(m => ({ default: m.AgentView })));
 const BtpRankView = lazy(() => import('./views/BtpRankView').then(m => ({ default: m.BtpRankView })));
 const MarketContextView = lazy(() => import('./views/market/MarketContextView').then(m => ({ default: m.MarketContextView })));
 const SettingsView = lazy(() => import('./views/SettingsView').then(m => ({ default: m.SettingsView })));
@@ -188,11 +189,12 @@ export default function App() {
 
   const handleSidebarNavigate = (val: string | null) => {
     const next = parseRoute(val || 'overview');
+    const path = [next.section, next.subtab].filter(Boolean).join('/');
     setRoute(next);
-    updateProfile({ active_tab: next.section });
+    updateProfile({ active_tab: path });
     try {
       const url = new URL(window.location.href);
-      url.pathname = '/' + [next.section, next.subtab].filter(Boolean).join('/');
+      url.pathname = '/' + path;
       url.searchParams.delete('tab');
       url.searchParams.delete('subtab');
       window.history.pushState({}, '', url.toString());
@@ -413,13 +415,15 @@ export default function App() {
             <Tabs.Panel value="accounts" className="tab-content">
               <AccountsView onUpdateValues={() => setUpdateMode('values')} accounts={data.accounts} rates={data.rates} taxRates={data.taxRates} reload={load} />
             </Tabs.Panel>
-            <Tabs.Panel value="radar" className="tab-content"><RadarView /></Tabs.Panel>
             <Tabs.Panel value="backtest" className="tab-content">
               <BacktestView accounts={data.accounts} holdings={data.holdings} instruments={data.instruments} reload={load} />
             </Tabs.Panel>
             <Tabs.Panel value="sandbox" className="tab-content"><SandboxView /></Tabs.Panel>
             <Tabs.Panel value="investments" className="tab-content">
-              <InvestmentsView
+              <SubnavTabs size="sm" value={route.subtab ?? 'holdings'}
+                onChange={tab => handleSidebarNavigate(tab === 'radar' ? 'investments/radar' : 'investments')}
+                tabs={[{ value: 'holdings', label: 'Holdings & PAC' }, { value: 'radar', label: 'Geo & FX Radar' }]} />
+              {route.subtab === 'radar' ? <RadarView /> : <InvestmentsView
                 onUpdateValues={() => setUpdateMode('values')}
                 holdings={data.holdings}
                 accounts={data.accounts}
@@ -427,7 +431,7 @@ export default function App() {
                 taxRates={data.taxRates}
                 reload={load}
                 onOpenDetail={isin => handleSubtabChange('instruments', isin)}
-              />
+              />}
             </Tabs.Panel>
             <Tabs.Panel value="instruments" className="tab-content">
               {route.subtab && /^[A-Z]{2}[A-Z0-9]{10}$/.test(route.subtab)
@@ -449,8 +453,8 @@ export default function App() {
               }
             </Tabs.Panel>
             <Tabs.Panel value="market" className="tab-content"><MarketContextView rates={data.rates} reload={load} /></Tabs.Panel>
-            <Tabs.Panel value="consultant" className="tab-content">
-              <AdvisorView
+            <Tabs.Panel value="agent" className="tab-content">
+              <AgentView
                 key={currentUser?.google_id || 'guest'}
                 summary={data.summary}
                 accounts={data.accounts}
@@ -492,6 +496,7 @@ export default function App() {
                 opened={quickSearchOpened}
                 onClose={() => setQuickSearchOpened(false)}
                 onSwitchTab={handleSidebarNavigate}
+                enableBtp={profile.enable_btp_ranks}
                 onToggleHideBalances={() => setHideBalances(v => !v)}
                 onOpenUpdateModal={() => setUpdateMode('snapshot')}
                 hideBalances={hideBalances}

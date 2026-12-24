@@ -39,10 +39,19 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await open('/holdings', 'Investments');
   await page.getByRole('button', {name:'Open navigation'}).click();
   await page.getByRole('button', {name:'Tools', exact:true}).click();
+  await page.getByRole('link', {name:'Market Context', exact:true}).waitFor();
+  assert.equal(await page.getByRole('link', {name:'Geo & FX Radar'}).count(), 0);
+  assert.equal(await page.getByRole('link', {name:'BTP Rank', exact:true}).count(), 0);
   await page.getByRole('link', {name:'Backtest', exact:true}).click();
   await page.getByText('Portfolio backtest', {exact: true}).waitFor();
   assert.equal(new URL(page.url()).pathname, '/backtest');
-  await open('/investments/radar', 'Geo & FX Radar');
+  await open('/radar', 'Geo & FX Radar');
+  await page.getByRole('heading', {name:'Geo & FX Radar'}).waitFor();
+  await page.getByRole('tab', {name:'Holdings & PAC'}).click();
+  assert.equal(new URL(page.url()).pathname, '/investments');
+  await page.getByRole('tab', {name:'Geo & FX Radar'}).click();
+  await page.getByRole('heading', {name:'Geo & FX Radar'}).waitFor();
+  assert.equal(new URL(page.url()).pathname, '/investments/radar');
   await open('/drafts', 'Model Holdings & Target Percentage Shares');
   await open('/?tab=diagnostics', 'Portfolio Diagnostics');
   await page.route('**/v1.RateService/GetMarketContext', route => route.fulfill({ json: {
@@ -56,7 +65,12 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await page.getByText('Risk sentiment unavailable').waitFor();
   await page.getByText('+7.3% 1Y').waitFor();
   await page.getByText('-4.5%', { exact: true }).waitFor();
-  await open('/advisor', 'Portfolio Advisor');
+  await open('/advisor', 'Agent');
+  await open('/consultant', 'Agent');
+  await page.keyboard.press('Control+k');
+  await page.getByPlaceholder(/Search actions/).fill('portfolio advisor');
+  await page.getByRole('dialog').getByText('Agent', {exact:true}).click();
+  assert.equal(new URL(page.url()).pathname, '/agent');
   await open('/settings', 'Restore Database');
   const description = page.getByLabel('Investor Description & Profile');
   await page.route('**/v1.ProfileService/UpdateProfile', route => route.abort(), {times: 1});
@@ -188,6 +202,10 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   assert.equal(positions.length, 2);
   assert.equal(Number(positions.find(h => h.currency === 'USD').investedMinor), 10000);
   assert.equal(Number(positions.find(h => h.currency === 'EUR').pacBps ?? 0), 0);
+  await page.goto(origin + '/settings');
+  await page.getByLabel('Show BTP Rank in Tools').check({ force: true });
+  await page.getByRole('button', {name:'Tools', exact:true}).click();
+  await page.getByRole('link', {name:'BTP Rank', exact:true}).waitFor();
   await page.getByRole('button', {name:'Collapse sidebar'}).click();
   await page.getByRole('button', {name:'Tools', exact:true}).click();
   await page.getByRole('menuitem', {name:'Sandbox'}).click();
