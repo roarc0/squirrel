@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Alert, Box, Button, Checkbox, Divider, Group, Modal, NumberInput, Paper, Stack, Text, TextInput } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { IconPlus } from '@tabler/icons-react';
+import { IconPlus, IconTable } from '@tabler/icons-react';
 import { holdingClient, snapshotClient, type Account, type Holding, type Instrument, type Snapshot } from '../../../api';
 import { LastCheck } from '../../../components/LastCheck';
 import { localDateISO, money } from '../../../utils/format';
 import { confirmReplacement } from '../../../utils/snapshot';
 import { InstrumentSelect } from '../InstrumentSelect';
 import { PositionRow } from './PositionRow';
+import { QuickEntry } from './QuickEntry';
 import './review.css';
 import { focusReview, newPosition, reviewPortfolio, reviewUpdates, startReview, validAmount, type AccountDraft, type ReviewScope } from './review';
 
@@ -25,7 +26,8 @@ type Props = {
 
 export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, accounts, holdings, instruments, defaultTaxBps, snapshots, reload }: Props) {
   const [drafts, setDrafts] = useState(() => startReview(accounts, holdings));
-  const [focus, setFocus] = useState<ReviewScope | 'all' | 'review'>(initialScope ?? 'all');
+  const [focus, setFocus] = useState<ReviewScope | 'all' | 'review' | 'pending'>(initialScope ?? 'all');
+  const [quickID, setQuickID] = useState(initialScope?.quick ? initialScope.accountIds[0] : undefined);
   const [picker, setPicker] = useState<number>();
   const [reviewed, setReviewed] = useState(false);
   const [saveSnapshot, setSaveSnapshot] = useState(initialSnapshot);
@@ -78,21 +80,38 @@ export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, a
     onClose();
   };
 
+  const quick = drafts.find(d => d.account.id === quickID);
+  if (quick) return <QuickEntry key={quickID} draft={quick} drafts={drafts} date={saveSnapshot && observedOn ? observedOn : localDateISO()}
+    onAccount={setQuickID} loadLedger={loadLedger} onCancel={() => setQuickID(undefined)}
+    onApply={next => {
+      update(quick, next);
+      setFocus('pending');
+      setQuickID(undefined);
+    }} />;
+
   return (
     <Modal opened onClose={onClose} title={<Text fw={700} size="lg">{initialSnapshot ? 'Portfolio Snapshot' : 'Update values'}</Text>}
       size="lg" closeOnClickOutside={!edits && !confirmations && !saving} closeOnEscape={!saving} withCloseButton={!saving}>
       <Stack gap="sm" inert={saving}>
         <Stack gap={5}>
-          <Text size="sm" c="dimmed">
-            Check cash, values and invested amounts against your bank. Enter the return to calculate invested capital.
-          </Text>
-          <Text size="xs" c="dimmed">Only activity you enter goes into Performance. PAC estimates use today’s plan and never create purchases.</Text>
-          {(initialScope || due > 0) && (
+          {!!drafts.length && <Paper withBorder p="xs" radius="md">
+            <Group gap="sm" wrap="nowrap">
+              <Button variant="light" size="sm" leftSection={<IconTable size={16}/>} onClick={() => {
+                const group = visible.find(g => g.positions.length) ?? visible[0] ?? groups[0];
+                setQuickID(group.draft.account.id);
+              }}>Quick entry</Button>
+              <Text size="xs" c="dimmed">Type values side by side or paste statement rows for one account.</Text>
+            </Group>
+          </Paper>}
+          <Text size="xs" c="dimmed">Edit amounts below or enter a return to calculate invested capital. PAC estimates never create purchases.</Text>
+          {(initialScope || due > 0 || edits + confirmations > 0 || focus === 'pending') && (
             <Group gap={5} role="group" aria-label="Update focus">
               {initialScope && <Button size="compact-xs" variant={typeof focus === 'object' ? 'light' : 'default'}
                 aria-pressed={typeof focus === 'object'} onClick={() => setFocus(initialScope)}>Selection</Button>}
               <Button size="compact-xs" variant={focus === 'all' ? 'light' : 'default'}
                 aria-pressed={focus === 'all'} onClick={() => setFocus('all')}>Show all</Button>
+              {(edits + confirmations > 0 || focus === 'pending') && <Button size="compact-xs" variant={focus === 'pending' ? 'light' : 'default'}
+                aria-pressed={focus === 'pending'} onClick={() => setFocus('pending')}>Changes ({edits + confirmations})</Button>}
               {due > 0 && <Button size="compact-xs" color="orange" variant={focus === 'review' ? 'light' : 'default'}
                 aria-pressed={focus === 'review'} onClick={() => setFocus('review')}>Needs review ({due})</Button>}
             </Group>
@@ -102,7 +121,7 @@ export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, a
           </Text>}
           {focus !== 'all' && <Text size="xs" aria-live="polite">
             {typeof focus === 'object' && <strong>{focus.label} · </strong>}
-            {pendingOutside && 'Pending changes outside this filter stay visible. '}
+            {focus === 'pending' ? 'Only pending changes shown. ' : pendingOutside && 'Pending changes outside this filter stay visible. '}
             Totals and snapshots include all active accounts.
           </Text>}
         </Stack>
@@ -208,7 +227,8 @@ export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, a
         {saveSnapshot && groups.some(g => g.positions.some(p => p.draft.activity?.length)) &&
           <Text size="xs" c="dimmed">Changing the snapshot date keeps your activity dates as entered.</Text>}
         {error && <Alert color="red" title="Could not save changes">{error}</Alert>}
-        <Group justify="end">
+        <Group justify="end" className="statement-actions" gap="xs">
+          {edits + confirmations > 0 && <Text size="xs" c="dimmed" mr="auto">{edits + confirmations} pending</Text>}
           <Button variant="subtle" onClick={onClose} disabled={saving}>Cancel</Button>
           <Button color="teal" disabled={!ready} onClick={handleSave} loading={saving}>
             {saveSnapshot ? 'Save snapshot' : 'Update values'}

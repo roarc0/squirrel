@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { PositionDetails } from './PositionDetails';
-import { ActionIcon, Badge, Box, Card, Divider, Group, Progress, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Badge, Box, Button, Card, Divider, Group, Progress, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { IconChevronDown, IconChevronRight, IconPencil, IconRefresh, IconTrash } from '@tabler/icons-react';
 import { accountClient, updateHolding, type Account, type Holding, type Instrument, type Snapshot } from '../../api';
@@ -14,7 +14,7 @@ import type { accountPlan } from './pac';
 
 export function AccountHoldings({
   account, plan, positions, rows, instruments, snapshots, details, columns, sort, direction, onSort,
-  refreshing, onRefresh, openDetail, edit, remove, reload,
+  refreshing, onRefresh, openDetail, edit, remove, reload, quickEntry,
 }: {
   account: Account;
   plan: ReturnType<typeof accountPlan>;
@@ -33,6 +33,7 @@ export function AccountHoldings({
   edit: (h: Holding) => void;
   remove: (h: Holding) => void;
   reload: () => Promise<void>;
+  quickEntry: () => void;
 }) {
   const [expanded, setExpanded] = useState<number>();
   const mobile = useMediaQuery('(max-width: 48em)', undefined, { getInitialValueInEffect: false });
@@ -139,7 +140,11 @@ export function AccountHoldings({
           <Badge size="xs" variant="light" color="gray">{currency}</Badge>
           <Text size="xs" c="dimmed">{rows.length !== positions.length ? `${rows.length} of ` : ''}{positions.length} {positions.length === 1 ? 'position' : 'positions'}</Text>
         </Group>
-        <Text fw={750}>{money(total, currency)}</Text>
+        <Group gap="xs">
+          <Text fw={750}>{money(total, currency)}</Text>
+          <Button size="compact-xs" variant="light" onClick={quickEntry}
+            aria-label={'Quick entry for ' + account.name}>Quick entry</Button>
+        </Group>
       </Group>
       <Group my="sm" gap="md" align="center">
         <Box>

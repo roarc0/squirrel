@@ -174,6 +174,7 @@ export function InvestmentsView({
       {displayedGroups.length ? displayedGroups.map(({ account, positions, rows, plan }) => (
         <AccountHoldings key={account.id} account={account} plan={plan} positions={positions} rows={rows}
           instruments={instMap} details={details} columns={columns} snapshots={history} sort={table.sort} direction={table.direction} onSort={table.sortRows}
+          quickEntry={() => onUpdateValues({quick:true, accountIds:[account.id], holdingIds:positions.map(h => h.id), label:account.name})}
           refreshing={refreshingISIN !== null} onRefresh={refreshInstrument}
           openDetail={onOpenDetail} edit={open} remove={remove} reload={reload} />
       )) : !ready && !activeHoldings.length ? (

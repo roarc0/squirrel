@@ -780,3 +780,96 @@ test('review activity, holdings and snapshot together without implicit cash or P
   assert.deepEqual([snapshot.cashMinor,snapshot.portfolioMinor,snapshot.observedOn],['777','12500','2024-02-29']);
   assert.deepEqual(errors,[]);
 });
+
+test('quick entry reconciles one statement, skips duplicate activity and checks only supplied fields', {timeout:30000}, async t => {
+  const {page, origin, errors, open} = await portfolioOnPhone(t);
+  const post = async (path, data = {}) => {
+    const response = await page.request.post(origin + '/v1.' + path, {data});
+    assert.equal(response.status(),200,path);
+    return response.json();
+  };
+  const first = 'IE00BK5BQT80', second = 'IE00B4L5Y983';
+  const account = name => ({name,account_type:'broker',currency:'EUR',balance_minor:800,
+    holdings:[first,second].map((instrument_isin,i) => ({
+      instrument_isin, instrument_name:i ? 'Fund Two' : 'Fund One', instrument_type:'etf',
+      invested_minor:i ? 0 : 10000, value_minor:i ? 0 : 10100, pac_frequency:'monthly',
+    }))});
+  const seed = {version:1, app:'squirrel', snapshots:[], accounts:[account('Broker A'),account('Broker B')]};
+  await post('SystemService/RestoreBackup',{backupData:Buffer.from(JSON.stringify(seed)).toString('base64')});
+  const holdings = async () => (await post('HoldingService/ListHoldings')).holdings;
+  const before = await holdings();
+  const id = before.find(h => h.accountName === 'Broker A').accountId;
+  const scope = {accountId:id,currency:'EUR'};
+  const date = '2024-01-31';
+  await post('HoldingService/AddInvestmentActivity',{...scope,entry:{isin:first, observedOn:date,kind:'contribution',amountMinor:'500'}});
+  await open('/investments','Investments');
+  const dialog = page.getByRole('dialog');
+  const button = name => dialog.getByRole('button',{name,exact:true});
+  const begin = async () => {
+    await page.getByRole('button',{name:'Update values',exact:true}).click();
+    await button('Quick entry').click();
+    await dialog.getByLabel('Statement account').selectOption(id);
+  };
+  await page.getByRole('button',{name:'Quick entry for Broker A'}).click();
+  assert.equal(await dialog.getByLabel('Statement account').inputValue(),id);
+  const value = dialog.getByLabel('New value for Fund One');
+  const total = dialog.getByLabel('Bank total (optional)');
+  await button('Use saved value for Fund One').click();
+  assert.equal(await value.inputValue(),'101.00');
+  await value.fill('2000');
+  await value.press('Enter');
+  assert.ok(await dialog.getByLabel('New value for Fund Two').evaluate(el => el === document.activeElement));
+  await total.fill('200');
+  await dialog.getByText(/misplaced zero in Fund One/).waitFor();
+  assert.ok(await button('Review (1)').isDisabled());
+  await value.fill('200,00');
+  await dialog.getByLabel('Include gain / loss in EUR').check();
+  await dialog.getByLabel('Gain or loss for Fund One',{exact:true}).fill('12,45');
+  await button('Switch gain or loss for Fund One').click();
+  await dialog.getByText(/Matches the bank total/).waitFor();
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await button('Review (1)').click();
+  assert.match(await dialog.getByLabel('Invested for Fund One in Broker A').inputValue(),/212.45/);
+  await button('Cancel').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.deepEqual(await holdings(),before);
+
+  await begin();
+  await dialog.getByText('Paste values',{exact:true}).click();
+  const paste = dialog.getByLabel('ISIN · Value',{exact:true});
+  await paste.fill(first+';1.234,56\nUNKNOWN;0');
+  await dialog.getByText(/No matching active holding/).waitFor();
+  assert.ok(await button('Review (1)').isDisabled());
+  await button('Clear inputs').click();
+  const file = page.waitForEvent('filechooser');
+  await button('Choose CSV').click();
+  await (await file).setFiles({name:'values.csv',mimeType:'text/csv',
+    buffer:Buffer.from('ISIN;Value\n'+first+';1.234,56\n'+second+';0')});
+  await dialog.getByText('Confirm',{exact:true}).waitFor();
+  await dialog.getByLabel(/Also record entered/).check();
+  await dialog.getByLabel('Closing date').fill(date);
+  await button('Review (2)').click();
+  await button('Quick entry').click();
+  await dialog.getByText('Activity',{exact:true}).click();
+  const movements = dialog.getByLabel('ISIN · Date · Type · Amount');
+  await movements.fill(first+';'+date+';buy;6');
+  await dialog.getByText(/Different daily total/).waitFor();
+  await movements.fill(first+';'+date+';buy;5\n'+first+';'+date+';dividend;2,25');
+  await dialog.getByText('Already recorded',{exact:true}).waitFor();
+  await button('Review (1)').click();
+  await dialog.getByLabel(/I reviewed/).check();
+  await button('Update values').click();
+  await dialog.waitFor({state:'hidden'});
+  const saved = await holdings();
+  // Currency-wide weights change when the other account's market value changes.
+  const untouched = rows => rows.filter(h => h.accountId !== id).map(({actualBps,...fields}) => fields);
+  assert.deepEqual(untouched(saved),untouched(before));
+  const own = saved.filter(h => h.accountId === id);
+  assert.equal(own.length,2);
+  assert.ok(own.every(h => h.valueConfirmedAt && !h.investedConfirmedAt));
+  assert.equal(own.find(h => h.instrumentIsin === first).valueMinor,'123456');
+  const {activity} = await post('HoldingService/ListInvestmentRecords',scope);
+  assert.equal(activity.length,4);
+  assert.equal(activity.find(e => e.kind === 'dividend').amountMinor,'225');
+  assert.deepEqual(errors,[]);
+});

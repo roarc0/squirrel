@@ -38,7 +38,7 @@ export function PositionRow({ account, position, monthly, date, onChange, onLoad
             {original?.pac_bps ? <Badge size="xs">PAC {percent(original.pac_bps)}</Badge> : null}
           </Group>
         </Box>
-        {!original || action || changed || confirmed || invalid ? (
+        {!original || action || changed || position.checking || invalid ? (
           <Button size="compact-xs" variant="subtle" color="gray" aria-label={`Undo ${label}`}
             onClick={() => onChange(original ? { ...existingPosition(original), activity: draft.activity } : null)}>
             {original ? 'Undo' : 'Discard'}
@@ -93,7 +93,10 @@ export function PositionRow({ account, position, monthly, date, onChange, onLoad
               error={!validAmount(draft.tax, 10000) && 'Use 0–100%'} onChange={tax => patch({ tax })} />}
           </SimpleGrid>
           {!invalid && <Group gap="xs" justify="space-between">
-            {canConfirm && <Checkbox size="xs" label="Confirm unchanged" aria-label={`Confirm unchanged ${label}`}
+            {(draft.confirmValue || draft.confirmInvested) && !confirmed && <Text size="xs" c="teal">
+              Confirm unchanged {draft.confirmValue && draft.confirmInvested ? 'value and invested capital' : draft.confirmValue ? 'value' : 'invested capital'}
+            </Text>}
+            {canConfirm && !(draft.confirmValue && draft.confirmInvested) && <Checkbox size="xs" label={draft.confirmValue || draft.confirmInvested ? 'Confirm both amounts' : 'Confirm unchanged'} aria-label={`Confirm unchanged ${label}`}
               checked={!!confirmed} onChange={e => patch({ confirmed: e.currentTarget.checked })} />}
             {!!changes.length && <Text size="xs" c="dimmed">{changes.join(' · ')}</Text>}
             <Text size="xs" fw={600} c={!invested ? 'dimmed' : pnl >= 0 ? 'teal' : 'red'}>
