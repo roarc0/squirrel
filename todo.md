@@ -63,7 +63,7 @@ See [the full plan and worked examples](docs/ui-refresh.md) for behavior and acc
 
 - [x] 1. Align visual hierarchy, surfaces, typography, focus and motion across themes.
 - [ ] 2. Refresh Investments with a compact summary, history, allocation and visible zero positions.
-- [ ] 3. Make Accounts responsive, with expandable details and inline cash edits.
+- [x] 3. Make Accounts responsive, with expandable details and inline cash edits.
 - [ ] 4. Add account and holding actions to search and improve cross-navigation.
 - [x] 5. Explain a reviewed period with an interactive waterfall and linked entries.
 - [ ] 6. Unify table controls, sorting, selection and responsive behavior.

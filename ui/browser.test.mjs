@@ -1911,3 +1911,50 @@ test('Keyboard navigation follows the selected investment tab', async t => {
   await page.keyboard.press('ArrowRight');
   await tab('Holdings & PAC').and(page.locator('[aria-selected=true]:focus')).waitFor();
 });
+
+test('Account details and inline cash preserve investments across phone and desktop', async t => {
+  const { page, origin, open, errors } = await portfolioOnPhone(t);
+  const post = async (method, data = {}) => {
+    const response = await page.request.post(origin+'/v1.'+method,{data});
+    assert.ok(response.ok(),method);
+    return response.json();
+  };
+  const seed = {app:'squirrel', version:1, snapshots:[], accounts:[
+    {name:'North', currency:'EUR', account_type:'broker', balance_minor:100000,
+      interest_tiers:[{position:0,fixed_rate_bps:300}], annual_fee_minor:100, tax_bps:2000,
+      holdings:[{instrument_isin:'IE00BK5BQT80',instrument_name:'Atlas World',instrument_type:'etf',
+        value_minor:110000,invested_minor:100000,pac_frequency:'monthly'}]},
+    {name:'Dormant', currency:'EUR', account_type:'bank', archived:true, balance_minor:300},
+  ]};
+  await post('SystemService/RestoreBackup',{backupData:Buffer.from(JSON.stringify(seed)).toString('base64')});
+  const holdings = await post('HoldingService/ListHoldings');
+  const button = name => page.getByRole('button',{name,exact:true});
+  await open('/accounts','Accounts');
+  await page.getByLabel('Sort accounts').waitFor();
+  await button('Expand North').press('Enter');
+  await page.getByText('Interest tiers').waitFor();
+  await page.getByRole('table',{name:'Projected interest for North'}).getByText('€23.00').waitFor();
+  assert.equal(await button('Edit cash for Dormant').count(),0);
+  await button('Edit cash for North').click();
+  const cash = page.getByLabel('cash for North',{exact:true});
+  await cash.fill('12');
+  await cash.press('Escape');
+  assert.equal((await post('AccountService/ListAccounts')).accounts.find(a=>a.name==='North').balanceMinor,'100000');
+  await page.keyboard.press('Control+h');
+  await button('Edit cash for North').waitFor({state:'hidden'});
+  assert.doesNotMatch(await page.getByRole('main').innerText(),/€[0-9]/);
+  await page.keyboard.press('Control+h');
+  await page.setViewportSize({width:1366,height:840});
+  await page.getByRole('columnheader',{name:'Cash'}).waitFor();
+  await button('Edit cash for North').click();
+  await cash.fill('0');
+  await cash.press('Enter');
+  await button('Edit cash for North').filter({hasText:'€0.00'}).waitFor();
+  const accounts = (await post('AccountService/ListAccounts')).accounts;
+  const north = accounts.find(a=>a.name==='North');
+  assert.ok(north.balanceConfirmedAt);
+  assert.equal(Number(north.balanceMinor ?? 0),0);
+  assert.equal(accounts.find(a=>a.name==='Dormant').balanceMinor,'300');
+  assert.deepEqual(await post('HoldingService/ListHoldings'),holdings);
+  assert.deepEqual(errors,[]);
+});
