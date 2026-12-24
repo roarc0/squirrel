@@ -680,7 +680,7 @@ export function AgentView({
               {userProfile.user_description.trim() && <Checkbox size="xs" disabled={loading} label="Include investor profile" checked={includeProfile} onChange={e => setIncludeProfile(e.currentTarget.checked)} />}
             </Group>
             <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
-              {settings.endpoint} receives your chat, portfolio summary, positions and tool results. Account and holding notes stay private.
+              {settings.endpoint} receives your chat, portfolio summary, positions and tool results. Cash interest results include active account names, institutions, balances, rates and projections. Account and holding notes stay private.
             </Text>
             <details>
               <summary style={{ cursor: 'pointer', fontSize: 'var(--mantine-font-size-xs)' }}>

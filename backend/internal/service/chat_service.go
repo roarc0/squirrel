@@ -333,6 +333,9 @@ func (s *Server) runBackgroundChat(job *activeChatJob, msg *portv1.StreamChatReq
 	baseTokens := len(basePrompt) / 3
 
 	systemPrompt := basePrompt
+	if s.mcpHandler != nil {
+		systemPrompt += "\nFor cash earnings, account rates or daily interest, call get_cash_interest. Quote its calculated totals by currency and each relevant account. Never assume a rate, apply one account's rate to other balances, or treat a projection as a payment. In get_summary, amounts are in cents and interest, taxes and fees are annual."
+	}
 	if msg.PortfolioContextJson != "" {
 		portfolioBudgetChars := (totalPromptBudget - baseTokens - 200) * 3
 		portfolioJSON := msg.PortfolioContextJson
@@ -698,7 +701,12 @@ func (s *Server) executeJobStreamChatPayload(
 			})
 
 			llmResultJSON := resultJSON
-			if len(llmResultJSON) > 3000 {
+			if tc.Function.Name == "get_cash_interest" {
+				// A partial list can lead the model to misstate totals or omit accounts.
+				if len(llmResultJSON) > maxPromptTokens*3/2 {
+					llmResultJSON = `{"error":"Cash projections exceed the chat context. Check Accounts for estimates."}`
+				}
+			} else if len(llmResultJSON) > 3000 {
 				llmResultJSON = llmResultJSON[:3000] + "\n... (truncated tool response)"
 			}
 

@@ -165,3 +165,8 @@ func roundDiv(value, divisor int64) int64 {
 	}
 	return (value + divisor/2) / divisor
 }
+
+// DailyAverage rounds an annual projection in minor units once, after aggregation.
+func DailyAverage(annualMinor int64) int64 {
+	return roundDiv(annualMinor, 365)
+}

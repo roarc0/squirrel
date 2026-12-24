@@ -45,6 +45,7 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 ## P1 — Bug fixes and reliability
 
 - [x] Share [local agent startup](backend/internal/localai/) across just, YAML and in-app reloads. Report model readiness in the Agent menu and check chat on a disposable database.
+- [x] Render Agent formulas and supply annual and daily cash projections from saved account tiers without sharing notes.
 - [x] Verify local model and context switches, restore the previous model on failure, resume interrupted downloads, and collapse chat options and quick checks.
 
 - [x] **Fix profile persistence in the default no-auth setup.** The built-in local profile now saves under the same stable empty-user identity as other local data, and UI save failures are reported.

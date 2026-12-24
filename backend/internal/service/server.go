@@ -132,6 +132,11 @@ func NewWithConfig(ctx context.Context, data *store.Store, cfg config.Config, co
 
 	// Register Model Context Protocol (MCP) route
 	mcpHandler := mcp.NewHandler(mux)
+	mcpHandler.RegisterCustomTool(mcp.ToolDefinition{
+		Name:        "get_cash_interest",
+		Description: "Get cash earnings, interest and saved rate tiers by active account. Includes daily and annual gross and net projections by currency, in major units.",
+		InputSchema: map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false},
+	}, s.cashInterest)
 	s.mcpHandler = mcpHandler
 	var externalMCP http.Handler = mcpHandler
 	if cfg.Auth.SessionSecret != "" {
