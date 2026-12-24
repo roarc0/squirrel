@@ -1,0 +1,35 @@
+.data-table-card { overflow: hidden; }
+
+.table-toolbar {
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.data-table {
+  font-size: .875rem;
+  --table-hover-color: var(--quiet);
+  --table-border-color: var(--line);
+}
+
+.data-table.compact { font-size: .8125rem; }
+.data-table thead th {
+  background: var(--quiet);
+  color: var(--secondary);
+  padding: 7px 10px;
+}
+.data-table thead button { min-height: 24px; }
+.data-table thead [aria-sort] .mantine-Text-root { color: var(--accent-ink); }
+.data-table td { padding: 9px 10px; }
+.data-table.compact :is(th, td) { padding: 6px 8px; }
+.data-table tr > [data-pinned] {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  box-shadow: 1px 0 var(--line);
+}
+.data-table tbody td[data-pinned] { background-color: var(--surface); }
+.data-table tbody tr:is(:hover, :focus-within) td[data-pinned] { background-color: var(--quiet); }
+.data-table .mantine-ActionIcon-root { min-width: 24px; min-height: 24px; }
+@media (pointer: coarse) {
+  .data-table .mantine-ActionIcon-root { min-width: 32px; min-height: 32px; }
+}

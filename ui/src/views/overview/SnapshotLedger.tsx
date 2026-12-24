@@ -53,7 +53,7 @@ export function SnapshotLedger({ snapshots, reload }: { snapshots: Snapshot[]; r
   };
 
   const columns: DataColumn<Snapshot>[] = [
-    { key: 'date', label: 'Date', sortable: true, render: item => new Date(`${item.observed_on}T00:00:00`).toLocaleDateString() },
+    { key: 'date', pinned: true, label: 'Date', sortable: true, render: item => new Date(`${item.observed_on}T00:00:00`).toLocaleDateString() },
     { key: 'currency', label: 'Currency', sortable: true, render: item => <Badge variant="light" color="teal" size="xs">{item.currency}</Badge> },
     { key: 'cash', label: 'Cash', sortable: true, align: 'right', render: item => <span style={{ fontFamily: 'ui-monospace, monospace' }}>{money(item.cash_minor, item.currency)}</span> },
     { key: 'portfolio', label: 'Investments', sortable: true, align: 'right', render: item => <span style={{ fontFamily: 'ui-monospace, monospace' }}>{money(item.portfolio_minor, item.currency)}</span> },

@@ -171,10 +171,7 @@ export function InstrumentFinderView({
   const [compareModalOpened, setCompareModalOpened] = useState(false);
   const selectedCompareInstruments = instruments.filter((i) => selectedCompareISINs.includes(i.isin));
 
-  const toggleColumn = (column: InstrumentColumn) => {
-    const next = visibleColumns.includes(column)
-      ? visibleColumns.filter((c) => c !== column)
-      : [...visibleColumns, column];
+  const saveColumns = (next: InstrumentColumn[]) => {
     setVisibleColumns(next);
     const json = JSON.stringify(next);
     try {
@@ -380,7 +377,7 @@ export function InstrumentFinderView({
                     setPage(1);
                   }}
                   visibleColumns={visibleColumns}
-                  toggleColumn={toggleColumn}
+                  onColumns={saveColumns}
                   count={matchingRows.length}
                   bounds={bounds}
                   avgTer={avgTer}

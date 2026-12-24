@@ -1,3 +1,4 @@
+import './dataTable.css';
 import { Fragment, type CSSProperties, type ReactNode } from 'react';
 import { ActionIcon, Group, Paper, Table, Text, Tooltip, UnstyledButton } from '@mantine/core';
 import { IconArrowUp, IconArrowDown } from '@tabler/icons-react';
@@ -14,6 +15,7 @@ export type DataColumn<T> = {
   minWidth?: string | number;
   maxWidth?: string | number;
   wrap?: boolean;
+  pinned?: boolean;
 };
 
 export function DataTable<T>({
@@ -49,7 +51,7 @@ export function DataTable<T>({
 }) {
   return (
     <Paper className="data-table-card" radius="md" withBorder style={{ padding: 0 }}>
-      {toolbar && <div style={{ padding: '8px 12px', borderBottom: '1px solid light-dark(#cbd5e1, #334155)' }}>{toolbar}</div>}
+      {toolbar && <div className="table-toolbar">{toolbar}</div>}
       <Table.ScrollContainer minWidth={minWidth}>
         <Table
           tabularNums
@@ -66,6 +68,8 @@ export function DataTable<T>({
                 <Table.Th
                   key={column.key}
                   data-column={column.key}
+                  data-pinned={column.pinned || undefined}
+                  scope="col"
                   aria-sort={sort === column.key ? (direction === 'asc' ? 'ascending' : 'descending') : undefined}
                   style={{
                     textAlign: column.align ?? 'left',
@@ -77,7 +81,7 @@ export function DataTable<T>({
                 >
                   {column.sortable && onSort ? (
                     <UnstyledButton
-                      style={{ width: column.align === 'center' ? '100%' : undefined }}
+                      style={{ width: '100%', textAlign: 'inherit' }}
                       onClick={() => {
                         if (sort !== column.key) {
                           onSort(column.key, 'asc');
@@ -118,6 +122,7 @@ export function DataTable<T>({
                       <Table.Td
                         key={column.key}
                         data-column={column.key}
+                        data-pinned={column.pinned || undefined}
                         style={{
                           textAlign: column.align ?? 'left',
                           width: column.width ?? (column.key === 'actions' ? '1%' : undefined),
@@ -164,7 +169,7 @@ export function TableAction({ label, children, color, disabled, href, onClick, v
   if (href && !disabled) {
     return (
       <Tooltip label={label}>
-        <ActionIcon component="a" href={href} target="_blank" rel="noreferrer" aria-label={label} size="xs" color={color} variant={variant}>
+        <ActionIcon component="a" href={href} target="_blank" rel="noreferrer" aria-label={label} size="sm" color={color} variant={variant}>
           {children}
         </ActionIcon>
       </Tooltip>
@@ -172,7 +177,7 @@ export function TableAction({ label, children, color, disabled, href, onClick, v
   }
   return (
     <Tooltip label={label}>
-      <ActionIcon aria-label={label} size="xs" color={color} variant={variant} disabled={disabled} onClick={onClick}>
+      <ActionIcon aria-label={label} size="sm" color={color} variant={variant} disabled={disabled} onClick={onClick}>
         {children}
       </ActionIcon>
     </Tooltip>

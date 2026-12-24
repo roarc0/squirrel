@@ -51,7 +51,7 @@ export function catalogColumns({
       render: (item) => starButton(item.instrument),
     },
     {
-      key: 'name',
+      key: 'name', pinned: true,
       label: 'Name',
       width: 250,
       minWidth: 160,

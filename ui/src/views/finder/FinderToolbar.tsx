@@ -1,3 +1,4 @@
+import { ColumnPicker } from '../../components/ColumnPicker';
 import { useMemo, useState } from 'react';
 import { notifications } from '@mantine/notifications';
 import {
@@ -6,7 +7,6 @@ import {
   Box,
   Button,
   Card,
-  Checkbox,
   Collapse,
   Group,
   NumberInput,
@@ -19,7 +19,6 @@ import {
 } from '@mantine/core';
 import {
   IconBan,
-  IconColumns,
   IconDeviceFloppy,
   IconFilter,
   IconFolder,
@@ -105,12 +104,7 @@ export function savedInstrumentColumns(): InstrumentColumn[] {
     const valid = saved.filter((value): value is InstrumentColumn =>
       instrumentColumns.some((column) => column.value === value),
     );
-    if (!valid.length) return defaultInstrumentColumns;
-    if (!valid.includes('esg')) {
-      const idx = valid.indexOf('assetClass');
-      if (idx !== -1) valid.splice(idx + 1, 0, 'esg');
-      else valid.push('esg');
-    }
+    if (!valid.length && saved.length) return defaultInstrumentColumns;
     return valid;
   } catch {
     return defaultInstrumentColumns;
@@ -121,7 +115,7 @@ export function FinderToolbar({
   filters,
   onChange,
   visibleColumns,
-  toggleColumn,
+  onColumns,
   count,
   bounds,
   avgTer,
@@ -130,13 +124,11 @@ export function FinderToolbar({
   filters: InstrumentFilters;
   onChange: (filters: InstrumentFilters) => void;
   visibleColumns: InstrumentColumn[];
-  toggleColumn: (column: InstrumentColumn) => void;
+  onColumns: (columns: InstrumentColumn[]) => void;
   count: number;
   bounds: { start: number; end: number };
   avgTer: number;
 }) {
-  const show = (column: InstrumentColumn) => visibleColumns.includes(column);
-  const [columnsOpen, setColumnsOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [customPresets, setCustomPresets] = useState<FilterPreset[]>(loadCustomPresets);
   const [activePresetId, setActivePresetId] = useState<string>('');
@@ -439,7 +431,7 @@ export function FinderToolbar({
   const activeFilterCount = activeBadges.length;
   return (
     <>
-      <Stack gap="xs" mb="sm">
+      <Stack gap="xs">
         <Group justify="space-between" align="center" wrap="wrap" gap="sm">
           <Group gap="xs" style={{ flex: 1, minWidth: 208 }}>
             <TextInput
@@ -492,15 +484,8 @@ export function FinderToolbar({
             >
               Filters{activeFilterCount ? ` (${activeFilterCount})` : ''}
             </Button>
-            <Button
-              size="xs"
-              variant={columnsOpen ? 'filled' : 'light'}
-              leftSection={<IconColumns size={14} />}
-              aria-expanded={columnsOpen}
-              onClick={() => setColumnsOpen((v) => !v)}
-            >
-              Columns
-            </Button>
+            <ColumnPicker options={instrumentColumns} value={visibleColumns} defaults={defaultInstrumentColumns}
+              onChange={onColumns} hint="Instrument name always shown" />
           </Group>
         </Group>
 
@@ -664,21 +649,6 @@ export function FinderToolbar({
             </SimpleGrid>
           </Card>
         </Collapse>
-
-        {columnsOpen && (
-          <Card withBorder padding="sm">
-            <Group gap="lg">
-              {instrumentColumns.map((column) => (
-                <Checkbox
-                  key={column.value}
-                  label={column.label}
-                  checked={show(column.value)}
-                  onChange={() => toggleColumn(column.value)}
-                />
-              ))}
-            </Group>
-          </Card>
-        )}
 
         <Group justify="space-between" align="center" mt={2}>
           <Text size="xs" c="dimmed">

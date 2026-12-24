@@ -1827,6 +1827,16 @@ test('Finder keeps names pinned, clears limits and retries only failed imports',
     return parent.scrollLeft>100 && Math.abs(cell.getBoundingClientRect().left-parent.getBoundingClientRect().left)<2;
   });
   assert.ok(pinned);
+  await button('Columns').click();
+  const esg = page.getByRole('checkbox',{name:'ESG / SRI'});
+  await esg.uncheck();
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await button('Columns').click();
+  assert.ok(!await esg.isChecked());
+  await button('Reset columns').click();
+  assert.ok(await esg.isChecked());
+  await page.keyboard.press('Escape');
   await button('Import & sync').click();
   await page.getByLabel('Find products on justETF').fill('Atlas');
   await button('Search many').click();
@@ -1981,7 +1991,16 @@ test('Account details and inline cash preserve investments across phone and desk
   assert.doesNotMatch(await page.getByRole('main').innerText(),/€[0-9]/);
   await page.keyboard.press('Control+h');
   await page.setViewportSize({width:1366,height:840});
-  await page.getByRole('columnheader',{name:'Cash'}).waitFor();
+  const header = page.getByRole('columnheader',{name:'Cash'});
+  await header.waitFor();
+  for (const [direction, key] of [['ascending','cash:asc'],['descending','cash:desc'],[null,'']]) {
+    const reply = page.waitForResponse('**/v1.AccountService/ListAccounts');
+    await header.getByRole('button').press('Enter');
+    const response = await reply;
+    assert.equal(response.request().postDataJSON().sort ?? '', key);
+    assert.ok(response.ok());
+    await header.and(page.locator(direction ? '[aria-sort='+direction+']' : ':not([aria-sort])')).waitFor();
+  }
   await button('Edit cash for North').click();
   await cash.fill('0');
   await cash.press('Enter');

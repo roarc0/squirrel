@@ -200,7 +200,7 @@ export function AccountHoldings({
             expandedRow={expandedRow}
             sort={sort} direction={direction} onSort={onSort}
             columns={[
-              { key: 'name', label: 'Instrument', sortable: true, render: instrument, wrap: true, minWidth: 180 },
+              { key: 'name', pinned: true, label: 'Instrument', sortable: true, render: instrument, wrap: true, minWidth: 180 },
               ...visible.map(field => ({ ...field, align: 'right' as const })),
               { key: 'actions', align: 'right', render: actions },
             ]} />

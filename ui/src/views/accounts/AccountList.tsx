@@ -109,7 +109,7 @@ export function AccountList({ accounts, rates, reload, edit, toggleArchived, rem
     </Stack> : <DataTable rows={table.rows} rowKey={a => a.id} minWidth={810} compact stickyHeader
       sort={table.sort} direction={table.direction} onSort={table.sortRows} expandedRow={details}
       columns={[
-        { key: 'name', label: 'Account', sortable: true, render: identity, wrap: true, minWidth: 155 },
+        { key: 'name', pinned: true, label: 'Account', sortable: true, render: identity, wrap: true, minWidth: 155 },
         ...fields.map(field => ({ ...field, align: 'right' as const })),
         { key: 'actions', align: 'right', render: actions },
       ]} />}

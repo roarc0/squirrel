@@ -1,5 +1,4 @@
-import { Button, Checkbox, Popover, Stack, Text } from '@mantine/core';
-import { IconColumns } from '@tabler/icons-react';
+import { ColumnPicker } from '../../components/ColumnPicker';
 
 export const defaultColumns = ['invested', 'profit', 'weight', 'pac'];
 const labels = {
@@ -10,22 +9,6 @@ const labels = {
 export const allColumns = Object.keys(labels);
 
 export function HoldingColumns({ columns, onChange }: { columns: string[]; onChange: (columns: string[]) => void }) {
-  return (
-    <Popover position="bottom-end" trapFocus shadow="sm">
-      <Popover.Target>
-        <Button size="xs" variant="default" leftSection={<IconColumns size={15} />}>Columns</Button>
-      </Popover.Target>
-      <Popover.Dropdown>
-        <Stack gap="xs">
-          <Text size="xs" c="dimmed">Instrument and current value always shown</Text>
-          <Checkbox.Group value={columns} onChange={onChange}>
-            <Stack gap="xs">
-              {Object.entries(labels).map(([key, label]) => <Checkbox key={key} size="xs" value={key} label={label} />)}
-            </Stack>
-          </Checkbox.Group>
-          <Button size="xs" variant="light" onClick={() => onChange(defaultColumns)}>Reset columns</Button>
-        </Stack>
-      </Popover.Dropdown>
-    </Popover>
-  );
+  return <ColumnPicker hint="Instrument and current value always shown" defaults={defaultColumns}
+    options={Object.entries(labels).map(([value,label]) => ({value,label}))} value={columns} onChange={onChange} />;
 }
