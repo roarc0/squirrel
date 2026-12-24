@@ -62,6 +62,20 @@ func (s *Store) ListInstrumentsForUser(ctx context.Context, userID string) ([]po
 	return collectInstruments(rows)
 }
 
+// ListHeldInstruments includes zero-value positions with a possible future PAC.
+func (s *Store) ListHeldInstruments(ctx context.Context, userID string) ([]portfolio.Instrument, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+instrumentSelectColumns+`
+    FROM instruments i
+    LEFT JOIN instrument_starred s ON s.isin = i.isin AND s.user_id = ?1
+    WHERE i.id IN (SELECT h.instrument_id FROM holdings h JOIN accounts a ON a.id=h.account_id
+                   WHERE a.user_id=?1 AND a.archived=0)
+    ORDER BY i.isin`, userID)
+	if err != nil {
+		return nil, err
+	}
+	return collectInstruments(rows)
+}
+
 func collectInstruments(rows *sql.Rows) ([]portfolio.Instrument, error) {
 	defer rows.Close()
 	var instruments []portfolio.Instrument

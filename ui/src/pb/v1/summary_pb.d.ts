@@ -269,6 +269,106 @@ export declare type GetSummaryResponse = Message<"v1.GetSummaryResponse"> & {
 export declare const GetSummaryResponseSchema: GenMessage<GetSummaryResponse>;
 
 /**
+ * @generated from message v1.ListFundCompositionsRequest
+ */
+export declare type ListFundCompositionsRequest = Message<"v1.ListFundCompositionsRequest"> & {
+};
+
+/**
+ * Describes the message v1.ListFundCompositionsRequest.
+ * Use `create(ListFundCompositionsRequestSchema)` to create a new message.
+ */
+export declare const ListFundCompositionsRequestSchema: GenMessage<ListFundCompositionsRequest>;
+
+/**
+ * @generated from message v1.ListFundCompositionsResponse
+ */
+export declare type ListFundCompositionsResponse = Message<"v1.ListFundCompositionsResponse"> & {
+  /**
+   * @generated from field: repeated v1.FundComposition funds = 1;
+   */
+  funds: FundComposition[];
+};
+
+/**
+ * Describes the message v1.ListFundCompositionsResponse.
+ * Use `create(ListFundCompositionsResponseSchema)` to create a new message.
+ */
+export declare const ListFundCompositionsResponseSchema: GenMessage<ListFundCompositionsResponse>;
+
+/**
+ * @generated from message v1.FundComposition
+ */
+export declare type FundComposition = Message<"v1.FundComposition"> & {
+  /**
+   * @generated from field: int64 instrument_id = 1;
+   */
+  instrumentId: bigint;
+
+  /**
+   * @generated from field: string source_url = 2;
+   */
+  sourceUrl: string;
+
+  /**
+   * @generated from field: string as_of = 3;
+   */
+  asOf: string;
+
+  /**
+   * @generated from field: string holdings_as_of = 4;
+   */
+  holdingsAsOf: string;
+
+  /**
+   * @generated from field: repeated v1.FundWeight holdings = 5;
+   */
+  holdings: FundWeight[];
+
+  /**
+   * @generated from field: repeated v1.FundWeight countries = 6;
+   */
+  countries: FundWeight[];
+
+  /**
+   * @generated from field: repeated v1.FundWeight sectors = 7;
+   */
+  sectors: FundWeight[];
+};
+
+/**
+ * Describes the message v1.FundComposition.
+ * Use `create(FundCompositionSchema)` to create a new message.
+ */
+export declare const FundCompositionSchema: GenMessage<FundComposition>;
+
+/**
+ * @generated from message v1.FundWeight
+ */
+export declare type FundWeight = Message<"v1.FundWeight"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string isin = 2;
+   */
+  isin: string;
+
+  /**
+   * @generated from field: int64 weight_bps = 3;
+   */
+  weightBps: bigint;
+};
+
+/**
+ * Describes the message v1.FundWeight.
+ * Use `create(FundWeightSchema)` to create a new message.
+ */
+export declare const FundWeightSchema: GenMessage<FundWeight>;
+
+/**
  * @generated from message v1.GetGeoRadarRequest
  */
 export declare type GetGeoRadarRequest = Message<"v1.GetGeoRadarRequest"> & {
@@ -493,6 +593,16 @@ export declare const SummaryService: GenService<{
     methodKind: "unary";
     input: typeof GetSummaryRequestSchema;
     output: typeof GetSummaryResponseSchema;
+  },
+  /**
+   * Get published composition for positions in the caller's active accounts.
+   *
+   * @generated from rpc v1.SummaryService.ListFundCompositions
+   */
+  listFundCompositions: {
+    methodKind: "unary";
+    input: typeof ListFundCompositionsRequestSchema;
+    output: typeof ListFundCompositionsResponseSchema;
   },
   /**
    * Get geographic country breakdown, underlying currency exposure, and FX sensitivity analysis.

@@ -2,6 +2,8 @@ package portfolio
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 )
@@ -34,10 +36,12 @@ func EvaluateDiagnostics(accounts []Account, holdings []Holding, instruments []I
 		instByISIN[strings.ToUpper(inst.ISIN)] = inst
 	}
 
-	// 1. Emergency Reserve & Cash Diagnostic
+	// Emergency Reserve & Cash Diagnostic
 	var totalCashMinor int64
+	active := make(map[int64]bool, len(accounts))
 	for _, acc := range accounts {
-		if !acc.Archived && strings.EqualFold(acc.Currency, baseCurrency) {
+		active[acc.ID] = !acc.Archived
+		if active[acc.ID] && strings.EqualFold(acc.Currency, baseCurrency) {
 			totalCashMinor += acc.BalanceMinor
 		}
 	}
@@ -90,7 +94,7 @@ func EvaluateDiagnostics(accounts []Account, holdings []Holding, instruments []I
 		}
 	}
 
-	// 2. High TER Check
+	// High TER Check
 	for _, h := range holdings {
 		inst, exists := instByISIN[strings.ToUpper(h.InstrumentISIN)]
 		if exists && inst.TERBPS > 40 { // TER > 0.40%
@@ -106,36 +110,47 @@ func EvaluateDiagnostics(accounts []Account, holdings []Holding, instruments []I
 		}
 	}
 
-	// 4. Duplicated Index Exposure Overlap
-	exposureHoldings := make(map[string][]Holding)
+	// One fund can appear in several accounts. Count it once per index.
+	fundsByIndex := map[string][]string{}
+	seen := map[string]bool{}
 	for _, h := range holdings {
-		inst, exists := instByISIN[strings.ToUpper(h.InstrumentISIN)]
-		if exists && inst.IndexName != "" {
-			idxKey := strings.ToLower(strings.TrimSpace(inst.IndexName))
-			exposureHoldings[idxKey] = append(exposureHoldings[idxKey], h)
+		isin := strings.ToUpper(strings.TrimSpace(h.InstrumentISIN))
+		if h.ValueMinor <= 0 || !active[h.AccountID] || isin == "" || seen[isin] {
+			continue
 		}
+		inst, known := instByISIN[isin]
+		if !known || (!isETF(inst) && inst.InstrumentType != InstrumentTypeFund) {
+			continue
+		}
+		key := comparisonKey(inst.IndexName)
+		switch key {
+		case "", "n a", "na", "none", "unknown", "not available", "not applicable", "no index", "actively managed":
+			continue
+		}
+		seen[isin] = true
+		fundsByIndex[key] = append(fundsByIndex[key], isin)
 	}
-	for idxKey, hGroup := range exposureHoldings {
-		if len(hGroup) >= 2 {
-			names := make([]string, len(hGroup))
-			for i, h := range hGroup {
-				names[i] = h.InstrumentName
-			}
-			indexLabel := hGroup[0].InstrumentName
-			if inst, ok := instByISIN[strings.ToUpper(hGroup[0].InstrumentISIN)]; ok && inst.IndexName != "" {
-				indexLabel = inst.IndexName
-			}
-			results = append(results, Diagnostic{
-				ID:       fmt.Sprintf("overlap_%s", idxKey),
-				Category: "overlap",
-				Severity: SeverityInfo,
-				Title:    "Overlapping Exposure Detected",
-				Message:  fmt.Sprintf("Multiple holdings (%s) track the same index exposure (%q). Consider consolidating to simplify management.", strings.Join(names, ", "), indexLabel),
-			})
+	for _, key := range slices.Sorted(maps.Keys(fundsByIndex)) {
+		isins := fundsByIndex[key]
+		if len(isins) < 2 {
+			continue
 		}
+		slices.Sort(isins)
+		names := make([]string, len(isins))
+		for i, isin := range isins {
+			names[i] = instByISIN[isin].Name
+		}
+		index := strings.TrimSpace(instByISIN[isins[0]].IndexName)
+		results = append(results, Diagnostic{
+			ID:       "overlap_" + key,
+			Category: "overlap",
+			Severity: SeverityInfo,
+			Title:    "Shared index",
+			Message:  fmt.Sprintf("%d funds list %q as their index (%s).", len(names), index, strings.Join(names, ", ")),
+		})
 	}
 
-	// 5. Stale Instrument Data Check
+	// Stale Instrument Data Check
 	for _, h := range holdings {
 		inst, exists := instByISIN[strings.ToUpper(h.InstrumentISIN)]
 		if exists {

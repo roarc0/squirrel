@@ -80,8 +80,32 @@ message GetSummaryResponse {
 service SummaryService {
   // Get aggregated portfolio wealth summary, net worth, interest yields, and active health diagnostics.
   rpc GetSummary(GetSummaryRequest) returns (GetSummaryResponse);
+  // Get published composition for positions in the caller's active accounts.
+  rpc ListFundCompositions(ListFundCompositionsRequest) returns (ListFundCompositionsResponse);
   // Get geographic country breakdown, underlying currency exposure, and FX sensitivity analysis.
   rpc GetGeoRadar(GetGeoRadarRequest) returns (GetGeoRadarResponse);
+}
+
+message ListFundCompositionsRequest {}
+
+message ListFundCompositionsResponse {
+  repeated FundComposition funds = 1;
+}
+
+message FundComposition {
+  int64 instrument_id = 1;
+  string source_url = 2;
+  string as_of = 3;
+  string holdings_as_of = 4;
+  repeated FundWeight holdings = 5;
+  repeated FundWeight countries = 6;
+  repeated FundWeight sectors = 7;
+}
+
+message FundWeight {
+  string name = 1;
+  string isin = 2;
+  int64 weight_bps = 3;
 }
 
 message GetGeoRadarRequest {

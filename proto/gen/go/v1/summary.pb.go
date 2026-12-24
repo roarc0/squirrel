@@ -487,6 +487,238 @@ func (x *GetSummaryResponse) GetSummary() *Summary {
 	return nil
 }
 
+type ListFundCompositionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListFundCompositionsRequest) Reset() {
+	*x = ListFundCompositionsRequest{}
+	mi := &file_v1_summary_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListFundCompositionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListFundCompositionsRequest) ProtoMessage() {}
+
+func (x *ListFundCompositionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_summary_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListFundCompositionsRequest.ProtoReflect.Descriptor instead.
+func (*ListFundCompositionsRequest) Descriptor() ([]byte, []int) {
+	return file_v1_summary_proto_rawDescGZIP(), []int{6}
+}
+
+type ListFundCompositionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Funds         []*FundComposition     `protobuf:"bytes,1,rep,name=funds,proto3" json:"funds,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListFundCompositionsResponse) Reset() {
+	*x = ListFundCompositionsResponse{}
+	mi := &file_v1_summary_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListFundCompositionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListFundCompositionsResponse) ProtoMessage() {}
+
+func (x *ListFundCompositionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_summary_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListFundCompositionsResponse.ProtoReflect.Descriptor instead.
+func (*ListFundCompositionsResponse) Descriptor() ([]byte, []int) {
+	return file_v1_summary_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ListFundCompositionsResponse) GetFunds() []*FundComposition {
+	if x != nil {
+		return x.Funds
+	}
+	return nil
+}
+
+type FundComposition struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	InstrumentId  int64                  `protobuf:"varint,1,opt,name=instrument_id,json=instrumentId,proto3" json:"instrument_id,omitempty"`
+	SourceUrl     string                 `protobuf:"bytes,2,opt,name=source_url,json=sourceUrl,proto3" json:"source_url,omitempty"`
+	AsOf          string                 `protobuf:"bytes,3,opt,name=as_of,json=asOf,proto3" json:"as_of,omitempty"`
+	HoldingsAsOf  string                 `protobuf:"bytes,4,opt,name=holdings_as_of,json=holdingsAsOf,proto3" json:"holdings_as_of,omitempty"`
+	Holdings      []*FundWeight          `protobuf:"bytes,5,rep,name=holdings,proto3" json:"holdings,omitempty"`
+	Countries     []*FundWeight          `protobuf:"bytes,6,rep,name=countries,proto3" json:"countries,omitempty"`
+	Sectors       []*FundWeight          `protobuf:"bytes,7,rep,name=sectors,proto3" json:"sectors,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FundComposition) Reset() {
+	*x = FundComposition{}
+	mi := &file_v1_summary_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FundComposition) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FundComposition) ProtoMessage() {}
+
+func (x *FundComposition) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_summary_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FundComposition.ProtoReflect.Descriptor instead.
+func (*FundComposition) Descriptor() ([]byte, []int) {
+	return file_v1_summary_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *FundComposition) GetInstrumentId() int64 {
+	if x != nil {
+		return x.InstrumentId
+	}
+	return 0
+}
+
+func (x *FundComposition) GetSourceUrl() string {
+	if x != nil {
+		return x.SourceUrl
+	}
+	return ""
+}
+
+func (x *FundComposition) GetAsOf() string {
+	if x != nil {
+		return x.AsOf
+	}
+	return ""
+}
+
+func (x *FundComposition) GetHoldingsAsOf() string {
+	if x != nil {
+		return x.HoldingsAsOf
+	}
+	return ""
+}
+
+func (x *FundComposition) GetHoldings() []*FundWeight {
+	if x != nil {
+		return x.Holdings
+	}
+	return nil
+}
+
+func (x *FundComposition) GetCountries() []*FundWeight {
+	if x != nil {
+		return x.Countries
+	}
+	return nil
+}
+
+func (x *FundComposition) GetSectors() []*FundWeight {
+	if x != nil {
+		return x.Sectors
+	}
+	return nil
+}
+
+type FundWeight struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Isin          string                 `protobuf:"bytes,2,opt,name=isin,proto3" json:"isin,omitempty"`
+	WeightBps     int64                  `protobuf:"varint,3,opt,name=weight_bps,json=weightBps,proto3" json:"weight_bps,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FundWeight) Reset() {
+	*x = FundWeight{}
+	mi := &file_v1_summary_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FundWeight) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FundWeight) ProtoMessage() {}
+
+func (x *FundWeight) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_summary_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FundWeight.ProtoReflect.Descriptor instead.
+func (*FundWeight) Descriptor() ([]byte, []int) {
+	return file_v1_summary_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *FundWeight) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *FundWeight) GetIsin() string {
+	if x != nil {
+		return x.Isin
+	}
+	return ""
+}
+
+func (x *FundWeight) GetWeightBps() int64 {
+	if x != nil {
+		return x.WeightBps
+	}
+	return 0
+}
+
 type GetGeoRadarRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	IncludeCash   *bool                  `protobuf:"varint,1,opt,name=include_cash,json=includeCash,proto3,oneof" json:"include_cash,omitempty"`
@@ -496,7 +728,7 @@ type GetGeoRadarRequest struct {
 
 func (x *GetGeoRadarRequest) Reset() {
 	*x = GetGeoRadarRequest{}
-	mi := &file_v1_summary_proto_msgTypes[6]
+	mi := &file_v1_summary_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -508,7 +740,7 @@ func (x *GetGeoRadarRequest) String() string {
 func (*GetGeoRadarRequest) ProtoMessage() {}
 
 func (x *GetGeoRadarRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_summary_proto_msgTypes[6]
+	mi := &file_v1_summary_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -521,7 +753,7 @@ func (x *GetGeoRadarRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGeoRadarRequest.ProtoReflect.Descriptor instead.
 func (*GetGeoRadarRequest) Descriptor() ([]byte, []int) {
-	return file_v1_summary_proto_rawDescGZIP(), []int{6}
+	return file_v1_summary_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetGeoRadarRequest) GetIncludeCash() bool {
@@ -544,7 +776,7 @@ type GeoExposure struct {
 
 func (x *GeoExposure) Reset() {
 	*x = GeoExposure{}
-	mi := &file_v1_summary_proto_msgTypes[7]
+	mi := &file_v1_summary_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -556,7 +788,7 @@ func (x *GeoExposure) String() string {
 func (*GeoExposure) ProtoMessage() {}
 
 func (x *GeoExposure) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_summary_proto_msgTypes[7]
+	mi := &file_v1_summary_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -569,7 +801,7 @@ func (x *GeoExposure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GeoExposure.ProtoReflect.Descriptor instead.
 func (*GeoExposure) Descriptor() ([]byte, []int) {
-	return file_v1_summary_proto_rawDescGZIP(), []int{7}
+	return file_v1_summary_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GeoExposure) GetRegion() string {
@@ -620,7 +852,7 @@ type CurrencyExposure struct {
 
 func (x *CurrencyExposure) Reset() {
 	*x = CurrencyExposure{}
-	mi := &file_v1_summary_proto_msgTypes[8]
+	mi := &file_v1_summary_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -632,7 +864,7 @@ func (x *CurrencyExposure) String() string {
 func (*CurrencyExposure) ProtoMessage() {}
 
 func (x *CurrencyExposure) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_summary_proto_msgTypes[8]
+	mi := &file_v1_summary_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -645,7 +877,7 @@ func (x *CurrencyExposure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CurrencyExposure.ProtoReflect.Descriptor instead.
 func (*CurrencyExposure) Descriptor() ([]byte, []int) {
-	return file_v1_summary_proto_rawDescGZIP(), []int{8}
+	return file_v1_summary_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CurrencyExposure) GetCurrency() string {
@@ -702,7 +934,7 @@ type GetGeoRadarResponse struct {
 
 func (x *GetGeoRadarResponse) Reset() {
 	*x = GetGeoRadarResponse{}
-	mi := &file_v1_summary_proto_msgTypes[9]
+	mi := &file_v1_summary_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -714,7 +946,7 @@ func (x *GetGeoRadarResponse) String() string {
 func (*GetGeoRadarResponse) ProtoMessage() {}
 
 func (x *GetGeoRadarResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_summary_proto_msgTypes[9]
+	mi := &file_v1_summary_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -727,7 +959,7 @@ func (x *GetGeoRadarResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGeoRadarResponse.ProtoReflect.Descriptor instead.
 func (*GetGeoRadarResponse) Descriptor() ([]byte, []int) {
-	return file_v1_summary_proto_rawDescGZIP(), []int{9}
+	return file_v1_summary_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetGeoRadarResponse) GetRegions() []*GeoExposure {
@@ -812,7 +1044,7 @@ type SectorExposure struct {
 
 func (x *SectorExposure) Reset() {
 	*x = SectorExposure{}
-	mi := &file_v1_summary_proto_msgTypes[10]
+	mi := &file_v1_summary_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -824,7 +1056,7 @@ func (x *SectorExposure) String() string {
 func (*SectorExposure) ProtoMessage() {}
 
 func (x *SectorExposure) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_summary_proto_msgTypes[10]
+	mi := &file_v1_summary_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -837,7 +1069,7 @@ func (x *SectorExposure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SectorExposure.ProtoReflect.Descriptor instead.
 func (*SectorExposure) Descriptor() ([]byte, []int) {
-	return file_v1_summary_proto_rawDescGZIP(), []int{10}
+	return file_v1_summary_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SectorExposure) GetSector() string {
@@ -873,7 +1105,7 @@ type ExposureSource struct {
 
 func (x *ExposureSource) Reset() {
 	*x = ExposureSource{}
-	mi := &file_v1_summary_proto_msgTypes[11]
+	mi := &file_v1_summary_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -885,7 +1117,7 @@ func (x *ExposureSource) String() string {
 func (*ExposureSource) ProtoMessage() {}
 
 func (x *ExposureSource) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_summary_proto_msgTypes[11]
+	mi := &file_v1_summary_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -898,7 +1130,7 @@ func (x *ExposureSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExposureSource.ProtoReflect.Descriptor instead.
 func (*ExposureSource) Descriptor() ([]byte, []int) {
-	return file_v1_summary_proto_rawDescGZIP(), []int{11}
+	return file_v1_summary_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ExposureSource) GetIsin() string {
@@ -978,7 +1210,25 @@ const file_v1_summary_proto_rawDesc = "" +
 	"\x11target_cash_minor\x18\x01 \x01(\x03H\x00R\x0ftargetCashMinor\x88\x01\x01B\x14\n" +
 	"\x12_target_cash_minor\";\n" +
 	"\x12GetSummaryResponse\x12%\n" +
-	"\asummary\x18\x01 \x01(\v2\v.v1.SummaryR\asummary\"M\n" +
+	"\asummary\x18\x01 \x01(\v2\v.v1.SummaryR\asummary\"\x1d\n" +
+	"\x1bListFundCompositionsRequest\"I\n" +
+	"\x1cListFundCompositionsResponse\x12)\n" +
+	"\x05funds\x18\x01 \x03(\v2\x13.v1.FundCompositionR\x05funds\"\x94\x02\n" +
+	"\x0fFundComposition\x12#\n" +
+	"\rinstrument_id\x18\x01 \x01(\x03R\finstrumentId\x12\x1d\n" +
+	"\n" +
+	"source_url\x18\x02 \x01(\tR\tsourceUrl\x12\x13\n" +
+	"\x05as_of\x18\x03 \x01(\tR\x04asOf\x12$\n" +
+	"\x0eholdings_as_of\x18\x04 \x01(\tR\fholdingsAsOf\x12*\n" +
+	"\bholdings\x18\x05 \x03(\v2\x0e.v1.FundWeightR\bholdings\x12,\n" +
+	"\tcountries\x18\x06 \x03(\v2\x0e.v1.FundWeightR\tcountries\x12(\n" +
+	"\asectors\x18\a \x03(\v2\x0e.v1.FundWeightR\asectors\"S\n" +
+	"\n" +
+	"FundWeight\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04isin\x18\x02 \x01(\tR\x04isin\x12\x1d\n" +
+	"\n" +
+	"weight_bps\x18\x03 \x01(\x03R\tweightBps\"M\n" +
 	"\x12GetGeoRadarRequest\x12&\n" +
 	"\finclude_cash\x18\x01 \x01(\bH\x00R\vincludeCash\x88\x01\x01B\x0f\n" +
 	"\r_include_cash\"\xac\x01\n" +
@@ -1026,10 +1276,11 @@ const file_v1_summary_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x13\n" +
 	"\x05as_of\x18\x03 \x01(\tR\x04asOf\x12\x1d\n" +
 	"\n" +
-	"source_url\x18\x04 \x01(\tR\tsourceUrl2\x8d\x01\n" +
+	"source_url\x18\x04 \x01(\tR\tsourceUrl2\xe8\x01\n" +
 	"\x0eSummaryService\x12;\n" +
 	"\n" +
-	"GetSummary\x12\x15.v1.GetSummaryRequest\x1a\x16.v1.GetSummaryResponse\x12>\n" +
+	"GetSummary\x12\x15.v1.GetSummaryRequest\x1a\x16.v1.GetSummaryResponse\x12Y\n" +
+	"\x14ListFundCompositions\x12\x1f.v1.ListFundCompositionsRequest\x1a .v1.ListFundCompositionsResponse\x12>\n" +
 	"\vGetGeoRadar\x12\x16.v1.GetGeoRadarRequest\x1a\x17.v1.GetGeoRadarResponseB3Z1github.com/roarc0/squirrel/proto/gen/go/v1;portv1b\x06proto3"
 
 var (
@@ -1044,41 +1295,51 @@ func file_v1_summary_proto_rawDescGZIP() []byte {
 	return file_v1_summary_proto_rawDescData
 }
 
-var file_v1_summary_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_v1_summary_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_v1_summary_proto_goTypes = []any{
-	(*InstrumentAllocation)(nil), // 0: v1.InstrumentAllocation
-	(*CurrencySummary)(nil),      // 1: v1.CurrencySummary
-	(*Diagnostic)(nil),           // 2: v1.Diagnostic
-	(*Summary)(nil),              // 3: v1.Summary
-	(*GetSummaryRequest)(nil),    // 4: v1.GetSummaryRequest
-	(*GetSummaryResponse)(nil),   // 5: v1.GetSummaryResponse
-	(*GetGeoRadarRequest)(nil),   // 6: v1.GetGeoRadarRequest
-	(*GeoExposure)(nil),          // 7: v1.GeoExposure
-	(*CurrencyExposure)(nil),     // 8: v1.CurrencyExposure
-	(*GetGeoRadarResponse)(nil),  // 9: v1.GetGeoRadarResponse
-	(*SectorExposure)(nil),       // 10: v1.SectorExposure
-	(*ExposureSource)(nil),       // 11: v1.ExposureSource
+	(*InstrumentAllocation)(nil),         // 0: v1.InstrumentAllocation
+	(*CurrencySummary)(nil),              // 1: v1.CurrencySummary
+	(*Diagnostic)(nil),                   // 2: v1.Diagnostic
+	(*Summary)(nil),                      // 3: v1.Summary
+	(*GetSummaryRequest)(nil),            // 4: v1.GetSummaryRequest
+	(*GetSummaryResponse)(nil),           // 5: v1.GetSummaryResponse
+	(*ListFundCompositionsRequest)(nil),  // 6: v1.ListFundCompositionsRequest
+	(*ListFundCompositionsResponse)(nil), // 7: v1.ListFundCompositionsResponse
+	(*FundComposition)(nil),              // 8: v1.FundComposition
+	(*FundWeight)(nil),                   // 9: v1.FundWeight
+	(*GetGeoRadarRequest)(nil),           // 10: v1.GetGeoRadarRequest
+	(*GeoExposure)(nil),                  // 11: v1.GeoExposure
+	(*CurrencyExposure)(nil),             // 12: v1.CurrencyExposure
+	(*GetGeoRadarResponse)(nil),          // 13: v1.GetGeoRadarResponse
+	(*SectorExposure)(nil),               // 14: v1.SectorExposure
+	(*ExposureSource)(nil),               // 15: v1.ExposureSource
 }
 var file_v1_summary_proto_depIdxs = []int32{
 	0,  // 0: v1.CurrencySummary.allocations:type_name -> v1.InstrumentAllocation
 	1,  // 1: v1.Summary.currencies:type_name -> v1.CurrencySummary
 	2,  // 2: v1.Summary.diagnostics:type_name -> v1.Diagnostic
 	3,  // 3: v1.GetSummaryResponse.summary:type_name -> v1.Summary
-	7,  // 4: v1.GetGeoRadarResponse.regions:type_name -> v1.GeoExposure
-	7,  // 5: v1.GetGeoRadarResponse.countries:type_name -> v1.GeoExposure
-	8,  // 6: v1.GetGeoRadarResponse.currencies:type_name -> v1.CurrencyExposure
-	2,  // 7: v1.GetGeoRadarResponse.diagnostics:type_name -> v1.Diagnostic
-	10, // 8: v1.GetGeoRadarResponse.sectors:type_name -> v1.SectorExposure
-	11, // 9: v1.GetGeoRadarResponse.sources:type_name -> v1.ExposureSource
-	4,  // 10: v1.SummaryService.GetSummary:input_type -> v1.GetSummaryRequest
-	6,  // 11: v1.SummaryService.GetGeoRadar:input_type -> v1.GetGeoRadarRequest
-	5,  // 12: v1.SummaryService.GetSummary:output_type -> v1.GetSummaryResponse
-	9,  // 13: v1.SummaryService.GetGeoRadar:output_type -> v1.GetGeoRadarResponse
-	12, // [12:14] is the sub-list for method output_type
-	10, // [10:12] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	8,  // 4: v1.ListFundCompositionsResponse.funds:type_name -> v1.FundComposition
+	9,  // 5: v1.FundComposition.holdings:type_name -> v1.FundWeight
+	9,  // 6: v1.FundComposition.countries:type_name -> v1.FundWeight
+	9,  // 7: v1.FundComposition.sectors:type_name -> v1.FundWeight
+	11, // 8: v1.GetGeoRadarResponse.regions:type_name -> v1.GeoExposure
+	11, // 9: v1.GetGeoRadarResponse.countries:type_name -> v1.GeoExposure
+	12, // 10: v1.GetGeoRadarResponse.currencies:type_name -> v1.CurrencyExposure
+	2,  // 11: v1.GetGeoRadarResponse.diagnostics:type_name -> v1.Diagnostic
+	14, // 12: v1.GetGeoRadarResponse.sectors:type_name -> v1.SectorExposure
+	15, // 13: v1.GetGeoRadarResponse.sources:type_name -> v1.ExposureSource
+	4,  // 14: v1.SummaryService.GetSummary:input_type -> v1.GetSummaryRequest
+	6,  // 15: v1.SummaryService.ListFundCompositions:input_type -> v1.ListFundCompositionsRequest
+	10, // 16: v1.SummaryService.GetGeoRadar:input_type -> v1.GetGeoRadarRequest
+	5,  // 17: v1.SummaryService.GetSummary:output_type -> v1.GetSummaryResponse
+	7,  // 18: v1.SummaryService.ListFundCompositions:output_type -> v1.ListFundCompositionsResponse
+	13, // 19: v1.SummaryService.GetGeoRadar:output_type -> v1.GetGeoRadarResponse
+	17, // [17:20] is the sub-list for method output_type
+	14, // [14:17] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_v1_summary_proto_init() }
@@ -1087,14 +1348,14 @@ func file_v1_summary_proto_init() {
 		return
 	}
 	file_v1_summary_proto_msgTypes[4].OneofWrappers = []any{}
-	file_v1_summary_proto_msgTypes[6].OneofWrappers = []any{}
+	file_v1_summary_proto_msgTypes[10].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_v1_summary_proto_rawDesc), len(file_v1_summary_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -36,6 +36,9 @@ const (
 	// SummaryServiceGetSummaryProcedure is the fully-qualified name of the SummaryService's GetSummary
 	// RPC.
 	SummaryServiceGetSummaryProcedure = "/v1.SummaryService/GetSummary"
+	// SummaryServiceListFundCompositionsProcedure is the fully-qualified name of the SummaryService's
+	// ListFundCompositions RPC.
+	SummaryServiceListFundCompositionsProcedure = "/v1.SummaryService/ListFundCompositions"
 	// SummaryServiceGetGeoRadarProcedure is the fully-qualified name of the SummaryService's
 	// GetGeoRadar RPC.
 	SummaryServiceGetGeoRadarProcedure = "/v1.SummaryService/GetGeoRadar"
@@ -45,6 +48,8 @@ const (
 type SummaryServiceClient interface {
 	// Get aggregated portfolio wealth summary, net worth, interest yields, and active health diagnostics.
 	GetSummary(context.Context, *connect.Request[v1.GetSummaryRequest]) (*connect.Response[v1.GetSummaryResponse], error)
+	// Get published composition for positions in the caller's active accounts.
+	ListFundCompositions(context.Context, *connect.Request[v1.ListFundCompositionsRequest]) (*connect.Response[v1.ListFundCompositionsResponse], error)
 	// Get geographic country breakdown, underlying currency exposure, and FX sensitivity analysis.
 	GetGeoRadar(context.Context, *connect.Request[v1.GetGeoRadarRequest]) (*connect.Response[v1.GetGeoRadarResponse], error)
 }
@@ -66,6 +71,12 @@ func NewSummaryServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(summaryServiceMethods.ByName("GetSummary")),
 			connect.WithClientOptions(opts...),
 		),
+		listFundCompositions: connect.NewClient[v1.ListFundCompositionsRequest, v1.ListFundCompositionsResponse](
+			httpClient,
+			baseURL+SummaryServiceListFundCompositionsProcedure,
+			connect.WithSchema(summaryServiceMethods.ByName("ListFundCompositions")),
+			connect.WithClientOptions(opts...),
+		),
 		getGeoRadar: connect.NewClient[v1.GetGeoRadarRequest, v1.GetGeoRadarResponse](
 			httpClient,
 			baseURL+SummaryServiceGetGeoRadarProcedure,
@@ -77,13 +88,19 @@ func NewSummaryServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 
 // summaryServiceClient implements SummaryServiceClient.
 type summaryServiceClient struct {
-	getSummary  *connect.Client[v1.GetSummaryRequest, v1.GetSummaryResponse]
-	getGeoRadar *connect.Client[v1.GetGeoRadarRequest, v1.GetGeoRadarResponse]
+	getSummary           *connect.Client[v1.GetSummaryRequest, v1.GetSummaryResponse]
+	listFundCompositions *connect.Client[v1.ListFundCompositionsRequest, v1.ListFundCompositionsResponse]
+	getGeoRadar          *connect.Client[v1.GetGeoRadarRequest, v1.GetGeoRadarResponse]
 }
 
 // GetSummary calls v1.SummaryService.GetSummary.
 func (c *summaryServiceClient) GetSummary(ctx context.Context, req *connect.Request[v1.GetSummaryRequest]) (*connect.Response[v1.GetSummaryResponse], error) {
 	return c.getSummary.CallUnary(ctx, req)
+}
+
+// ListFundCompositions calls v1.SummaryService.ListFundCompositions.
+func (c *summaryServiceClient) ListFundCompositions(ctx context.Context, req *connect.Request[v1.ListFundCompositionsRequest]) (*connect.Response[v1.ListFundCompositionsResponse], error) {
+	return c.listFundCompositions.CallUnary(ctx, req)
 }
 
 // GetGeoRadar calls v1.SummaryService.GetGeoRadar.
@@ -95,6 +112,8 @@ func (c *summaryServiceClient) GetGeoRadar(ctx context.Context, req *connect.Req
 type SummaryServiceHandler interface {
 	// Get aggregated portfolio wealth summary, net worth, interest yields, and active health diagnostics.
 	GetSummary(context.Context, *connect.Request[v1.GetSummaryRequest]) (*connect.Response[v1.GetSummaryResponse], error)
+	// Get published composition for positions in the caller's active accounts.
+	ListFundCompositions(context.Context, *connect.Request[v1.ListFundCompositionsRequest]) (*connect.Response[v1.ListFundCompositionsResponse], error)
 	// Get geographic country breakdown, underlying currency exposure, and FX sensitivity analysis.
 	GetGeoRadar(context.Context, *connect.Request[v1.GetGeoRadarRequest]) (*connect.Response[v1.GetGeoRadarResponse], error)
 }
@@ -112,6 +131,12 @@ func NewSummaryServiceHandler(svc SummaryServiceHandler, opts ...connect.Handler
 		connect.WithSchema(summaryServiceMethods.ByName("GetSummary")),
 		connect.WithHandlerOptions(opts...),
 	)
+	summaryServiceListFundCompositionsHandler := connect.NewUnaryHandler(
+		SummaryServiceListFundCompositionsProcedure,
+		svc.ListFundCompositions,
+		connect.WithSchema(summaryServiceMethods.ByName("ListFundCompositions")),
+		connect.WithHandlerOptions(opts...),
+	)
 	summaryServiceGetGeoRadarHandler := connect.NewUnaryHandler(
 		SummaryServiceGetGeoRadarProcedure,
 		svc.GetGeoRadar,
@@ -122,6 +147,8 @@ func NewSummaryServiceHandler(svc SummaryServiceHandler, opts ...connect.Handler
 		switch r.URL.Path {
 		case SummaryServiceGetSummaryProcedure:
 			summaryServiceGetSummaryHandler.ServeHTTP(w, r)
+		case SummaryServiceListFundCompositionsProcedure:
+			summaryServiceListFundCompositionsHandler.ServeHTTP(w, r)
 		case SummaryServiceGetGeoRadarProcedure:
 			summaryServiceGetGeoRadarHandler.ServeHTTP(w, r)
 		default:
@@ -135,6 +162,10 @@ type UnimplementedSummaryServiceHandler struct{}
 
 func (UnimplementedSummaryServiceHandler) GetSummary(context.Context, *connect.Request[v1.GetSummaryRequest]) (*connect.Response[v1.GetSummaryResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("v1.SummaryService.GetSummary is not implemented"))
+}
+
+func (UnimplementedSummaryServiceHandler) ListFundCompositions(context.Context, *connect.Request[v1.ListFundCompositionsRequest]) (*connect.Response[v1.ListFundCompositionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("v1.SummaryService.ListFundCompositions is not implemented"))
 }
 
 func (UnimplementedSummaryServiceHandler) GetGeoRadar(context.Context, *connect.Request[v1.GetGeoRadarRequest]) (*connect.Response[v1.GetGeoRadarResponse], error) {

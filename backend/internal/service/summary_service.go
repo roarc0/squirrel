@@ -37,7 +37,7 @@ func (s *Server) GetSummary(ctx context.Context, req *connect.Request[portv1.Get
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	instruments, err := s.store.ListInstruments(ctx)
+	instruments, err := s.store.ListHeldInstruments(ctx, auth.UserIDOrEmpty(ctx))
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -217,7 +217,7 @@ func (s *Server) GetGeoRadar(ctx context.Context, req *connect.Request[portv1.Ge
 	}
 
 	includeCash := req.Msg.GetIncludeCash()
-	instruments, err := s.store.ListInstruments(ctx)
+	instruments, err := s.store.ListHeldInstruments(ctx, auth.UserIDOrEmpty(ctx))
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -280,4 +280,32 @@ func (s *Server) GetGeoRadar(ctx context.Context, req *connect.Request[portv1.Ge
 	}
 
 	return connect.NewResponse(res), nil
+}
+
+func (s *Server) ListFundCompositions(ctx context.Context, _ *connect.Request[portv1.ListFundCompositionsRequest]) (*connect.Response[portv1.ListFundCompositionsResponse], error) {
+	instruments, err := s.store.ListHeldInstruments(ctx, auth.UserIDOrEmpty(ctx))
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	weights := func(items []portfolio.ExposureWeight) []*portv1.FundWeight {
+		var result []*portv1.FundWeight
+		for _, w := range items {
+			result = append(result, &portv1.FundWeight{Name: w.Name, WeightBps: w.WeightBPS})
+		}
+		return result
+	}
+	result := &portv1.ListFundCompositionsResponse{}
+	for _, inst := range instruments {
+		c := inst.Composition
+		if c == nil {
+			continue
+		}
+		fund := &portv1.FundComposition{InstrumentId: inst.ID, AsOf: c.AsOf, HoldingsAsOf: c.HoldingsAsOf,
+			SourceUrl: c.SourceURL, Countries: weights(c.Countries), Sectors: weights(c.Sectors)}
+		for _, w := range c.Holdings {
+			fund.Holdings = append(fund.Holdings, &portv1.FundWeight{Name: w.Name, Isin: w.ISIN, WeightBps: w.WeightBPS})
+		}
+		result.Funds = append(result.Funds, fund)
+	}
+	return connect.NewResponse(result), nil
 }

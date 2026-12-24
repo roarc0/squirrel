@@ -64,10 +64,18 @@ type Instrument struct {
 
 // InstrumentComposition contains only weights published by the profile source.
 type InstrumentComposition struct {
-	Countries []ExposureWeight `json:"countries,omitempty"`
-	Sectors   []ExposureWeight `json:"sectors,omitempty"`
-	AsOf      string           `json:"as_of,omitempty"`
-	SourceURL string           `json:"source_url"`
+	Countries    []ExposureWeight `json:"countries,omitempty"`
+	Sectors      []ExposureWeight `json:"sectors,omitempty"`
+	Holdings     []HoldingWeight  `json:"holdings,omitempty"`
+	HoldingsAsOf string           `json:"holdings_as_of,omitempty"`
+	AsOf         string           `json:"as_of,omitempty"`
+	SourceURL    string           `json:"source_url"`
+}
+
+type HoldingWeight struct {
+	Name      string `json:"name"`
+	ISIN      string `json:"isin,omitempty"`
+	WeightBPS int64  `json:"weight_bps"`
 }
 
 type ExposureWeight struct {

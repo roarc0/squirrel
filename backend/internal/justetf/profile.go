@@ -158,6 +158,7 @@ func (c *Client) fetchProfile(ctx context.Context, client *http.Client, isin str
 	etf.TrackingErrorBPS = previous.TrackingErrorBPS
 	portfolio.ClassifyInstrument(&etf)
 	countries, sectors := profileWeights(doc, "countries"), profileWeights(doc, "sectors")
+	expansionFailed := false
 	for _, section := range []struct {
 		kind    string
 		weights *[]portfolio.ExposureWeight
@@ -167,7 +168,8 @@ func (c *Client) fetchProfile(ctx context.Context, client *http.Client, isin str
 			if ctx.Err() != nil {
 				return portfolio.Instrument{}, ctx.Err()
 			}
-			slog.WarnContext(ctx, "using summarized ETF composition", "isin", isin, "section", section.kind, "error", err)
+			expansionFailed = true
+			slog.WarnContext(ctx, "could not expand ETF composition", "isin", isin, "section", section.kind, "error", err)
 			if errors.Is(err, ErrRateLimited) {
 				c.backOffProfiles(2 * time.Minute)
 				break
@@ -178,19 +180,10 @@ func (c *Client) fetchProfile(ctx context.Context, client *http.Client, isin str
 			*section.weights = expanded
 		}
 	}
-	if len(countries)+len(sectors) > 0 {
-		asOf, _ := time.Parse("02/01/2006", strings.TrimPrefix(value("tl_etf-holdings_reference-date"), "As of "))
-		etf.Composition = &portfolio.InstrumentComposition{Countries: countries, Sectors: sectors, SourceURL: profileURL}
-		if !asOf.IsZero() {
-			etf.Composition.AsOf = asOf.Format(time.DateOnly)
-		}
+	if prev := previous.Composition; expansionFailed && prev != nil && (len(prev.Countries) > len(countries) || len(prev.Sectors) > len(sectors)) {
+		countries, sectors = nil, nil
 	}
-	if prev := previous.Composition; prev != nil && etf.Composition != nil {
-		next := etf.Composition
-		if next.AsOf < prev.AsOf || len(prev.Countries) > 0 && len(next.Countries) == 0 || len(prev.Sectors) > 0 && len(next.Sectors) == 0 {
-			etf.Composition = prev
-		}
-	}
+	etf.Composition = profileComposition(doc, profileURL, countries, sectors, previous.Composition)
 	if err := portfolio.ValidateInstrument(etf); err != nil {
 		return portfolio.Instrument{}, fmt.Errorf("justETF returned incomplete ETF data: %w", err)
 	}
@@ -250,40 +243,32 @@ func (c *Client) expandedProfileWeights(ctx context.Context, client *http.Client
 	if err != nil {
 		return nil, err
 	}
-	return profileWeights(doc, kind), nil
+	weights := profileWeights(doc, kind)
+	if len(weights) == 0 {
+		return nil, errors.New("empty or invalid expanded composition")
+	}
+	return weights, nil
 }
 
 func profileWeights(doc *html.Node, kind string) []portfolio.ExposureWeight {
 	var weights []portfolio.ExposureWeight
 	var total int64
-	valid := true
-	var walk func(*html.Node)
-	walk = func(node *html.Node) {
-		for _, attr := range node.Attr {
-			if attr.Key != "data-testid" || attr.Val != "etf-holdings_"+kind+"_row" {
-				continue
-			}
-			name := testIDText(node, "tl_etf-holdings_"+kind+"_value_name")
-			raw := testIDText(node, "tl_etf-holdings_"+kind+"_value_percentage")
-			percentage, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSuffix(raw, "%"), ",", "."), 64)
-			if name == "" || !strings.HasSuffix(raw, "%") || err != nil || math.IsNaN(percentage) || math.IsInf(percentage, 0) || percentage < 0 || percentage > 100 {
-				valid = false
-				return
-			}
-			bps := int64(math.Round(percentage * 100))
-			if bps > 0 {
-				weights = append(weights, portfolio.ExposureWeight{Name: name, WeightBPS: bps})
-				total += bps
-			}
-			return
+	for node := range doc.Descendants() {
+		if attribute(node, "data-testid") != "etf-holdings_"+kind+"_row" {
+			continue
 		}
-		for child := node.FirstChild; child != nil; child = child.NextSibling {
-			walk(child)
+		name := testIDText(node, "tl_etf-holdings_"+kind+"_value_name")
+		bps, ok := weightBPS(testIDText(node, "tl_etf-holdings_"+kind+"_value_percentage"))
+		if name == "" || !ok {
+			return nil
+		}
+		if bps > 0 {
+			weights = append(weights, portfolio.ExposureWeight{Name: name, WeightBPS: bps})
+			total += bps
 		}
 	}
-	walk(doc)
 	// Published tables can total 100.09%; tolerate at most 0.1% reporting drift.
-	if !valid || total > 10010 {
+	if total > 10010 {
 		return nil
 	}
 	if total > 10000 {
