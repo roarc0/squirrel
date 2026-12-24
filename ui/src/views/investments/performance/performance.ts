@@ -93,6 +93,19 @@ export function breakdown(p: Result) {
   });
 }
 
+// Collapse the two closes into one change so account size doesn't dwarf the cash flows.
+export function waterfall(steps: ReturnType<typeof breakdown>) {
+  const [closing, opening, ...flows] = steps;
+  const net = steps.at(-1)!.total;
+  const rows = [
+    { label: 'Value change', amount: opening.total, total: opening.total, entries: [...opening.entries, ...closing.entries] },
+    ...flows.filter(step => step.entries.length),
+    { label: 'Net result', amount: net, total: net, entries: steps.flatMap(step => step.entries) },
+  ];
+  const totals = rows.map(row => row.total);
+  return { rows, low: Math.min(0, ...totals), high: Math.max(0, ...totals) };
+}
+
 // Replay the same end-of-day cash flows against justETF's EUR total-return index.
 export function benchmark(period: Result, series: { date: string; changeBps: bigint }[]) {
   const levels = new Map(series.map(p => [p.date, 10000 + Number(p.changeBps)]));

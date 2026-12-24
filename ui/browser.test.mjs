@@ -671,6 +671,8 @@ test('investment workspace and local calculations', {timeout: 45000}, async t =>
   const date = page.getByLabel('Date in period');
   const selectedDate = await date.inputValue();
   await page.keyboard.press('Control+h');
+  const waterfall = page.getByRole('region',{name:'Performance waterfall'});
+  assert.equal(await waterfall.count(),0,'Hidden balances conceal the waterfall');
   await openHelp('Explain net gain', '€65');
   assert.equal(await date.inputValue(), selectedDate);
   assert.equal(await page.getByLabel('Performance position').inputValue(), first);
@@ -679,6 +681,9 @@ test('investment workspace and local calculations', {timeout: 45000}, async t =>
   await gain.filter({hasText:'€5.00'}).waitFor();
   assert.equal(await gain.innerText(), '€5.00');
   await gain.click();
+  await page.getByRole('dialog').getByText('2024-02-14 · Contribution / purchase').waitFor();
+  await page.keyboard.press('Escape');
+  await waterfall.getByRole('button',{name:/^Contributions -€20.00/}).press('Enter');
   await page.getByRole('dialog').getByText('2024-02-14 · Contribution / purchase').waitFor();
   await page.keyboard.press('Escape');
   await button('Show calculation').click();
@@ -713,6 +718,7 @@ test('investment workspace and local calculations', {timeout: 45000}, async t =>
   assert.equal(await contributors.count(), 0);
   await page.getByLabel(/I checked the cash flows/).check();
   await contributors.getByText('-€94.00', {exact:true}).waitFor();
+  await waterfall.getByRole('button',{name:/^Net result -€94.00/}).waitFor();
   const fundTwo = contributors.getByRole('button',{name:/Fund Two/});
   await fundTwo.press('Enter');
   const panel = contributors.getByRole('region',{name:/Fund Two/});

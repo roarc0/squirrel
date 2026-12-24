@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { benchmark, breakdown, contributors, defaultPeriod, periodEnding, positions, result } from './performance.ts';
+import { benchmark, breakdown, contributors, defaultPeriod, periodEnding, positions, result, waterfall } from './performance.ts';
 
 const start = '2024-01-31', end = '2024-02-29';
 const row = (observedOn: string, amount: number, kind = 'valuation', isin = 'A') =>
@@ -55,6 +55,15 @@ test('explain a higher balance with an investment loss and trace it to statement
   assert.equal(steps.at(-1)?.total, p.gain);
   assert.deepEqual(steps.at(-1)?.entries, [fee]);
   assert.deepEqual(steps[0].entries, [row(end, 1042000)]);
+  const { rows, low, high } = waterfall(steps);
+  assert.deepEqual([low, high], [-8000, 42000]);
+  assert.deepEqual(rows.map(s => [s.label, s.amount, s.total]), [
+    ['Value change', 42000, 42000], ['Contributions', -50000, -8000],
+    ['Dividends paid out', 2000, -6000], ['External fees', -500, -6500], ['Net result', -6500, -6500],
+  ]);
+  assert.deepEqual(rows[0].entries, [...p.opening, ...p.closing]);
+  assert.deepEqual(rows[3].entries, [fee]);
+  assert.equal(rows.at(-1)?.entries.length, 5);
 });
 
 test('statement date suggestions stay in the past and ignore cash flow dates', () => {
@@ -68,6 +77,8 @@ test('statement date suggestions stay in the past and ignore cash flow dates', (
 test('zero adjustments stay unsigned for closed positions', () => {
   const p = result([row(start, 0), row(end, 0)], start, end)!;
   assert.deepEqual(breakdown(p).map(s => s.amount), [0, 0, 0, 0, 0, 0]);
+  const { low, high, rows } = waterfall(breakdown(p));
+  assert.deepEqual([low, high, rows[0].amount], [0, 0, 0]);
 });
 
 test('rank contributors by money and reconcile a large loss against a higher percentage gain', () => {
