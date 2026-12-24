@@ -17,8 +17,8 @@ export function parseGuide(markdown: string) {
     const link = links.find(l => l.title === title);
     const paragraphs = lines.filter(Boolean);
     if (!link || !paragraphs.length) return [];
-    const text = paragraphs.join(' ').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replaceAll('**', '');
-    return { ...link, paragraphs, search: ' ' + words([title, link.group, aliases[link.id], text].join(' ')) };
+    const plain = paragraphs.map(p => p.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replaceAll('**', ''));
+    return { ...link, paragraphs, excerpt: plain[0], search: ' ' + words([title, link.group, aliases[link.id], ...plain].join(' ')) };
   });
 }
 

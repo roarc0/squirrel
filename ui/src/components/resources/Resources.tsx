@@ -4,6 +4,7 @@ import { IconArrowLeft, IconBook, IconChevronRight, IconExternalLink, IconHelpCi
 import './resources.css';
 import markdown from '../../../../docs/investing-guide.md?raw';
 import { guideSource, parseGuide, searchGuide } from './guide';
+import { TopicExplanation, type GuideAgent } from './TopicExplanation';
 
 const topics = parseGuide(markdown);
 export const findTopics = (query: string) => searchGuide(topics, query);
@@ -29,7 +30,7 @@ function paragraph(text: string) {
   });
 }
 
-export function Resources({ resource, mobile }: { resource: string; mobile: boolean }) {
+export function Resources({ resource, mobile, agent }: { resource: string; mobile: boolean; agent?: GuideAgent }) {
   const open = useContext(OpenResource);
   const [query, setQuery] = useState('');
   const topic = topics.find(t => t.id === resource);
@@ -43,14 +44,16 @@ export function Resources({ resource, mobile }: { resource: string; mobile: bool
         onClick={() => open('index')}>All topics</Button>
       <Box>
         <Text size="xs" fw={650} c="teal">{topic.group}</Text>
-        <Title order={2} mt={4}>{topic.title}</Title>
+        <Title id={'guide-' + topic.id} tabIndex={-1} order={2} mt={4}>{topic.title}</Title>
         <Text size="xs" c="dimmed" mt={4}>General education · Invented examples</Text>
       </Box>
-      <Text size="md" lh={1.65}>{paragraph(topic.paragraphs[0])}</Text>
-      <Paper withBorder radius="md" p="md" bg="var(--mantine-color-default-hover)">
-        {topic.paragraphs.slice(1).map(text => <Text key={text} size="sm" lh={1.65}>{paragraph(text)}</Text>)}
-      </Paper>
-      <Text size="xs" c="dimmed">Source links open in a new tab. Project notes open on GitHub.</Text>
+      <TopicExplanation topic={topic} agent={agent} key={[agent?.provider, agent?.endpoint, agent?.model].join('|')}>
+        <Text size="md" lh={1.65}>{paragraph(topic.paragraphs[0])}</Text>
+        <Paper withBorder radius="md" p="md" bg="var(--mantine-color-default-hover)">
+          {topic.paragraphs.slice(1).map(text => <Text key={text} size="sm" lh={1.65}>{paragraph(text)}</Text>)}
+        </Paper>
+        <Text size="xs" c="dimmed">Source links open in a new tab. Project notes open on GitHub.</Text>
+      </TopicExplanation>
       <Group gap="xs">
         {topics.filter(t => t.group === topic.group && t !== topic).map(t =>
           <Button key={t.id} size="xs" variant="light" onClick={() => open(t.id)}>{t.title}</Button>)}

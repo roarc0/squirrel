@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -1087,10 +1088,13 @@ test('Resources opens every guide link locally, by search and from the sidebar',
   });
   const reader = page.getByRole('dialog',{name:'Resources'});
   const search = reader.getByLabel('Search resources');
+  await page.route('**/api/config/ai', route => route.fulfill({json:{provider:'local',endpoint:'http://127.0.0.1:7342/v1',model:'offline',local_ready:false}}));
   await open('/overview?resource=missing', 'Overview');
   await search.fill('drift');
   await reader.getByRole('button',{name:'Allocation',exact:true}).click();
   await reader.getByText('+5 percentage points').waitFor();
+  await reader.getByText(/connect a model/).waitFor();
+  assert.equal(await reader.getByRole('button',{name:'Send question'}).count(), 0);
   await reader.getByRole('button',{name:'All topics'}).click();
   assert.equal(await search.inputValue(), 'drift');
   await search.clear();
@@ -1119,5 +1123,96 @@ test('Resources opens every guide link locally, by search and from the sidebar',
   await reader.getByText(/annualized investor return/).waitFor();
   assert.equal(new URL(page.url()).searchParams.get('resource'), 'return-measures');
   assert.deepEqual(external,[]);
+  assert.deepEqual(errors,[]);
+});
+
+test('topic explanation sends only the reviewed excerpt and question from a private account', async t => {
+  const {page, origin, errors, open} = await portfolioOnPhone(t);
+  const post = async (path, data = {}) => {
+    const response = await page.request.post(origin + '/v1.' + path, {data});
+    assert.equal(response.status(), 200, path);
+    return response.json();
+  };
+  const isin = 'IE00BK5BQT80';
+  const seed = {version:1, app:'squirrel', snapshots:[], accounts:[{
+    name:'Private broker', account_type:'broker', currency:'EUR', pac_amount_minor:50000,
+    holdings:[isin,'IE00B4L5Y983'].map((instrument_isin,i) => ({
+      instrument_isin, instrument_name:'Private fund '+i, instrument_type:'etf',
+      invested_minor:9000, value_minor:12345678, pac_frequency:'monthly', is_pac:true, pac_bps:5000,
+    })),
+  }]};
+  await post('SystemService/RestoreBackup', {backupData:Buffer.from(JSON.stringify(seed)).toString('base64')});
+  const {holdings} = await post('HoldingService/ListHoldings');
+  const scope = {accountId:holdings[0].accountId, currency:'EUR'};
+  await post('HoldingService/SaveAllocationTargets', {...scope, targets:holdings.map((h,i) => ({
+    holdingId:h.id, instrumentId:h.instrumentId, weightBps:i ? 3769 : 6231,
+  }))});
+  await post('HoldingService/AddInvestmentActivity', {...scope, entry:{isin, observedOn:'2024-01-31',kind:'contribution',amountMinor:'784321'}});
+  await post('SystemService/SaveChatSession', {id:'private', title:'Old chat', messages:[{role:'user', content:'Earlier secret', timestamp:'10:00'}]});
+  const sessions = await post('SystemService/ListChatSessions');
+
+  const calls = [];
+  const model = createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    calls.push({url:req.url, body});
+    if (calls.length === 1) return res.writeHead(503).end('Private provider error');
+    res.end(JSON.stringify({choices:[{message:{content:'Example answer.'}}]}));
+  });
+  model.listen(0,'127.0.0.1');
+  await once(model,'listening');
+  t.after(() => model.close());
+  const endpoint = 'http://127.0.0.1:' + model.address().port + '/v1';
+  await page.route('**/api/config/ai', route => route.fulfill({json:{provider:'custom',endpoint,model:'Guide model'}}));
+  const requests = [];
+  page.on('request', req => {
+    if (req.url().endsWith('/ExplainTopic')) requests.push(req.postDataJSON());
+  });
+  await open('/investments/targets', 'Allocation targets');
+  await page.getByText('Private broker · EUR',{exact:true}).first().waitFor();
+  const target = page.getByLabel('Target for Private fund 0');
+  await target.fill('61');
+  await page.getByRole('button',{name:'Explain drift'}).click();
+  const reader = page.getByRole('dialog',{name:'Resources'});
+  const click = name => reader.getByRole('button',{name, exact:true}).click();
+  await click('Monthly PAC');
+  const excerpt = 'Monthly PAC\n' + await reader.getByText(/Where will the next contribution go/).evaluate(el => el.parentElement.textContent);
+  await click('Explain this topic');
+  const source = reader.getByRole('link',{name:'Source · Monthly PAC'});
+  assert.equal(await source.getAttribute('href'), '?resource=monthly-pac');
+  await reader.getByText('Guide model',{exact:true}).waitFor();
+  await reader.getByText(excerpt,{exact:true}).waitFor();
+  await click('Cancel');
+  await click('Explain this topic');
+  const input = reader.getByLabel('Your question');
+  await input.fill('  ');
+  assert.ok(await reader.getByRole('button',{name:'Send question'}).isDisabled());
+  const question = 'What does a PAC share mean?';
+  await input.fill(question);
+  assert.equal(requests.length, 0);
+  assert.equal(calls.length, 0);
+  await click('Send question');
+  await reader.getByText(/No explanation received/).waitFor();
+  assert.equal(await input.inputValue(), question);
+  assert.doesNotMatch(await reader.innerText(), /Private provider error/);
+  await click('Send question');
+  await reader.getByText('Example answer.').waitFor();
+  assert.equal(calls.length, 2);
+  assert.equal(requests.length, 2);
+  for (const request of requests) assert.deepEqual(request,{provider:'custom',endpoint,model:'Guide model',excerpt,question});
+  for (const {url,body} of calls) {
+    assert.equal(url,'/v1/chat/completions');
+    assert.doesNotMatch(body,/Private broker|Private fund|IE00BK5BQT80|12345678|6231|3769|784321|Earlier secret|Old chat/);
+    const payload = JSON.parse(body);
+    assert.deepEqual(Object.keys(payload).sort(), ['max_tokens','messages','model','stream']);
+    assert.equal(payload.messages.length, 2);
+    assert.deepEqual(payload.messages[1], {role:'user',content:'Guide excerpt:\n'+excerpt+'\n\nQuestion:\n'+question});
+  }
+  assert.ok(await reader.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await source.click();
+  await reader.getByRole('link',{name:/Investor.gov/}).waitFor();
+  await click('Close resources');
+  assert.equal(await target.inputValue(),'61%');
+  assert.deepEqual(await post('SystemService/ListChatSessions'), sessions);
   assert.deepEqual(errors,[]);
 });

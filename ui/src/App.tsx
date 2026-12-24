@@ -38,7 +38,7 @@ import { activateSession, captureTokenFromURL, clearToken, fetchMe, isUnauthenti
 import { LoginView } from './views/LoginView';
 import { flushProfile, loadProfile, resetProfile, updateProfile, useProfile } from './hooks/useProfile';
 import { useAIConfig } from './hooks/useAIConfig';
-import { agentStatus } from './utils/agentSettings';
+import { agentSettings, agentStatus, runningLocalModel } from './utils/agentSettings';
 import { useContinuousRefresh } from './hooks/useContinuousRefresh';
 import { Sidebar, type ThemeAccent, type ThemeScheme } from './components/Sidebar';
 import { resolveUserTheme, saveUserThemeLocally, buildMantineTheme, themeCssResolver } from './utils/userTheme';
@@ -378,11 +378,13 @@ export default function App() {
     />
   );
 
+  const guideAgent = resource && ai ? agentSettings(profile.ai_settings_json, ai) : undefined;
+  const ready = guideAgent?.provider !== 'local' || runningLocalModel(guideAgent.endpoint, ai);
   return (
     <MantineProvider theme={theme} forceColorScheme={scheme} cssVariablesResolver={themeCssResolver}>
       <Notifications position="top-right" />
       <OpenResource value={setResource}>
-      <Resources resource={resource} mobile={isMobile} />
+      <Resources resource={resource} mobile={isMobile} agent={ready ? guideAgent : undefined} />
       <div className="app-layout">
       {isMobile ? (
         <>

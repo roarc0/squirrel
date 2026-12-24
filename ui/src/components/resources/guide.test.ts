@@ -13,7 +13,11 @@ test('the guide index and headings agree and published topic links stay stable',
   assert.deepEqual(ids, ['goals-and-risk', 'cash-reserve', 'inflation', 'allocation', 'monthly-pac', 'overlap',
     'etfs', 'costs', 'currencies', 'bonds-and-btps', 'gain-and-cash-flows', 'return-measures', 'benchmarks', 'drawdown', 'backtests']);
   assert.equal(new Set(topics.map(t => t.group)).size, 5);
-  for (const t of topics) assert.ok(t.paragraphs.length >= 2);
+  for (const t of topics) {
+    assert.ok(t.paragraphs.length >= 2);
+    assert.doesNotMatch(t.excerpt, /https?:|\*\*|\]\(/);
+    assert.ok(t.excerpt && Buffer.byteLength(t.title + '\n' + t.excerpt) <= 4096);
+  }
 });
 
 test('local search finds terms inside examples, names and aliases without indexing URLs', () => {

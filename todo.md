@@ -5,7 +5,7 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 ## Resources
 
 - [x] Bundle the [investing guide](docs/investing-guide.md) for offline topic search and contextual help. All 15 topics open directly. Drift, overlap, net gain and XIRR work by touch and keyboard without discarding changes.
-- [ ] Let the Agent explain a single reviewed topic on explicit request. Verify the model receives only the question and topic, without chat history, account data or tools.
+- [x] Add [Explain this topic](README.md#agent-privacy) to Resources. A [browser test](ui/browser.test.mjs) asks about a PAC share with a private account selected. The fake provider receives only a fixed instruction, the reviewed excerpt and the question. Reading and source links remain available when the model is offline.
 
 ## Next investment workflow
 
