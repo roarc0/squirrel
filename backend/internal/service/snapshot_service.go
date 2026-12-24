@@ -124,7 +124,19 @@ func (s *Server) UpdateSituation(ctx context.Context, req *connect.Request[portv
 			ValueMinor: a.ValueMinor, InvestedMinor: a.InvestedMinor, PACBPS: a.PacBps, UpdatedAt: a.UpdatedAt,
 		}})
 	}
-	saved, err := s.store.UpdateSituation(ctx, auth.UserIDOrEmpty(ctx), cash, positions, req.Msg.SaveSnapshot, req.Msg.GetObservedOn(), req.Msg.ReplaceId, changes...)
+	update := store.SituationUpdate{Cash: cash, Positions: positions, Changes: changes,
+		SaveSnapshot: req.Msg.SaveSnapshot, ObservedOn: req.Msg.GetObservedOn(), ReplaceID: req.Msg.ReplaceId}
+	for _, item := range req.Msg.Activity {
+		e := item.GetEntry()
+		if e == nil || e.Id != 0 {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("new activity required"))
+		}
+		update.Activity = append(update.Activity, store.ReviewedActivity{
+			AccountID: item.AccountId, InstrumentID: item.InstrumentId, HoldingID: item.HoldingId, Currency: item.Currency,
+			Entry: store.InvestmentActivity{ISIN: e.Isin, ObservedOn: e.ObservedOn, Kind: e.Kind, Amount: e.AmountMinor},
+		})
+	}
+	saved, err := s.store.UpdateSituation(ctx, auth.UserIDOrEmpty(ctx), update)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}

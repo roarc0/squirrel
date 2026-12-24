@@ -1008,6 +1008,83 @@ func (x *HoldingAction) GetKind() string {
 	return ""
 }
 
+// An explicit daily total. A missing holding ID refers to a position added in this review.
+type ReviewedActivity struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AccountId     int64                  `protobuf:"varint,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	InstrumentId  int64                  `protobuf:"varint,2,opt,name=instrument_id,json=instrumentId,proto3" json:"instrument_id,omitempty"`
+	Currency      string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
+	Entry         *InvestmentActivity    `protobuf:"bytes,4,opt,name=entry,proto3" json:"entry,omitempty"`
+	HoldingId     *int64                 `protobuf:"varint,5,opt,name=holding_id,json=holdingId,proto3,oneof" json:"holding_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReviewedActivity) Reset() {
+	*x = ReviewedActivity{}
+	mi := &file_v1_snapshot_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReviewedActivity) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReviewedActivity) ProtoMessage() {}
+
+func (x *ReviewedActivity) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_snapshot_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReviewedActivity.ProtoReflect.Descriptor instead.
+func (*ReviewedActivity) Descriptor() ([]byte, []int) {
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ReviewedActivity) GetAccountId() int64 {
+	if x != nil {
+		return x.AccountId
+	}
+	return 0
+}
+
+func (x *ReviewedActivity) GetInstrumentId() int64 {
+	if x != nil {
+		return x.InstrumentId
+	}
+	return 0
+}
+
+func (x *ReviewedActivity) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *ReviewedActivity) GetEntry() *InvestmentActivity {
+	if x != nil {
+		return x.Entry
+	}
+	return nil
+}
+
+func (x *ReviewedActivity) GetHoldingId() int64 {
+	if x != nil && x.HoldingId != nil {
+		return *x.HoldingId
+	}
+	return 0
+}
+
 type UpdateSituationRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	ReplaceId      int64                  `protobuf:"varint,5,opt,name=replace_id,json=replaceId,proto3" json:"replace_id,omitempty"`
@@ -1017,13 +1094,14 @@ type UpdateSituationRequest struct {
 	ObservedOn     *string                `protobuf:"bytes,4,opt,name=observed_on,json=observedOn,proto3,oneof" json:"observed_on,omitempty"`
 	Additions      []*HoldingAddition     `protobuf:"bytes,6,rep,name=additions,proto3" json:"additions,omitempty"`
 	Actions        []*HoldingAction       `protobuf:"bytes,7,rep,name=actions,proto3" json:"actions,omitempty"`
+	Activity       []*ReviewedActivity    `protobuf:"bytes,8,rep,name=activity,proto3" json:"activity,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
 
 func (x *UpdateSituationRequest) Reset() {
 	*x = UpdateSituationRequest{}
-	mi := &file_v1_snapshot_proto_msgTypes[14]
+	mi := &file_v1_snapshot_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1035,7 +1113,7 @@ func (x *UpdateSituationRequest) String() string {
 func (*UpdateSituationRequest) ProtoMessage() {}
 
 func (x *UpdateSituationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_snapshot_proto_msgTypes[14]
+	mi := &file_v1_snapshot_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1048,7 +1126,7 @@ func (x *UpdateSituationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSituationRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSituationRequest) Descriptor() ([]byte, []int) {
-	return file_v1_snapshot_proto_rawDescGZIP(), []int{14}
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *UpdateSituationRequest) GetReplaceId() int64 {
@@ -1100,6 +1178,13 @@ func (x *UpdateSituationRequest) GetActions() []*HoldingAction {
 	return nil
 }
 
+func (x *UpdateSituationRequest) GetActivity() []*ReviewedActivity {
+	if x != nil {
+		return x.Activity
+	}
+	return nil
+}
+
 type UpdateSituationResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SnapshotSaved bool                   `protobuf:"varint,1,opt,name=snapshot_saved,json=snapshotSaved,proto3" json:"snapshot_saved,omitempty"`
@@ -1109,7 +1194,7 @@ type UpdateSituationResponse struct {
 
 func (x *UpdateSituationResponse) Reset() {
 	*x = UpdateSituationResponse{}
-	mi := &file_v1_snapshot_proto_msgTypes[15]
+	mi := &file_v1_snapshot_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1121,7 +1206,7 @@ func (x *UpdateSituationResponse) String() string {
 func (*UpdateSituationResponse) ProtoMessage() {}
 
 func (x *UpdateSituationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_snapshot_proto_msgTypes[15]
+	mi := &file_v1_snapshot_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1134,7 +1219,7 @@ func (x *UpdateSituationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSituationResponse.ProtoReflect.Descriptor instead.
 func (*UpdateSituationResponse) Descriptor() ([]byte, []int) {
-	return file_v1_snapshot_proto_rawDescGZIP(), []int{15}
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *UpdateSituationResponse) GetSnapshotSaved() bool {
@@ -1148,7 +1233,7 @@ var File_v1_snapshot_proto protoreflect.FileDescriptor
 
 const file_v1_snapshot_proto_rawDesc = "" +
 	"\n" +
-	"\x11v1/snapshot.proto\x12\x02v1\"\xe7\x02\n" +
+	"\x11v1/snapshot.proto\x12\x02v1\x1a\x10v1/holding.proto\"\xe7\x02\n" +
 	"\bSnapshot\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1f\n" +
 	"\vobserved_on\x18\x02 \x01(\tR\n" +
@@ -1248,7 +1333,16 @@ const file_v1_snapshot_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\a \x01(\tR\tupdatedAt\x12\x1a\n" +
 	"\bcurrency\x18\b \x01(\tR\bcurrency\x12\x12\n" +
-	"\x04kind\x18\t \x01(\tR\x04kind\"\xf3\x02\n" +
+	"\x04kind\x18\t \x01(\tR\x04kind\"\xd3\x01\n" +
+	"\x10ReviewedActivity\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\x03R\taccountId\x12#\n" +
+	"\rinstrument_id\x18\x02 \x01(\x03R\finstrumentId\x12\x1a\n" +
+	"\bcurrency\x18\x03 \x01(\tR\bcurrency\x12,\n" +
+	"\x05entry\x18\x04 \x01(\v2\x16.v1.InvestmentActivityR\x05entry\x12\"\n" +
+	"\n" +
+	"holding_id\x18\x05 \x01(\x03H\x00R\tholdingId\x88\x01\x01B\r\n" +
+	"\v_holding_id\"\xa5\x03\n" +
 	"\x16UpdateSituationRequest\x12\x1d\n" +
 	"\n" +
 	"replace_id\x18\x05 \x01(\x03R\treplaceId\x12>\n" +
@@ -1258,7 +1352,8 @@ const file_v1_snapshot_proto_rawDesc = "" +
 	"\vobserved_on\x18\x04 \x01(\tH\x00R\n" +
 	"observedOn\x88\x01\x01\x121\n" +
 	"\tadditions\x18\x06 \x03(\v2\x13.v1.HoldingAdditionR\tadditions\x12+\n" +
-	"\aactions\x18\a \x03(\v2\x11.v1.HoldingActionR\aactionsB\x0e\n" +
+	"\aactions\x18\a \x03(\v2\x11.v1.HoldingActionR\aactions\x120\n" +
+	"\bactivity\x18\b \x03(\v2\x14.v1.ReviewedActivityR\bactivityB\x0e\n" +
 	"\f_observed_on\"@\n" +
 	"\x17UpdateSituationResponse\x12%\n" +
 	"\x0esnapshot_saved\x18\x01 \x01(\bR\rsnapshotSaved2\xfe\x02\n" +
@@ -1281,7 +1376,7 @@ func file_v1_snapshot_proto_rawDescGZIP() []byte {
 	return file_v1_snapshot_proto_rawDescData
 }
 
-var file_v1_snapshot_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_v1_snapshot_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_v1_snapshot_proto_goTypes = []any{
 	(*Snapshot)(nil),                // 0: v1.Snapshot
 	(*SnapshotPosition)(nil),        // 1: v1.SnapshotPosition
@@ -1297,32 +1392,36 @@ var file_v1_snapshot_proto_goTypes = []any{
 	(*HoldingValueUpdate)(nil),      // 11: v1.HoldingValueUpdate
 	(*HoldingAddition)(nil),         // 12: v1.HoldingAddition
 	(*HoldingAction)(nil),           // 13: v1.HoldingAction
-	(*UpdateSituationRequest)(nil),  // 14: v1.UpdateSituationRequest
-	(*UpdateSituationResponse)(nil), // 15: v1.UpdateSituationResponse
+	(*ReviewedActivity)(nil),        // 14: v1.ReviewedActivity
+	(*UpdateSituationRequest)(nil),  // 15: v1.UpdateSituationRequest
+	(*UpdateSituationResponse)(nil), // 16: v1.UpdateSituationResponse
+	(*InvestmentActivity)(nil),      // 17: v1.InvestmentActivity
 }
 var file_v1_snapshot_proto_depIdxs = []int32{
 	1,  // 0: v1.Snapshot.positions:type_name -> v1.SnapshotPosition
 	0,  // 1: v1.ListSnapshotsResponse.snapshots:type_name -> v1.Snapshot
 	0,  // 2: v1.UpdateSnapshotResponse.snapshot:type_name -> v1.Snapshot
-	10, // 3: v1.UpdateSituationRequest.account_updates:type_name -> v1.AccountCashUpdate
-	11, // 4: v1.UpdateSituationRequest.holding_updates:type_name -> v1.HoldingValueUpdate
-	12, // 5: v1.UpdateSituationRequest.additions:type_name -> v1.HoldingAddition
-	13, // 6: v1.UpdateSituationRequest.actions:type_name -> v1.HoldingAction
-	2,  // 7: v1.SnapshotService.ListSnapshots:input_type -> v1.ListSnapshotsRequest
-	4,  // 8: v1.SnapshotService.CreateSnapshot:input_type -> v1.CreateSnapshotRequest
-	6,  // 9: v1.SnapshotService.UpdateSnapshot:input_type -> v1.UpdateSnapshotRequest
-	8,  // 10: v1.SnapshotService.DeleteSnapshot:input_type -> v1.DeleteSnapshotRequest
-	14, // 11: v1.SnapshotService.UpdateSituation:input_type -> v1.UpdateSituationRequest
-	3,  // 12: v1.SnapshotService.ListSnapshots:output_type -> v1.ListSnapshotsResponse
-	5,  // 13: v1.SnapshotService.CreateSnapshot:output_type -> v1.CreateSnapshotResponse
-	7,  // 14: v1.SnapshotService.UpdateSnapshot:output_type -> v1.UpdateSnapshotResponse
-	9,  // 15: v1.SnapshotService.DeleteSnapshot:output_type -> v1.DeleteSnapshotResponse
-	15, // 16: v1.SnapshotService.UpdateSituation:output_type -> v1.UpdateSituationResponse
-	12, // [12:17] is the sub-list for method output_type
-	7,  // [7:12] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	17, // 3: v1.ReviewedActivity.entry:type_name -> v1.InvestmentActivity
+	10, // 4: v1.UpdateSituationRequest.account_updates:type_name -> v1.AccountCashUpdate
+	11, // 5: v1.UpdateSituationRequest.holding_updates:type_name -> v1.HoldingValueUpdate
+	12, // 6: v1.UpdateSituationRequest.additions:type_name -> v1.HoldingAddition
+	13, // 7: v1.UpdateSituationRequest.actions:type_name -> v1.HoldingAction
+	14, // 8: v1.UpdateSituationRequest.activity:type_name -> v1.ReviewedActivity
+	2,  // 9: v1.SnapshotService.ListSnapshots:input_type -> v1.ListSnapshotsRequest
+	4,  // 10: v1.SnapshotService.CreateSnapshot:input_type -> v1.CreateSnapshotRequest
+	6,  // 11: v1.SnapshotService.UpdateSnapshot:input_type -> v1.UpdateSnapshotRequest
+	8,  // 12: v1.SnapshotService.DeleteSnapshot:input_type -> v1.DeleteSnapshotRequest
+	15, // 13: v1.SnapshotService.UpdateSituation:input_type -> v1.UpdateSituationRequest
+	3,  // 14: v1.SnapshotService.ListSnapshots:output_type -> v1.ListSnapshotsResponse
+	5,  // 15: v1.SnapshotService.CreateSnapshot:output_type -> v1.CreateSnapshotResponse
+	7,  // 16: v1.SnapshotService.UpdateSnapshot:output_type -> v1.UpdateSnapshotResponse
+	9,  // 17: v1.SnapshotService.DeleteSnapshot:output_type -> v1.DeleteSnapshotResponse
+	16, // 18: v1.SnapshotService.UpdateSituation:output_type -> v1.UpdateSituationResponse
+	14, // [14:19] is the sub-list for method output_type
+	9,  // [9:14] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_v1_snapshot_proto_init() }
@@ -1330,17 +1429,19 @@ func file_v1_snapshot_proto_init() {
 	if File_v1_snapshot_proto != nil {
 		return
 	}
+	file_v1_holding_proto_init()
 	file_v1_snapshot_proto_msgTypes[2].OneofWrappers = []any{}
 	file_v1_snapshot_proto_msgTypes[10].OneofWrappers = []any{}
 	file_v1_snapshot_proto_msgTypes[11].OneofWrappers = []any{}
 	file_v1_snapshot_proto_msgTypes[14].OneofWrappers = []any{}
+	file_v1_snapshot_proto_msgTypes[15].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_v1_snapshot_proto_rawDesc), len(file_v1_snapshot_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   16,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

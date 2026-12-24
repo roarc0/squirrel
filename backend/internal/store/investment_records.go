@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/roarc0/squirrel/backend/internal/portfolio"
@@ -151,6 +152,37 @@ func (s *Store) SaveAllocationTargets(ctx context.Context, user string, id int64
 		}
 	}
 	return tx.Commit()
+}
+
+type ReviewedActivity struct {
+	AccountID, InstrumentID int64
+	HoldingID               *int64
+	Currency                string
+	Entry                   InvestmentActivity
+}
+
+// Check the final position, so a new or closed holding can have a closing value in this same review.
+func (item ReviewedActivity) insert(ctx context.Context, tx *sql.Tx, user string, changes []HoldingChange) error {
+	if item.HoldingID == nil && !slices.ContainsFunc(changes, func(c HoldingChange) bool {
+		return c.Kind == "add" && c.Holding.AccountID == item.AccountID && c.Holding.InstrumentID == item.InstrumentID
+	}) {
+		return errors.New("select an existing or newly added holding")
+	}
+	var id, value int64
+	err := tx.QueryRowContext(ctx, `SELECT h.id,h.value_minor FROM holdings h
+		JOIN accounts a ON a.id=h.account_id JOIN instruments i ON i.id=h.instrument_id
+		WHERE a.user_id=? AND a.archived=0 AND a.currency=? AND a.id=? AND i.id=? AND i.isin=?`,
+		user, item.Currency, item.AccountID, item.InstrumentID, item.Entry.ISIN).Scan(&id, &value)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && item.HoldingID != nil && *item.HoldingID != id) {
+		return errors.New("activity position changed or unavailable, reload before saving")
+	}
+	if err != nil {
+		return err
+	}
+	if item.Entry.Kind == "valuation" && (item.Entry.Amount == nil || *item.Entry.Amount != value) {
+		return errors.New("closing value differs from the reviewed position")
+	}
+	return insertActivity(ctx, tx, item.AccountID, item.Entry)
 }
 
 func insertActivity(ctx context.Context, tx *sql.Tx, id int64, e InvestmentActivity) error {

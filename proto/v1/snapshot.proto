@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package v1;
 
+import "v1/holding.proto";
+
 option go_package = "github.com/roarc0/squirrel/proto/gen/go/v1;portv1";
 
 // Snapshot represents a historical point-in-time wealth snapshot.
@@ -121,6 +123,15 @@ message HoldingAction {
   string kind = 9;
 }
 
+// An explicit daily total. A missing holding ID refers to a position added in this review.
+message ReviewedActivity {
+  int64 account_id = 1;
+  int64 instrument_id = 2;
+  string currency = 3;
+  InvestmentActivity entry = 4;
+  optional int64 holding_id = 5;
+}
+
 message UpdateSituationRequest {
   int64 replace_id = 5;
   repeated AccountCashUpdate account_updates = 1;
@@ -129,6 +140,7 @@ message UpdateSituationRequest {
   optional string observed_on = 4;
   repeated HoldingAddition additions = 6;
   repeated HoldingAction actions = 7;
+  repeated ReviewedActivity activity = 8;
 }
 
 message UpdateSituationResponse {
@@ -145,6 +157,6 @@ service SnapshotService {
   rpc UpdateSnapshot(UpdateSnapshotRequest) returns (UpdateSnapshotResponse);
   // Delete a historical snapshot record.
   rpc DeleteSnapshot(DeleteSnapshotRequest) returns (DeleteSnapshotResponse);
-  // Reconcile cash, holdings and PAC changes with an optional snapshot in one transaction.
+  // Reconcile cash, holdings, PAC changes and activity with an optional snapshot in one transaction.
   rpc UpdateSituation(UpdateSituationRequest) returns (UpdateSituationResponse);
 }

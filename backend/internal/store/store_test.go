@@ -477,7 +477,7 @@ func TestUpdateSituationRollsBackWhenSnapshotFails(t *testing.T) {
 	if _, err := s.DB().Exec(`CREATE TRIGGER reject_test_snapshot BEFORE INSERT ON snapshots BEGIN SELECT RAISE(ABORT, 'snapshot rejected'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.UpdateSituation(ctx, "user1", map[int64]CashUpdate{account.ID: {BalanceMinor: 20_000}}, nil, true, "2026-09-04", 0); err == nil {
+	if _, err := s.UpdateSituation(ctx, "user1", SituationUpdate{Cash: map[int64]CashUpdate{account.ID: {BalanceMinor: 20_000}}, SaveSnapshot: true, ObservedOn: "2026-09-04"}); err == nil {
 		t.Fatal("snapshot failure should fail the update")
 	}
 	accounts, err := s.ListAccounts(ctx, "user1")
@@ -644,10 +644,10 @@ func TestAmountChecksAreIndependentAndAtomic(t *testing.T) {
 	}
 	cash := map[int64]CashUpdate{a.ID: {BalanceMinor: 5, ConfirmUnchanged: true}}
 	positions := map[int64]PositionUpdate{h.ID: {ValueMinor: 1000, InvestedMinor: &h.InvestedMinor, ConfirmUnchanged: true}}
-	if _, err := s.UpdateSituation(ctx, owner, cash, positions, false, "", 0); err == nil {
+	if _, err := s.UpdateSituation(ctx, owner, SituationUpdate{Cash: cash, Positions: positions}); err == nil {
 		t.Fatal("stale confirmation overwrote a newer edit")
 	}
-	if _, err := s.UpdateSituation(ctx, "other", nil, positions, false, "", 0); err == nil {
+	if _, err := s.UpdateSituation(ctx, "other", SituationUpdate{Positions: positions}); err == nil {
 		t.Fatal("accepted another user's position")
 	}
 	a, h = read()
@@ -655,7 +655,7 @@ func TestAmountChecksAreIndependentAndAtomic(t *testing.T) {
 		t.Fatal("failed confirmation did not roll back")
 	}
 	positions[h.ID] = PositionUpdate{ValueMinor: 700}
-	if _, err := s.UpdateSituation(ctx, owner, nil, positions, true, "2023-01-01", 0); err != nil {
+	if _, err := s.UpdateSituation(ctx, owner, SituationUpdate{Positions: positions, SaveSnapshot: true, ObservedOn: "2023-01-01"}); err != nil {
 		t.Fatal(err)
 	}
 	a, h = read()
@@ -663,7 +663,7 @@ func TestAmountChecksAreIndependentAndAtomic(t *testing.T) {
 		t.Fatal("a dated value update must preserve the basis and use server time")
 	}
 	positions[h.ID] = PositionUpdate{ValueMinor: 700, InvestedMinor: &h.InvestedMinor, ConfirmUnchanged: true}
-	if _, err := s.UpdateSituation(ctx, owner, cash, positions, false, "", 0); err != nil {
+	if _, err := s.UpdateSituation(ctx, owner, SituationUpdate{Cash: cash, Positions: positions}); err != nil {
 		t.Fatal(err)
 	}
 	afterA, afterH := read()

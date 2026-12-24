@@ -4,6 +4,7 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
+import type { InvestmentActivity } from "./holding_pb";
 
 /**
  * Describes the file v1/snapshot.proto.
@@ -495,6 +496,44 @@ export declare type HoldingAction = Message<"v1.HoldingAction"> & {
 export declare const HoldingActionSchema: GenMessage<HoldingAction>;
 
 /**
+ * An explicit daily total. A missing holding ID refers to a position added in this review.
+ *
+ * @generated from message v1.ReviewedActivity
+ */
+export declare type ReviewedActivity = Message<"v1.ReviewedActivity"> & {
+  /**
+   * @generated from field: int64 account_id = 1;
+   */
+  accountId: bigint;
+
+  /**
+   * @generated from field: int64 instrument_id = 2;
+   */
+  instrumentId: bigint;
+
+  /**
+   * @generated from field: string currency = 3;
+   */
+  currency: string;
+
+  /**
+   * @generated from field: v1.InvestmentActivity entry = 4;
+   */
+  entry?: InvestmentActivity | undefined;
+
+  /**
+   * @generated from field: optional int64 holding_id = 5;
+   */
+  holdingId?: bigint | undefined;
+};
+
+/**
+ * Describes the message v1.ReviewedActivity.
+ * Use `create(ReviewedActivitySchema)` to create a new message.
+ */
+export declare const ReviewedActivitySchema: GenMessage<ReviewedActivity>;
+
+/**
  * @generated from message v1.UpdateSituationRequest
  */
 export declare type UpdateSituationRequest = Message<"v1.UpdateSituationRequest"> & {
@@ -532,6 +571,11 @@ export declare type UpdateSituationRequest = Message<"v1.UpdateSituationRequest"
    * @generated from field: repeated v1.HoldingAction actions = 7;
    */
   actions: HoldingAction[];
+
+  /**
+   * @generated from field: repeated v1.ReviewedActivity activity = 8;
+   */
+  activity: ReviewedActivity[];
 };
 
 /**
@@ -603,7 +647,7 @@ export declare const SnapshotService: GenService<{
     output: typeof DeleteSnapshotResponseSchema;
   },
   /**
-   * Reconcile cash, holdings and PAC changes with an optional snapshot in one transaction.
+   * Reconcile cash, holdings, PAC changes and activity with an optional snapshot in one transaction.
    *
    * @generated from rpc v1.SnapshotService.UpdateSituation
    */

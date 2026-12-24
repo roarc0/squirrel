@@ -67,6 +67,14 @@ func TestReconcileHoldingsWithSnapshot(t *testing.T) {
 	}
 	before := read()
 	add := &portv1.HoldingAddition{AccountId: b, InstrumentId: inst.ID, Currency: "EUR", ValueMinor: 500, InvestedMinor: 600, TaxBps: 0}
+	entries := func(id int64) []store.InvestmentActivity {
+		t.Helper()
+		_, rows, err := db.InvestmentRecords(ctx, owner, id, "EUR")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
 	fail := func(req *portv1.UpdateSituationRequest) {
 		t.Helper()
 		if len(req.AccountUpdates) == 0 {
@@ -74,6 +82,9 @@ func TestReconcileHoldingsWithSnapshot(t *testing.T) {
 		}
 		if _, err := srv.UpdateSituation(ctx, connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeInvalidArgument {
 			t.Fatalf("expected rejection for %v, got %v", req, err)
+		}
+		if len(entries(a)) != 0 || len(entries(b)) != 0 {
+			t.Fatal("failed review kept activity")
 		}
 		accounts, err := db.ListAccounts(ctx, owner)
 		if err != nil || !reflect.DeepEqual(before, read()) {
@@ -132,6 +143,32 @@ func TestReconcileHoldingsWithSnapshot(t *testing.T) {
 		fail(&portv1.UpdateSituationRequest{Additions: []*portv1.HoldingAddition{h}})
 	}
 	fail(&portv1.UpdateSituationRequest{Actions: []*portv1.HoldingAction{remove}, Additions: []*portv1.HoldingAddition{add}, SaveSnapshot: true, ObservedOn: proto.String(date)})
+	activity := func(h *portv1.HoldingAction, kind string, amount int64) *portv1.ReviewedActivity {
+		return &portv1.ReviewedActivity{AccountId: h.AccountId, InstrumentId: inst.ID, Currency: "EUR", HoldingId: proto.Int64(h.HoldingId),
+			Entry: &portv1.InvestmentActivity{Isin: inst.ISIN, Kind: kind, ObservedOn: "2024-01-02", AmountMinor: proto.Int64(amount)}}
+	}
+	purchase := activity(remove, "contribution", 100)
+	for _, edit := range []func(*portv1.ReviewedActivity){
+		func(r *portv1.ReviewedActivity) { r.Entry = nil },
+		func(r *portv1.ReviewedActivity) { r.Entry.Id = 1 },
+		func(r *portv1.ReviewedActivity) { r.Entry.Isin = "IE00B579F325" },
+		func(r *portv1.ReviewedActivity) { r.Entry.AmountMinor = nil },
+		func(r *portv1.ReviewedActivity) { r.HoldingId = nil },
+		func(r *portv1.ReviewedActivity) { r.HoldingId = &foreign.HoldingId },
+		func(r *portv1.ReviewedActivity) { r.InstrumentId++ },
+		func(r *portv1.ReviewedActivity) { r.Currency = "USD" },
+	} {
+		item := proto.CloneOf(purchase)
+		edit(item)
+		fail(&portv1.UpdateSituationRequest{Activity: []*portv1.ReviewedActivity{item}})
+	}
+	for _, item := range []*portv1.ReviewedActivity{nil, activity(foreign, "fee", 1), activity(inactive, "fee", 1), activity(remove, "valuation", 901)} {
+		fail(&portv1.UpdateSituationRequest{Activity: []*portv1.ReviewedActivity{item}})
+	}
+	fail(&portv1.UpdateSituationRequest{Actions: []*portv1.HoldingAction{remove}, Activity: []*portv1.ReviewedActivity{purchase}})
+	fail(&portv1.UpdateSituationRequest{HoldingUpdates: []*portv1.HoldingValueUpdate{{HoldingId: remove.HoldingId, ValueMinor: 1000}},
+		Activity: []*portv1.ReviewedActivity{purchase, purchase}})
+	fail(&portv1.UpdateSituationRequest{Activity: []*portv1.ReviewedActivity{purchase}, SaveSnapshot: true, ObservedOn: proto.String(date)})
 	save := func(req *portv1.UpdateSituationRequest) {
 		t.Helper()
 		res, err := srv.UpdateSituation(ctx, connect.NewRequest(req))
@@ -140,7 +177,13 @@ func TestReconcileHoldingsWithSnapshot(t *testing.T) {
 		}
 	}
 	remove.Kind = "stop_pac"
-	save(&portv1.UpdateSituationRequest{Actions: []*portv1.HoldingAction{remove}, Additions: []*portv1.HoldingAddition{add}})
+	mark := activity(remove, "valuation", 500)
+	mark.AccountId, mark.HoldingId = b, nil
+	save(&portv1.UpdateSituationRequest{Actions: []*portv1.HoldingAction{remove}, Additions: []*portv1.HoldingAddition{add},
+		Activity: []*portv1.ReviewedActivity{mark}})
+	if len(entries(a)) != 0 || len(entries(b)) != 1 {
+		t.Fatal("activity attributed to wrong account")
+	}
 	stopped, err := db.GetHolding(ctx, remove.HoldingId, owner)
 	if err != nil || stopped.IsPAC || stopped.PACBPS != 0 || stopped.ValueMinor != 900 || stopped.InvestedMinor != 800 || stopped.ValueConfirmedAt != "" || stopped.InvestedConfirmedAt != "" || stopped.Notes != "keep" {
 		t.Fatalf("stop PAC: %+v %v", stopped, err)
@@ -155,7 +198,11 @@ func TestReconcileHoldingsWithSnapshot(t *testing.T) {
 	}
 	remove.Kind = "close"
 	remove.UpdatedAt = stopped.UpdatedAt
-	save(&portv1.UpdateSituationRequest{Actions: []*portv1.HoldingAction{remove}, SaveSnapshot: true, ObservedOn: proto.String("2024-01-02")})
+	save(&portv1.UpdateSituationRequest{Actions: []*portv1.HoldingAction{remove}, SaveSnapshot: true, ObservedOn: proto.String("2024-01-02"),
+		Activity: []*portv1.ReviewedActivity{activity(remove, "valuation", 0), activity(remove, "withdrawal", 910)}})
+	if rows := entries(a); len(rows) != 2 || *rows[0].Amount != 0 || *rows[1].Amount != 910 {
+		t.Fatalf("close records: %v", rows)
+	}
 	closed, err := db.GetHolding(ctx, remove.HoldingId, owner)
 	if err != nil || closed.IsPAC || closed.PACBPS != 0 || closed.ValueMinor != 0 || closed.InvestedMinor != 0 || closed.ValueConfirmedAt == "" || closed.InvestedConfirmedAt == "" || closed.Notes != "keep" {
 		t.Fatalf("close: %+v %v", closed, err)
@@ -173,6 +220,9 @@ func TestReconcileHoldingsWithSnapshot(t *testing.T) {
 	snaps, err := db.ListSnapshots(ctx, owner)
 	if err != nil || len(snaps) != 2 || snaps[0].PortfolioMinor != 900 || snaps[0].InvestedMinor != 800 || snaps[1].PortfolioMinor != 500 || snaps[1].InvestedMinor != 600 || snaps[0].CashMinor != 246 || snaps[1].CashMinor != 246 {
 		t.Fatalf("history changed: %+v %v", snaps, err)
+	}
+	if len(entries(a)) != 2 {
+		t.Fatal("remove changed past activity")
 	}
 	if current, err := db.GetInstrumentByID(ctx, inst.ID); err != nil || !reflect.DeepEqual(original, current) {
 		t.Fatalf("shared instrument changed: %+v %v", current, err)

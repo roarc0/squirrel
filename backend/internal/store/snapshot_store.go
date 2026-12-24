@@ -270,8 +270,19 @@ func applyHoldingChanges(ctx context.Context, tx *sql.Tx, userID, now string, po
 	return nil
 }
 
-func (s *Store) UpdateSituation(ctx context.Context, userID string, cash map[int64]CashUpdate, positions map[int64]PositionUpdate, saveSnapshot bool, observedOn string, replaceID int64, changes ...HoldingChange) (bool, error) {
-	if saveSnapshot {
+type SituationUpdate struct {
+	Cash         map[int64]CashUpdate
+	Positions    map[int64]PositionUpdate
+	Changes      []HoldingChange
+	Activity     []ReviewedActivity
+	SaveSnapshot bool
+	ObservedOn   string
+	ReplaceID    int64
+}
+
+func (s *Store) UpdateSituation(ctx context.Context, userID string, update SituationUpdate) (bool, error) {
+	observedOn := update.ObservedOn
+	if update.SaveSnapshot {
 		if observedOn == "" {
 			observedOn = time.Now().Format(time.DateOnly)
 		}
@@ -287,7 +298,7 @@ func (s *Store) UpdateSituation(ctx context.Context, userID string, cash map[int
 
 	now := time.Now().UTC().Format(time.RFC3339)
 
-	for id, u := range cash {
+	for id, u := range update.Cash {
 		if u.BalanceMinor < 0 || u.BalanceMinor > 1_000_000_000_000 {
 			return false, errors.New("account balance is outside the supported range")
 		}
@@ -305,7 +316,7 @@ func (s *Store) UpdateSituation(ctx context.Context, userID string, cash map[int
 		}
 	}
 
-	for id, u := range positions {
+	for id, u := range update.Positions {
 		if u.ValueMinor < 0 || u.ValueMinor > 1_000_000_000_000 {
 			return false, errors.New("holding value is outside the supported range")
 		}
@@ -331,16 +342,21 @@ func (s *Store) UpdateSituation(ctx context.Context, userID string, cash map[int
 		}
 	}
 
-	if err := applyHoldingChanges(ctx, tx, userID, now, positions, changes); err != nil {
+	if err := applyHoldingChanges(ctx, tx, userID, now, update.Positions, update.Changes); err != nil {
 		return false, err
 	}
-	if saveSnapshot {
-		if err := saveSnapshotTx(ctx, tx, observedOn, userID, replaceID); err != nil {
+	for _, item := range update.Activity {
+		if err := item.insert(ctx, tx, userID, update.Changes); err != nil {
+			return false, err
+		}
+	}
+	if update.SaveSnapshot {
+		if err := saveSnapshotTx(ctx, tx, observedOn, userID, update.ReplaceID); err != nil {
 			return false, fmt.Errorf("save snapshot: %w", err)
 		}
 	}
 	if err := tx.Commit(); err != nil {
 		return false, err
 	}
-	return saveSnapshot, nil
+	return update.SaveSnapshot, nil
 }
