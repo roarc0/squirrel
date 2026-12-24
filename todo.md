@@ -44,6 +44,14 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [ ] Link transfers between accounts. Require explicit reconciliation before combining them.
 - [ ] Make archived positions inspectable separately from active totals.
 
+## UI and engineering pass
+
+- [ ] **Development checks.** Test desktop and phone layouts, accessibility, unused modules, cycles and initial JS size. Capture a screenshot and trace on browser failures. Document the verification loop.
+- [ ] **Charts.** Share pointer, touch, keyboard, tooltip and crosshair behavior across Overview, Investments, Backtest, Instrument Detail and Market Context. Align axes and colors, add drag zoom and double-click reset.
+- [ ] **Instrument Finder.** Compact toolbar, advanced filters, dense table with a pinned identity column. Isolate catalog matching, import and sync. Generate repeated filters from one definition.
+- [ ] **Navigation.** Restore list scroll, sort, selection and draft backtests on return. Respect Back and Forward. Keep temporary state in memory and isolate users.
+- [ ] **Startup.** Measure cold Overview, remove unrelated blocking requests, load secondary data on demand and prefetch likely destinations. Compare the same cold-load scenario after changes.
+
 ## Next decisions
 
 - Migrations 16 and 17 and their rollback were rehearsed on private copies. Preserve the legacy PAC amount column and existing identifiers. Stop on any nonzero legacy amounts.
