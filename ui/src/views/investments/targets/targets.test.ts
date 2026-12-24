@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { allocationPlan } from './targets.ts';
+import { accountPlan } from '../pac.ts';
+import { allocationPlan, compareContributions } from './targets.ts';
 
 const holdings = [800, 200, 0].map((value_minor, id) => ({ id, instrument_id: id + 10, value_minor }));
 const targets = [5000n, 2500n, 2500n].map((weightBps, id) => ({
@@ -51,4 +52,27 @@ test('previews retain every cent in holding ID order including an empty portfoli
 test('stale holding identities block editing and saving', () => {
   assert.equal(allocationPlan(holdings, targets.slice(1), {}, 100), undefined);
   assert.equal(allocationPlan(holdings, [{...targets[0], instrumentId:99n}, ...targets.slice(1)], {}, 100), undefined);
+});
+
+test('two paths use the same assigned cents and adapt the split in month four without editing holdings', () => {
+  const rows = holdings.map((h,i) => ({...h, value_minor:[700000,300000,0][i], account_id:1, pac_bps:[7200,1800,0][i]}));
+  const pac = accountPlan({id:1,pac_amount_minor:55556}, rows);
+  assert.equal(pac.allocated,50000);
+  const draft = {0:60,1:40,2:0};
+  const paths = compareContributions([...rows].reverse(), targets, draft, pac, false)!;
+  assert.equal(paths.length,13);
+  assert.deepEqual(paths[3].map(r => r.gapBuy), [0,50000,0]);
+  assert.deepEqual(paths[4].map(r => r.gapBuy), [20000,30000,0]);
+  assert.equal(paths[4][0].gaps,6000);
+  assert.equal(paths[4][0].saved,860000/1200000*10000);
+  for (const month of paths.slice(1)) {
+    assert.equal(month.reduce((s,r) => s+r.savedBuy,0),50000);
+    assert.equal(month.reduce((s,r) => s+r.gapBuy,0),50000);
+  }
+  const skipped = compareContributions(rows, targets, draft, pac, true)!;
+  assert.deepEqual(skipped[0], skipped[1]);
+  assert.deepEqual(skipped[5], paths[4]);
+  assert.equal(rows[1].value_minor,300000);
+  assert.equal(compareContributions(rows, targets, {0:''}, pac, false), undefined);
+  assert.equal(compareContributions(rows, targets, draft, {...pac, remaining:undefined}, false), undefined);
 });

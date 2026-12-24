@@ -7,6 +7,7 @@ import { Empty } from '../../../components/Empty';
 import { minor, money, percent } from '../../../utils/format';
 import { AccountRecords } from '../AccountRecords';
 import { accountPlan } from '../pac';
+import { ContributionComparison } from './ContributionComparison';
 import { allocationPlan, type Draft } from './targets';
 
 type Props = {
@@ -27,6 +28,7 @@ function Editor({ account, holdings, targets, refresh, reload }: {
 }) {
   const [draft, setDraft] = useState<Draft>({});
   const [preview, setPreview] = useState<number | string>('');
+  const [compare, setCompare] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const pac = accountPlan(account, holdings);
@@ -99,6 +101,11 @@ function Editor({ account, holdings, targets, refresh, reload }: {
         </Box>
       </Group>
       {plan.simulate && <Text size="sm" fw={650}>Projected value {fmt(plan.total + amount)} · Suggested contributions {fmt(amount)}</Text>}
+
+      <Button variant="light" color="gray" size="xs" aria-expanded={compare} onClick={() => setCompare(!compare)}>
+        {compare ? 'Hide comparison' : 'Compare the next 12 months'}
+      </Button>
+      {compare && <ContributionComparison holdings={holdings} targets={targets} draft={draft} pac={pac} currency={account.currency} />}
 
       {plan.rows.map(({ h, current, input, invalid, drift, suggested, projected }) => {
         const name = h.instrument_name || h.instrument_isin || `Position ${h.id}`;

@@ -57,14 +57,28 @@ export function SnapshotChart({ snapshots, children }: {
   );
 }
 
-export function SnapshotPlot({ title, rows, lines, relative = false, percentage = false, emphasizeTotal = false, height: fixedHeight }: {
+type PlotProps = {
   title: string;
-  rows: Snapshot[];
   lines: Series[];
   relative?: boolean;
   percentage?: boolean;
   emphasizeTotal?: boolean;
   height?: number;
+};
+
+export function SnapshotPlot({ rows, ...plot }: PlotProps & { rows: Snapshot[] }) {
+  return <SeriesPlot {...plot} currency={rows[0].currency} caption="Snapshot"
+    labels={rows.map(s => s.observed_on)} dates={rows.map(s => Date.parse(s.observed_on))} />;
+}
+
+export function SeriesPlot({ title, labels, dates, currency, caption, lines, relative = false, percentage = false,
+  emphasizeTotal = false, height: fixedHeight, onInspect, selected }: PlotProps & {
+  labels: string[];
+  dates?: number[];
+  currency: string;
+  caption: string;
+  selected?: number;
+  onInspect?: (index: number) => void;
 }) {
   const gradient = useId();
   const tooltipId = useId();
@@ -72,13 +86,15 @@ export function SnapshotPlot({ title, rows, lines, relative = false, percentage 
   const [hovered, setHovered] = useState<string>();
   const { ref, width } = useElementSize();
   const height = fixedHeight ?? (width < 490 ? 174 : 232);
-  const currency = rows[0].currency;
-  const dates = rows.map(s => Date.parse(s.observed_on));
-  const last = rows.length - 1;
-  const hit = rows.findIndex(s => s.observed_on === hovered);
-  const index = hit < 0 ? last : hit;
-  const date = rows[index].observed_on;
-  const dateLabel = (i: number) => new Date(rows[i].observed_on + 'T00:00:00').toLocaleDateString();
+  const last = labels.length - 1;
+  const hit = hovered ? labels.indexOf(hovered) : -1;
+  const index = hit < 0 ? selected ?? last : hit;
+  const date = labels[index];
+  const dateLabel = (i: number) => dates ? new Date(labels[i] + 'T00:00:00').toLocaleDateString() : labels[i];
+  const inspectIndex = (i: number) => {
+    setHovered(labels[i]);
+    onInspect?.(i);
+  };
   const chartWidth = Math.max(240, Math.round(width));
   const legend = lines.map(line => {
     const base = line.values[0];
@@ -101,7 +117,7 @@ export function SnapshotPlot({ title, rows, lines, relative = false, percentage 
     const x = (event.clientX - bounds.left) * chartWidth / bounds.width;
     const nearest = axis.points.reduce((best, point, i) =>
       Math.abs(point.x - x) < Math.abs(axis.points[best].x - x) ? i : best, 0);
-    setHovered(rows[nearest].observed_on);
+    inspectIndex(nearest);
   };
   const anchor = axis?.points[index].x ?? 0;
   const tooltipPosition = anchor > chartWidth / 2
@@ -116,17 +132,17 @@ export function SnapshotPlot({ title, rows, lines, relative = false, percentage 
             variant={hidden.includes(label) ? 'subtle' : 'light'} aria-pressed={!hidden.includes(label)}
             leftSection={<Box w={10} h={2} bg={color + '.5'} />}
             onClick={() => setHidden(current => current.includes(label) ? current.filter(item => item !== label) : [...current, label])}>
-            {label}{(!emphasizeTotal || rows.length === 1) && ` ${text}`}
+            {label}{(!emphasizeTotal || labels.length === 1) && ` ${text}`}
           </Button>
         ))}
-        <Text size="xs" c="dimmed" ml="auto">Snapshot · {date}</Text>
+        <Text size="xs" c="dimmed" ml="auto">{caption} · {date}</Text>
       </Group>
-      {rows.length < 2 ? null : !axis ? <Text size="xs" c="dimmed">{!active.length && lines.length ? 'Enable a series to show it.'
+      {labels.length < 2 ? null : !axis ? <Text size="xs" c="dimmed">{!active.length && lines.length ? 'Enable a series to show it.'
         : relative ? 'Percentage change requires a nonzero starting value.' : 'No recorded values for this series.'}</Text>
         : <Box pos="relative">
           <svg className="wealth-chart" viewBox={`0 0 ${chartWidth} ${height}`}
             role="img" tabIndex={0} style={{ cursor: 'crosshair', height, display: 'block' }}
-            aria-label={`${title}, ${currency}, ${date}. ${active.map(l => l.label + ' ' + l.text).join(', ')}. Use arrow keys to inspect snapshots.`}
+            aria-label={`${title}, ${currency}, ${date}. ${active.map(l => l.label + ' ' + l.text).join(', ')}. Use arrow keys to inspect points.`}
             aria-describedby={hit >= 0 ? tooltipId : undefined}
             onPointerMove={inspect}
             onPointerDown={inspect}
@@ -137,7 +153,7 @@ export function SnapshotPlot({ title, rows, lines, relative = false, percentage 
               if (event.key === 'Escape') setHovered(undefined);
               if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
               event.preventDefault();
-              setHovered(rows[Math.min(last, Math.max(0, index + (event.key === 'ArrowLeft' ? -1 : 1)))].observed_on);
+              inspectIndex(Math.min(last, Math.max(0, index + (event.key === 'ArrowLeft' ? -1 : 1))));
             }}>
             {total && <>
               <defs>
@@ -149,7 +165,7 @@ export function SnapshotPlot({ title, rows, lines, relative = false, percentage 
               <polygon points={`74,${height - 40} ${total.points.map(p => p.x + ',' + p.y).join(' ')} ${chartWidth - 20},${height - 40}`}
                 fill={`url(#${gradient})`} />
             </>}
-            {[0, 1, 2, 3].map(i => {
+            {(floorAtZero && scale.every(v => v === 0) ? [3] : [0, 1, 2, 3]).map(i => {
               const y = 24 + i * (height - 64) / 3;
               const value = axis.high - i * (axis.high - axis.low) / 3;
               return <g key={i}>
@@ -163,7 +179,7 @@ export function SnapshotPlot({ title, rows, lines, relative = false, percentage 
                 <path d={points.map((p, i) => values[i] === undefined ? '' :
                   `${values[i - 1] === undefined ? 'M' : 'L'}${p.x},${p.y}`).join(' ')} fill="none" strokeLinejoin="round"
                   strokeDasharray={dashed ? '6 4' : undefined} />
-                {points.map((point, i) => values[i] !== undefined && <circle key={i} cx={point.x} cy={point.y} r={i === index ? 4 : rows.length > 40 ? 0 : 2} fill="var(--mantine-color-body)" />)}
+                {points.map((point, i) => values[i] !== undefined && <circle key={i} cx={point.x} cy={point.y} r={i === index ? 4 : labels.length > 40 ? 0 : 2} fill="var(--mantine-color-body)" />)}
               </g>
             ))}
             <text x="74" y={height - 12}>{dateLabel(0)}</text>

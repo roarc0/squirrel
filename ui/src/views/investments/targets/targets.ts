@@ -1,5 +1,6 @@
 import type { Holding } from '../../../api';
 import type { AllocationTarget } from '../../../pb/v1/holding_pb.js';
+import type { accountPlan } from '../pac.ts';
 import { bps } from '../../../utils/format.ts';
 
 type Target = Pick<AllocationTarget, 'holdingId' | 'instrumentId' | 'weightBps'>;
@@ -17,7 +18,7 @@ export function allocationPlan<T extends Position>(holdings: T[], targets: Targe
     const input = draft[h.id] ?? (saved === undefined ? '' : saved / 100);
     const weight = input === '' ? undefined : bps(input);
     const invalid = weight !== undefined && (!Number.isSafeInteger(weight) || weight < 0 || weight > 10000);
-    const current = total ? h.value_minor * 10000 / total : undefined;
+    const current = total ? Math.round(h.value_minor * 10000 / total) : undefined;
     const drift = current === undefined || weight === undefined || invalid ? undefined : current - weight;
     return { h, target, saved, input, weight, invalid, current, drift };
   });
@@ -47,4 +48,31 @@ export function allocationPlan<T extends Position>(holdings: T[], targets: Targe
     return { ...r, suggested, projected };
   });
   return { rows: preview, total, allocated, dirty, complete, missing, simulate, validAmount };
+}
+
+// Both paths invest only the money assigned by the PAC. Recompute the gaps after every purchase.
+export function compareContributions<T extends Position>(holdings: T[], targets: Target[], draft: Draft,
+  pac: Pick<ReturnType<typeof accountPlan>, 'allocated' | 'remaining' | 'amounts' | 'share'>, skip: boolean) {
+  if (pac.remaining === undefined || pac.share > 10000 || !pac.allocated) return;
+  const first = new Map(holdings.map(h => [h.id, h.value_minor]));
+  let gapPath = holdings;
+  const months = [];
+  for (let month = 0; month <= 12; month++) {
+    const count = Math.max(0, month - Number(skip));
+    const pay = count > 0;
+    const plan = allocationPlan(gapPath, targets, draft, pay ? pac.allocated : 0);
+    if (!plan?.simulate) return;
+    const total = plan.total + (pay ? pac.allocated : 0);
+    const rows = plan.rows.map(r => {
+      const monthly = pac.amounts.get(r.h.id)!;
+      const original = first.get(r.h.id)!;
+      return {
+        saved: total ? (original + count * monthly) * 10000 / total : undefined,
+        gaps: r.projected, weight: r.weight!, savedBuy: pay ? monthly : 0, gapBuy: r.suggested!,
+      };
+    });
+    months.push(rows);
+    gapPath = plan.rows.map(r => ({ ...r.h, value_minor: r.h.value_minor + r.suggested! }));
+  }
+  return months;
 }

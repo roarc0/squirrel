@@ -53,7 +53,9 @@ export function InvestmentsView({
   const [selectedAssetClass, setSelectedAssetClass] = useState<string | null>(null);
   const { confirmDelete, modal: confirmDeleteModal } = useConfirmDelete();
   const { refreshingISIN, refreshInstrument } = useRefreshInstrument(reload);
-  const [details, setDetails] = useState(false);
+  const [details, setDetails] = useLocalStorage({
+    key: 'squirrel.holdings.details', defaultValue: false, getInitialValueInEffect: false,
+  });
   const columns = details ? allColumns : Array.isArray(preferredColumns) ? preferredColumns : defaultColumns;
   const [filterQuery, setFilterQuery] = useState('');
   const [reviewOnly, setReviewOnly] = useState(false);
@@ -92,7 +94,7 @@ export function InvestmentsView({
   }).filter(group => group.positions.length || group.plan.budget);
   const displayedGroups = groups.filter(group => group.rows.length || !filtering);
 
-  const currencies = [...new Set(groups.map(g => g.account.currency))];
+  const currencies = [...new Set(groups.map(g => g.account.currency))].sort();
   const scoped = scope.scoped || filtering;
   const updateSelection = () => {
     if (!scoped) return onUpdateValues();

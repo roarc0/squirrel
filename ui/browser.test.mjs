@@ -322,6 +322,7 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   const chart = page.getByRole('img', {name:/Investment history/});
   await chart.waitFor();
   assert.match(await chart.getAttribute('aria-label'), /EUR.*Investment value €0.00/);
+  assert.equal(await chart.locator('text').filter({hasText:/^€0$/}).count(), 1);
   await page.getByLabel('History currency').selectOption('USD');
   await chart.press('ArrowLeft');
   assert.match(await chart.getAttribute('aria-label'), /USD, 2020-01-02.*Investment value \$125.00, Invested \$100.00/);
@@ -382,6 +383,8 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   assert.equal(await zeroRows.count(), 2);
   await page.getByRole('button', {name:'Show details'}).click();
   await page.getByText('All USD %', {exact:true}).waitFor();
+  await page.reload();
+  await page.getByRole('button',{name:'Hide details'}).waitFor();
   await page.getByRole('searchbox', {name:'Search holdings'}).fill('missing');
   await page.getByText('No matching investments', {exact:true}).waitFor();
   await page.getByText('$80.00 of $80.00 assigned', {exact:true}).waitFor();
@@ -601,6 +604,13 @@ test('investment workspace and local calculations', {timeout: 45000}, async t =>
   assert.equal(await page.getByLabel('Filter by currency').inputValue(), 'EUR');
   await mobile();
 
+  await button('Compare the next 12 months').click();
+  const projection = page.getByRole('img',{name:/Projected position weight/});
+  await projection.press('ArrowLeft');
+  assert.match(await projection.getAttribute('aria-label'), /Month 11.*Saved PAC 50.0%.*Target gaps 70.0%/);
+  await page.getByLabel('Skip next month').check();
+  await page.getByText('Monthly weights and contributions').click();
+  await mobile();
   await tab('Performance');
   const record = async (date, kind, amount) => {
     await page.getByLabel('Activity date').fill(date);

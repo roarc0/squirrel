@@ -107,7 +107,7 @@ body {
     position: fixed;
     top: 14px;
     left: 14px;
-    z-index: 300;
+    z-index: 99;
     padding: 8px;
     border: 1px solid var(--mantine-color-default-border);
     border-radius: 8px;
