@@ -55,13 +55,10 @@ var allowedMethods = map[protoreflect.FullName]bool{
 	"v1.AccountService.ListAccounts":                 true,
 	"v1.InstrumentService.SearchInstruments":         true,
 	"v1.InstrumentService.RankInstruments":           true,
-	"v1.InstrumentService.LookupInstrument":          true,
 	"v1.InstrumentService.GetInstrumentAlternatives": true,
 	"v1.SummaryService.GetSummary":                   true,
-	"v1.SummaryService.GetGeoRadar":                  true,
 	"v1.SnapshotService.ListSnapshots":               true,
 	"v1.RateService.ListReferenceRates":              true,
-	"v1.RateService.GetMarketContext":                true,
 	"v1.RateService.ListTaxRates":                    true,
 	"v1.ProfileService.GetProfile":                   true,
 }

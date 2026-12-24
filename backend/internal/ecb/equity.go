@@ -20,13 +20,12 @@ func newEquityFetcher() *EquityFetcher {
 }
 
 type EquityIndexConfig struct {
-	Code           string
-	Symbol         string
-	FallbackSymbol string
-	Label          string
-	Category       string
-	Unit           string
-	SourceURL      string
+	Code      string
+	Symbol    string
+	Label     string
+	Category  string
+	Unit      string
+	SourceURL string
 }
 
 type yahooChartResponse struct {
@@ -47,19 +46,7 @@ type yahooChartResponse struct {
 }
 
 func (e *EquityFetcher) FetchIndexTrend(ctx context.Context, cfg EquityIndexConfig) (MarketContext, error) {
-	mc, err := e.fetchSymbol(ctx, cfg.Symbol, cfg)
-	if err == nil {
-		return mc, nil
-	}
-
-	if cfg.FallbackSymbol != "" {
-		return e.fetchSymbol(ctx, cfg.FallbackSymbol, cfg)
-	}
-
-	return MarketContext{}, err
-}
-
-func (e *EquityFetcher) fetchSymbol(ctx context.Context, symbol string, cfg EquityIndexConfig) (MarketContext, error) {
+	symbol := cfg.Symbol
 	url := fmt.Sprintf("https://query1.finance.yahoo.com/v8/finance/chart/%s?interval=1d&range=5y", symbol)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -118,35 +105,6 @@ func (e *EquityFetcher) fetchSymbol(ctx context.Context, symbol string, cfg Equi
 
 	latest := points[len(points)-1]
 
-	// 1Y Return % using point from ~252 trading days ago
-	oneYearAgoIdx := 0
-	if len(points) > 252 {
-		oneYearAgoIdx = len(points) - 252
-	}
-	first1Y := points[oneYearAgoIdx]
-	change1Y := ((latest.value - first1Y.value) / first1Y.value) * 100
-
-	// 52-week High (past 252 trading days)
-	high52w := latest.value
-	for i := oneYearAgoIdx; i < len(points); i++ {
-		if points[i].value > high52w {
-			high52w = points[i].value
-		}
-	}
-	dist52wHigh := ((latest.value - high52w) / high52w) * 100
-
-	// 200-day SMA
-	var sma200 float64
-	n := 200
-	if len(points) < n {
-		n = len(points)
-	}
-	var sum float64
-	for i := len(points) - n; i < len(points); i++ {
-		sum += points[i].value
-	}
-	sma200 = sum / float64(n)
-
 	// Downsample up to 250 points for 5-year observation history
 	step := 1
 	if len(points) > 250 {
@@ -174,16 +132,32 @@ func (e *EquityFetcher) fetchSymbol(ctx context.Context, symbol string, cfg Equi
 	}
 
 	metric := Metric{
-		Code:            cfg.Code,
-		Label:           cfg.Label,
-		Category:        cfg.Category,
-		Value:           latest.value,
-		Unit:            cfg.Unit,
-		ObservedOn:      latest.date,
-		SourceURL:       sourceURL,
-		Change1Y:        &change1Y,
-		Distance52WHigh: &dist52wHigh,
-		SMA200:          &sma200,
+		Code:       cfg.Code,
+		Label:      cfg.Label,
+		Category:   cfg.Category,
+		Value:      latest.value,
+		Unit:       cfg.Unit,
+		ObservedOn: latest.date,
+		SourceURL:  sourceURL,
+	}
+	if len(points) >= 253 {
+		year := points[len(points)-253:]
+		change := (latest.value/year[0].value - 1) * 100
+		high := latest.value
+		for _, p := range year[1:] {
+			high = max(high, p.value)
+		}
+		drawdown := (latest.value/high - 1) * 100
+		metric.Change1Y = &change
+		metric.Distance52WHigh = &drawdown
+	}
+	if len(points) >= 200 {
+		var sum float64
+		for _, p := range points[len(points)-200:] {
+			sum += p.value
+		}
+		mean := sum / 200
+		metric.SMA200 = &mean
 	}
 
 	return MarketContext{

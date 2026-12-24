@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -20,6 +21,7 @@ var version = "dev"
 
 func main() {
 	configPath := flag.String("config", "", "path to YAML configuration")
+	claim := flag.Bool("claim-local-data", false, "transfer local records to the configured admin and exit")
 	showVersion := flag.Bool("version", false, "print version")
 	flag.Parse()
 	if *showVersion {
@@ -39,6 +41,18 @@ func main() {
 	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level})))
 
+	if *claim && (*configPath == "" || cfg.Auth.AdminGoogleID == "") {
+		slog.Error("claim requires an explicit config with admin_google_id")
+		os.Exit(1)
+	}
+	listener, err := net.Listen("tcp", cfg.Listen)
+	if err != nil {
+		slog.Error("listen", "error", err)
+		os.Exit(1)
+	}
+	defer listener.Close()
+	stop, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
 	data, err := store.Open(cfg.Database)
 	if err != nil {
 		slog.Error("open database", "error", err)
@@ -46,22 +60,29 @@ func main() {
 	}
 	defer data.Close()
 
+	if *claim {
+		if err := data.ClaimAdminData(stop, cfg.Auth.AdminGoogleID); err != nil {
+			slog.Error("local transfer failed", "error", err)
+			os.Exit(1)
+		}
+		slog.Info("local transfer complete")
+		return
+	}
+
 	server := &http.Server{
 		Addr:              cfg.Listen,
-		Handler:           service.NewWithConfig(data, cfg, *configPath, cfg.JustETFEnrichInterval),
+		Handler:           service.NewWithConfig(stop, data, cfg, *configPath, cfg.JustETFEnrichInterval),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 	go func() {
-		slog.Info("Squirrel is ready", "url", "http://"+cfg.Listen, "database", cfg.Database)
-		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		slog.Info("Squirrel is ready", "url", "http://"+listener.Addr().String(), "database", cfg.Database)
+		if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
 			slog.Error("serve", "error", err)
 			os.Exit(1)
 		}
 	}()
 
-	stop, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
 	<-stop.Done()
 	ctx, cancelShutdown := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancelShutdown()

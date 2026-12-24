@@ -32,7 +32,7 @@ import {
   IconPalette,
   IconRadar2,
 } from '@tabler/icons-react';
-import type { Account, Instrument, BtpBond } from '../api';
+import type { Instrument, BtpBond } from '../api';
 import type { ThemeAccent, ThemeScheme } from './Sidebar';
 import { copyToClipboard } from '../utils/copyToClipboard';
 
@@ -82,7 +82,6 @@ export function QuickSearchModal({
   onOpenUpdateModal,
   hideBalances,
   instruments = [],
-  accounts = [],
   btps = [],
   scheme = 'dark',
   accent = 'amber',
@@ -96,7 +95,6 @@ export function QuickSearchModal({
   onOpenUpdateModal: () => void;
   hideBalances: boolean;
   instruments?: Instrument[];
-  accounts?: Account[];
   btps?: BtpBond[];
   scheme?: ThemeScheme;
   accent?: ThemeAccent;

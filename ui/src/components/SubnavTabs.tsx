@@ -31,6 +31,8 @@ export function SubnavTabs<T extends string = string>({
         role="tablist"
         style={{
           display: 'inline-flex',
+          maxWidth: '100%',
+          flexWrap: 'wrap',
           alignItems: 'center',
           gap: 4,
           padding: 4,

@@ -3,8 +3,6 @@ import {
   IconSquareFilled,
   IconTrash,
   IconSettings,
-  IconInfoCircle,
-  IconUserCheck,
   IconHistory,
   IconPlus,
   IconMessage,
@@ -28,30 +26,21 @@ import {
   Drawer,
   Group,
   Loader,
-  Modal,
   Paper,
-  PasswordInput,
-  Progress,
   ScrollArea,
-  Select,
-  SimpleGrid,
+  Checkbox,
   Stack,
   Text,
   TextInput,
   Textarea,
-  Title,
   Tooltip,
 } from '@mantine/core';
-import type { Account, Holding, Instrument, Summary, AIModelInfo, OllamaModelInfo, ChatSessionData, ChatMessageData } from '../api';
-import { ViewShell } from '../components/ViewShell';
-import { SectionHeader } from '../components/SectionHeader';
+import type { Account, Holding, Instrument, Summary } from '../../api';
+import type { ChatSessionData, ChatMessageData } from './api';
+import { ViewShell } from '../../components/ViewShell';
+import { SectionHeader } from '../../components/SectionHeader';
 import {
-  listAIModels,
-  downloadAIModel,
   streamChat,
-  listOllamaModels,
-  loadOllamaModel,
-  restartLocalServer,
   listChatSessions,
   getChatSession,
   saveChatSession,
@@ -59,19 +48,12 @@ import {
   stopChatSession,
   getChatStatus,
   getAIConfig,
-  updateAIConfig,
-} from '../api';
-import { MarkdownRenderer } from '../components/MarkdownRenderer';
-import { money, percent } from '../utils/format';
-import { getProfile, updateProfile, useProfile, loadProfile } from '../hooks/useProfile';
+} from './api';
+import { MarkdownRenderer } from './MarkdownRenderer';
+import { money, percent } from '../../utils/format';
+import { getProfile, updateProfile, useProfile } from '../../hooks/useProfile';
 
-type AISettings = {
-  provider: 'local' | 'ollama' | 'openai' | 'custom';
-  endpoint: string;
-  model: string;
-  apiKey: string;
-  contextSize: number;
-};
+import { AISettingsModal, type AISettings } from './AISettingsModal';
 
 const defaultSettings: AISettings = {
   provider: 'local',
@@ -83,7 +65,7 @@ const defaultSettings: AISettings = {
 
 function getSavedSettings(): AISettings {
   try {
-    const raw = getProfile().ai_settings_json || localStorage.getItem('squirrel.aiSettings');
+    const raw = getProfile().ai_settings_json;
     if (!raw) return defaultSettings;
     const parsed = JSON.parse(raw);
     const saved = {
@@ -92,7 +74,6 @@ function getSavedSettings(): AISettings {
       apiKey: '',
       contextSize: parsed.contextSize ? Number(parsed.contextSize) : defaultSettings.contextSize,
     };
-    localStorage.setItem('squirrel.aiSettings', JSON.stringify(saved));
     return saved;
   } catch {
     return defaultSettings;
@@ -114,7 +95,7 @@ type ChatMessage = {
   toolCalls?: MCPToolCallRecord[];
 };
 
-export function AIConsultantView({
+export function AdvisorView({
   summary,
   accounts,
   holdings,
@@ -129,6 +110,8 @@ export function AIConsultantView({
   const [settings, setSettings] = useState<AISettings>(getSavedSettings);
   const [settingsOpened, setSettingsOpened] = useState(false);
   const [hasServerApiKey, setHasServerApiKey] = useState(false);
+  const [allowWebSearch, setAllowWebSearch] = useState(false);
+  const [includeProfile, setIncludeProfile] = useState(false);
   const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -181,77 +164,38 @@ export function AIConsultantView({
     }
   };
 
+  const consumeReply = async (
+    request: Parameters<typeof streamChat>[0], controller: AbortController,
+    previous: ChatMessage[], id: string,
+  ) => {
+    const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    let content = '';
+    const toolCalls: MCPToolCallRecord[] = [];
+    for await (const chunk of streamChat(request, { signal: controller.signal })) {
+      if (controller.signal.aborted) return;
+      if (chunk.actualNCtx) setDetectedNCtx(chunk.actualNCtx);
+      if (chunk.isMcpToolCall && chunk.toolName) {
+        let args = {};
+        try { args = JSON.parse(chunk.toolArgsJson); } catch { /* malformed model arguments */ }
+        toolCalls.push({ name: chunk.toolName, args, result: chunk.toolResultJson });
+      }
+      content += chunk.deltaText;
+      setMessages([...previous, { id, role: 'assistant', timestamp, content, toolCalls: [...toolCalls] }]);
+    }
+  };
+
   const reconnectToActiveStream = async (sessionId: string, existingMsgs: ChatMessage[]) => {
     setLoading(true);
     setError('');
 
     const lastMsg = existingMsgs.length > 0 ? existingMsgs[existingMsgs.length - 1] : null;
-    let assistantMsgId: string;
-    let currentMessages: ChatMessage[];
-
-    if (lastMsg && lastMsg.role === 'assistant') {
-      assistantMsgId = lastMsg.id;
-      currentMessages = [...existingMsgs];
-    } else {
-      assistantMsgId = `assistant-${Date.now()}`;
-      const initialAssistantMsg: ChatMessage = {
-        id: assistantMsgId,
-        role: 'assistant',
-        content: '',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-      currentMessages = [...existingMsgs, initialAssistantMsg];
-    }
-    setMessages(currentMessages);
-
+    const assistantMsgId = lastMsg?.role === 'assistant' ? lastMsg.id : `assistant-${Date.now()}`;
+    const previous = lastMsg?.role === 'assistant' ? existingMsgs.slice(0, -1) : existingMsgs;
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
     try {
-      let accumulatedText = lastMsg && lastMsg.role === 'assistant' ? lastMsg.content : '';
-      const toolRecords: MCPToolCallRecord[] = lastMsg && lastMsg.toolCalls ? [...lastMsg.toolCalls] : [];
-
-      const stream = streamChat(
-        {
-          provider: settings.provider,
-          endpoint: settings.endpoint,
-          model: settings.model,
-          apiKey: settings.apiKey,
-          contextSize: settings.contextSize || 16384,
-          messages: existingMsgs.filter(m => m.id !== assistantMsgId).map(m => ({ role: m.role, content: m.content })),
-          portfolioContextJson: JSON.stringify(summary),
-          sessionId,
-        },
-        { signal: controller.signal }
-      );
-
-      for await (const chunk of stream) {
-        if (chunk.actualNCtx && chunk.actualNCtx > 0) {
-          setDetectedNCtx(chunk.actualNCtx);
-        }
-        if (chunk.isMcpToolCall && chunk.toolName) {
-          let args = {};
-          try { args = JSON.parse(chunk.toolArgsJson); } catch { /* optional */ }
-          toolRecords.push({
-            name: chunk.toolName,
-            args,
-            result: chunk.toolResultJson,
-          });
-        }
-        if (chunk.deltaText) {
-          accumulatedText += chunk.deltaText;
-          currentMessages = currentMessages.map(m =>
-            m.id === assistantMsgId
-              ? {
-                  ...m,
-                  content: accumulatedText,
-                  toolCalls: toolRecords.length > 0 ? toolRecords : undefined,
-                }
-              : m
-          );
-          setMessages(currentMessages);
-        }
-      }
+      await consumeReply({ sessionId, resumeOnly: true }, controller, previous, assistantMsgId);
       void refreshSessions();
     } catch (cause) {
       if (cause instanceof Error && (cause.name === 'AbortError' || cause.message.toLowerCase().includes('abort'))) {
@@ -259,12 +203,15 @@ export function AIConsultantView({
       }
       setError(cause instanceof Error ? cause.message : 'Failed to reconnect to the AI response stream.');
     } finally {
-      setLoading(false);
-      abortControllerRef.current = null;
+      if (abortControllerRef.current === controller) {
+        setLoading(false);
+        abortControllerRef.current = null;
+      }
     }
   };
 
   const loadSession = async (sessionId: string, syncURL = true) => {
+    abortControllerRef.current?.abort();
     try {
       const data = await getChatSession(sessionId);
       if (data && data.messages) {
@@ -329,7 +276,7 @@ export function AIConsultantView({
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const saveMessages = (nextMessages: ChatMessage[], overrideTitle?: string, targetSessionId?: string) => {
+  const saveMessages = async (nextMessages: ChatMessage[], overrideTitle?: string, targetSessionId?: string) => {
     setMessages(nextMessages);
     const sessionIdToSave = targetSessionId || activeSessionId;
     let titleToSave = overrideTitle || activeSessionTitle;
@@ -361,12 +308,12 @@ export function AIConsultantView({
         tool_calls_json: m.toolCalls ? JSON.stringify(m.toolCalls) : '',
       }));
 
-    void saveChatSession(sessionIdToSave, titleToSave || 'New Conversation', payloadMessages).then(() => {
-      void refreshSessions();
-    });
+    await saveChatSession(sessionIdToSave, titleToSave || 'New Conversation', payloadMessages);
+    void refreshSessions();
   };
 
   const createNewChat = () => {
+    abortControllerRef.current?.abort();
     const newId = `chat-${Date.now()}`;
     setActiveSessionId(newId);
     setActiveSessionTitle('New Conversation');
@@ -411,11 +358,6 @@ export function AIConsultantView({
   const saveSettings = (newSettings: AISettings) => {
     setSettings(newSettings);
     const persisted = JSON.stringify({ ...newSettings, apiKey: '' });
-    try {
-      localStorage.setItem('squirrel.aiSettings', persisted);
-    } catch {
-      /* optional */
-    }
     updateProfile({ ai_settings_json: persisted });
     setSettingsOpened(false);
   };
@@ -449,14 +391,6 @@ export function AIConsultantView({
   const primaryCurrency = summary.base_currency || 'EUR';
   const currencyData = summary.currencies?.find(c => c.currency === primaryCurrency);
 
-  const formattedAccounts = accounts.map(a => ({
-    name: a.name,
-    institution: a.institution,
-    type: a.type,
-    balance: money(a.balance_minor, a.currency),
-    notes: a.notes || undefined,
-  }));
-
   const instMap = new Map<number, Instrument>(instruments.map(i => [i.id, i]));
   const formattedHoldings = holdings.map(h => {
     const inst = instMap.get(h.instrument_id);
@@ -469,19 +403,17 @@ export function AIConsultantView({
       value: money(h.value_minor, h.currency ?? primaryCurrency),
       ter: inst?.ter_bps ? percent(inst.ter_bps) : '0%',
       actualPct: percent(h.actual_bps),
-      notes: h.notes || undefined,
     };
   });
 
   const portfolioContext = {
-    investorProfile: userProfile.user_description.trim() || '(NOT COMPLETE: Please ask user to state investment objectives, risk exposure, age, sex/gender, time horizon, and financial goals before/during consultation)',
+    investorProfile: includeProfile ? userProfile.user_description.trim() : undefined,
     baseCurrency: primaryCurrency,
     totalWealth: money(currencyData?.total_minor, primaryCurrency),
     cashBalance: money(currencyData?.balance_minor, primaryCurrency),
     investmentsTotal: money(currencyData?.portfolio_minor, primaryCurrency),
     accountsCount: accounts.length,
     holdingsCount: holdings.length,
-    accounts: formattedAccounts,
     activeDiagnostics: (summary.diagnostics ?? []).map(d => ({
       severity: d.severity,
       title: d.title,
@@ -493,6 +425,7 @@ export function AIConsultantView({
   const contextJSON = JSON.stringify(portfolioContext, null, 2);
 
   const abortControllerRef = useRef<AbortController | null>(null);
+  useEffect(() => () => abortControllerRef.current?.abort(), []);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   const scrollToBottom = () => {
@@ -532,40 +465,18 @@ export function AIConsultantView({
     };
 
     const updatedMessages = [...messages, userMsg];
-    saveMessages(updatedMessages, undefined, currentSessionId);
     setPrompt('');
     setLoading(true);
     setError('');
 
     const assistantMsgId = String(Date.now() + 1);
-    const initialAssistantMsg: ChatMessage = {
-      id: assistantMsgId,
-      role: 'assistant',
-      content: '',
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    };
-
-    let currentMessages = [...updatedMessages, initialAssistantMsg];
-    saveMessages(currentMessages, undefined, currentSessionId);
-
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
     try {
-      let accumulatedText = '';
-      const toolRecords: MCPToolCallRecord[] = [];
-      const detectLoop = (text: string): boolean => {
-        if (text.length < 240) return false;
-        const tail = text.slice(-300);
-        const seg = tail.slice(0, 60).trim();
-        if (seg.length < 20) return false;
-        const escaped = seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const matches = tail.match(new RegExp(escaped, 'g'));
-        return (matches?.length ?? 0) >= 4;
-      };
-
-      const stream = streamChat(
-        {
+      await saveMessages(updatedMessages, undefined, currentSessionId);
+      await consumeReply({
+          allowWebSearch,
           provider: settings.provider,
           endpoint: settings.endpoint,
           model: settings.model,
@@ -574,44 +485,8 @@ export function AIConsultantView({
           messages: updatedMessages.map(m => ({ role: m.role, content: m.content })),
           portfolioContextJson: contextJSON,
           sessionId: currentSessionId,
-        },
-        { signal: controller.signal }
-      );
-
-      for await (const chunk of stream) {
-        if (chunk.actualNCtx && chunk.actualNCtx > 0) {
-          setDetectedNCtx(chunk.actualNCtx);
-        }
-        if (chunk.isMcpToolCall && chunk.toolName) {
-          let args = {};
-          try { args = JSON.parse(chunk.toolArgsJson); } catch { /* optional */ }
-          toolRecords.push({
-            name: chunk.toolName,
-            args,
-            result: chunk.toolResultJson,
-          });
-          if (chunk.toolName === 'update_profile' || chunk.toolName.endsWith('update_profile')) {
-            void loadProfile();
-          }
-        }
-        if (chunk.deltaText) {
-          accumulatedText += chunk.deltaText;
-          if (detectLoop(accumulatedText)) {
-            controller.abort();
-            accumulatedText = accumulatedText.slice(0, -300).trimEnd() + '\n\n*(generation stopped: repetition loop detected)*';
-          }
-          currentMessages = currentMessages.map(m =>
-            m.id === assistantMsgId
-              ? {
-                  ...m,
-                  content: accumulatedText,
-                  toolCalls: toolRecords.length > 0 ? toolRecords : undefined,
-                }
-              : m
-          );
-          saveMessages(currentMessages, undefined, currentSessionId);
-        }
-      }
+        }, controller, updatedMessages, assistantMsgId);
+      void refreshSessions();
     } catch (cause) {
       if (cause instanceof Error && (cause.name === 'AbortError' || cause.message.toLowerCase().includes('abort'))) {
         return;
@@ -623,18 +498,11 @@ export function AIConsultantView({
           : 'Failed to stream from AI provider. Please check your AI settings endpoint (e.g. Local OpenAI http://localhost:8080/v1 or Ollama http://localhost:11434/v1).';
       setError(errMsg);
 
-      const errorMsg: ChatMessage = {
-        id: String(Date.now() + 2),
-        role: 'error',
-        content: errMsg,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-
-      const filtered = currentMessages.filter(m => m.id !== assistantMsgId || m.content.trim().length > 0);
-      saveMessages([...filtered, errorMsg], undefined, currentSessionId);
     } finally {
-      setLoading(false);
-      abortControllerRef.current = null;
+      if (abortControllerRef.current === controller) {
+        setLoading(false);
+        abortControllerRef.current = null;
+      }
     }
   };
 
@@ -902,6 +770,13 @@ export function AIConsultantView({
         }}
       >
         <Stack gap="sm">
+          <Text size="xs" c="dimmed">
+            {settings.endpoint || settings.provider} receives the conversation, portfolio summary, positions and tool results. Account and holding notes are excluded.
+          </Text>
+          <Group>
+            {userProfile.user_description.trim() && <Checkbox disabled={loading} label="Include investor profile" checked={includeProfile} onChange={e => setIncludeProfile(e.currentTarget.checked)} />}
+            <Checkbox disabled={loading} label="Allow external web and justETF searches" checked={allowWebSearch} onChange={e => setAllowWebSearch(e.currentTarget.checked)} />
+          </Group>
           <Textarea
             placeholder="Type any question about your investment portfolio, allocation, rebalancing, or fee drag... (Press Enter to send, Shift+Enter for new line)"
             autosize
@@ -1122,505 +997,5 @@ export function AIConsultantView({
         onServerApiKeySaved={saved => setHasServerApiKey(saved)}
       />
     </ViewShell>
-  );
-}
-
-function AISettingsModal({
-  opened,
-  onClose,
-  settings,
-  hasServerApiKey,
-  onSave,
-  onServerApiKeySaved,
-}: {
-  opened: boolean;
-  onClose: () => void;
-  settings: AISettings;
-  hasServerApiKey: boolean;
-  onSave: (newSettings: AISettings) => void;
-  onServerApiKeySaved: (hasKey: boolean) => void;
-}) {
-  const [provider, setProvider] = useState(settings.provider);
-  const [endpoint, setEndpoint] = useState(settings.endpoint);
-  const [model, setModel] = useState(settings.model);
-  const [apiKey, setApiKey] = useState(settings.apiKey);
-  const [contextSize, setContextSize] = useState(settings.contextSize || 16384);
-
-  const [availableModels, setAvailableModels] = useState<AIModelInfo[]>([]);
-  const [ollamaModels, setOllamaModels] = useState<OllamaModelInfo[]>([]);
-  const [ollamaLoading, setOllamaLoading] = useState(false);
-  const [ollamaLoadNotice, setOllamaLoadNotice] = useState('');
-  const [ollamaLoadError, setOllamaLoadError] = useState('');
-  const [localServerLoading, setLocalServerLoading] = useState(false);
-  const [localServerNotice, setLocalServerNotice] = useState('');
-  const [localServerError, setLocalServerError] = useState('');
-  const [downloadInput, setDownloadInput] = useState('');
-  const [downloading, setDownloading] = useState(false);
-  const [downloadNotice, setDownloadNotice] = useState('');
-  const [downloadError, setDownloadError] = useState('');
-  const [serverSaveLoading, setServerSaveLoading] = useState(false);
-  const [serverSaveNotice, setServerSaveNotice] = useState('');
-  const [serverSaveError, setServerSaveError] = useState('');
-
-  const loadModels = async () => {
-    try {
-      const models = await listAIModels();
-      setAvailableModels(models);
-    } catch {
-      /* optional */
-    }
-  };
-
-  const fetchOllamaModels = async (ep: string) => {
-    try {
-      const models = await listOllamaModels(ep);
-      setOllamaModels(models);
-    } catch {
-      setOllamaModels([]);
-    }
-  };
-
-  const handleLoadOllamaModel = async () => {
-    setOllamaLoading(true);
-    setOllamaLoadError('');
-    setOllamaLoadNotice('');
-    try {
-      const res = await loadOllamaModel(endpoint, model, contextSize);
-      if (res.success) {
-        setOllamaLoadNotice(res.message);
-      } else {
-        setOllamaLoadError(res.message || 'Failed to load model');
-      }
-    } catch (cause) {
-      setOllamaLoadError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setOllamaLoading(false);
-    }
-  };
-
-  const handleSaveToServer = async () => {
-    setServerSaveLoading(true);
-    setServerSaveError('');
-    setServerSaveNotice('');
-    try {
-      const patch: Parameters<typeof updateAIConfig>[0] = {
-        provider,
-        endpoint,
-        model,
-        context_size: contextSize,
-      };
-      // Only send api_key if the user typed a new one.
-      if (apiKey) {
-        patch.api_key = apiKey;
-      }
-      const result = await updateAIConfig(patch);
-      setServerSaveNotice('Saved to squirrel.yaml');
-      onServerApiKeySaved(result.has_api_key);
-      // Clear the in-memory key after successful server save.
-      setApiKey('');
-    } catch (cause) {
-      setServerSaveError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setServerSaveLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!opened) return;
-    setProvider(settings.provider);
-    setEndpoint(settings.endpoint);
-    setModel(settings.model);
-    setApiKey(settings.apiKey);
-    setContextSize(settings.contextSize || 16384);
-    setServerSaveNotice('');
-    setServerSaveError('');
-    // Also refresh server config to get latest has_api_key state.
-    getAIConfig().then(cfg => {
-      onServerApiKeySaved(cfg.has_api_key);
-    }).catch(() => { /* optional */ });
-    void loadModels();
-    if (settings.provider === 'ollama') {
-      void fetchOllamaModels(settings.endpoint);
-    }
-    const interval = setInterval(() => {
-      void loadModels();
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [opened, settings]);
-
-  const handleRestartLocalServer = async () => {
-    const found = availableModels.find(m => m.id === model);
-    const filename = found?.filename ?? (model.endsWith('.gguf') ? model : model + '.gguf');
-    setLocalServerLoading(true);
-    setLocalServerError('');
-    setLocalServerNotice('');
-    try {
-      const portNum = endpoint.match(/:(\d+)/)?.[1];
-      const res = await restartLocalServer(filename, contextSize, portNum ? Number(portNum) : 8080);
-      if (res.success) {
-        setLocalServerNotice(res.message);
-      } else {
-        setLocalServerError(res.message || 'Failed to restart server');
-      }
-    } catch (cause) {
-      setLocalServerError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setLocalServerLoading(false);
-    }
-  };
-
-  const handleProviderChange = (val: string | null) => {
-    const next = (val as AISettings['provider']) || 'local';
-    setProvider(next);
-    if (next === 'local') {
-      setEndpoint('http://localhost:8080/v1');
-    } else if (next === 'ollama') {
-      const ollamaEndpoint = 'http://localhost:11434/v1';
-      setEndpoint(ollamaEndpoint);
-      void fetchOllamaModels(ollamaEndpoint);
-    } else if (next === 'openai') {
-      setEndpoint('https://api.openai.com/v1');
-      if (!model || !model.startsWith('gpt-')) {
-        setModel('gpt-4o-mini');
-      }
-    }
-  };
-
-  const handleDownload = async (targetName = downloadInput) => {
-    const query = targetName.trim();
-    if (!query) return;
-    setDownloading(true);
-    setDownloadError('');
-    setDownloadNotice('');
-    try {
-      const res = await downloadAIModel(query);
-      if (res.success) {
-        setDownloadNotice(res.message);
-        setDownloadInput('');
-        await loadModels();
-        if (res.modelId) {
-          setModel(res.modelId);
-        }
-      }
-    } catch (cause) {
-      setDownloadError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setDownloading(false);
-    }
-  };
-
-  const modelOptions = provider === 'ollama'
-    ? [
-        {
-          group: ollamaModels.length > 0 ? 'Ollama Models (from running instance)' : 'Ollama Models',
-          items: ollamaModels.length > 0
-            ? ollamaModels.map(m => ({
-                value: m.name,
-                label: `${m.name} (${m.size_bytes > 0 ? `${(m.size_bytes / (1024 * 1024 * 1024)).toFixed(1)}GB` : 'local'})`,
-              }))
-            : [
-                { value: 'llama3.2', label: 'llama3.2' },
-                { value: 'qwen2.5:3b', label: 'qwen2.5:3b' },
-                { value: 'deepseek-r1:7b', label: 'deepseek-r1:7b' },
-              ],
-        },
-      ]
-    : [
-        {
-          group: 'Downloaded Local GGUF Models (./data/models/)',
-          items: availableModels
-            .filter(m => m.is_downloaded)
-            .map(m => ({
-              value: m.id,
-              label: `✓ ${m.name} (${m.size_bytes > 0 ? `${(m.size_bytes / (1024 * 1024 * 1024)).toFixed(1)}GB` : 'Saved'})`,
-            })),
-        },
-        {
-          group: 'Recommended Open-Weights Math & Reasoning Models',
-          items: availableModels
-            .filter(m => !m.is_downloaded)
-            .map(m => ({
-              value: m.id,
-              label: m.is_downloading ? `⏳ [${m.download_percent}%] ${m.name}` : `⬇️ ${m.name}`,
-            })),
-        },
-        {
-          group: 'Standard Cloud Models',
-          items: [
-            { value: 'gpt-4o-mini', label: 'OpenAI gpt-4o-mini' },
-            { value: 'gpt-4o', label: 'OpenAI gpt-4o' },
-          ],
-        },
-      ].filter(g => g.items.length > 0);
-
-  return (
-    <Modal opened={opened} onClose={onClose} title="Portfolio Advisor & Model Settings" size="lg">
-      <Stack gap="md">
-        {downloadError && <Alert color="red" withCloseButton onClose={() => setDownloadError('')}>{downloadError}</Alert>}
-        {downloadNotice && <Alert color="teal" withCloseButton onClose={() => setDownloadNotice('')}>{downloadNotice}</Alert>}
-
-        <Paper withBorder p="md" radius="md">
-          <Text fw={700} size="sm" mb={4}>Select Active AI Model & Server Context</Text>
-          <Text size="xs" c="dimmed" mb="sm">
-            Choose an enabled open-weights model or select a custom model downloaded into <Text span ff="monospace">./data/models/</Text>.
-          </Text>
-
-          <Stack gap="sm">
-            <Select
-              label="Active AI Model"
-              placeholder="Pick or type model ID..."
-              searchable
-              data={modelOptions}
-              value={model}
-              onChange={val => {
-                if (val) {
-                  setModel(val);
-                  const found = availableModels.find(m => m.id === val);
-                  if (found && !found.is_downloaded && !found.is_downloading) {
-                    void handleDownload(val);
-                  }
-                }
-              }}
-            />
-
-            <Select
-              label="Context Window Limit (Tokens)"
-              description="Maximum context window allocated for prompt trajectory & portfolio context. Automatic trajectory pruning prevents overflow errors."
-              value={String(contextSize)}
-              data={[
-                { value: '4096', label: '4,096 Tokens (4K)' },
-                { value: '8192', label: '8,192 Tokens (8K)' },
-                { value: '16384', label: '16,384 Tokens (16K - Recommended Default)' },
-                { value: '32768', label: '32,768 Tokens (32K)' },
-                { value: '65536', label: '65,536 Tokens (64K)' },
-                { value: '131072', label: '131,072 Tokens (128K)' },
-              ]}
-              onChange={val => val && setContextSize(Number(val))}
-            />
-
-            <Select
-              label="AI Provider & API Engine"
-              value={provider}
-              data={[
-                { value: 'local', label: 'Local OpenAI Server (llama-server / Metal GPU @ http://localhost:8080/v1)' },
-                { value: 'ollama', label: 'Local Ollama (http://localhost:11434/v1)' },
-                { value: 'openai', label: 'OpenAI API (https://api.openai.com/v1)' },
-                { value: 'custom', label: 'Custom OpenAI-Compatible API Endpoint' },
-              ]}
-              onChange={handleProviderChange}
-            />
-
-            <TextInput
-              label="API Endpoint URL"
-              placeholder="http://localhost:8080/v1"
-              value={endpoint}
-              onChange={e => setEndpoint(e.currentTarget.value)}
-            />
-
-            {provider !== 'ollama' && (
-              <PasswordInput
-                label="API Key (Optional for local servers)"
-                description={hasServerApiKey ? 'An API key is stored in squirrel.yaml. Enter a new value to replace it, or leave blank to keep the existing key.' : 'Kept in memory for this page only. Use "Save to Config File" below to persist in squirrel.yaml.'}
-                placeholder={hasServerApiKey ? '(saved)' : 'sk-...'}
-                value={apiKey}
-                onChange={e => setApiKey(e.currentTarget.value)}
-              />
-            )}
-
-            {provider === 'local' && (
-              <Box>
-                {localServerError && (
-                  <Alert color="red" mb="xs" withCloseButton onClose={() => setLocalServerError('')}>
-                    {localServerError}
-                  </Alert>
-                )}
-                {localServerNotice && (
-                  <Alert color="teal" mb="xs" withCloseButton onClose={() => setLocalServerNotice('')}>
-                    {localServerNotice}
-                  </Alert>
-                )}
-                <Button
-                  size="xs"
-                  variant="light"
-                  color="blue"
-                  loading={localServerLoading}
-                  onClick={handleRestartLocalServer}
-                >
-                  Reload Server with Model & Context
-                </Button>
-                <Text size="xs" c="dimmed" mt={4}>
-                  Kills and restarts llama-server with <Text span ff="monospace">{availableModels.find(m => m.id === model)?.filename ?? model}</Text> and {contextSize >= 1024 ? `${Math.round(contextSize / 1024)}K` : contextSize} token context. Server will be unavailable for ~5–10 seconds.
-                </Text>
-              </Box>
-            )}
-
-            {provider === 'ollama' && (
-              <Box>
-                {ollamaLoadError && (
-                  <Alert color="red" mb="xs" withCloseButton onClose={() => setOllamaLoadError('')}>
-                    {ollamaLoadError}
-                  </Alert>
-                )}
-                {ollamaLoadNotice && (
-                  <Alert color="teal" mb="xs" withCloseButton onClose={() => setOllamaLoadNotice('')}>
-                    {ollamaLoadNotice}
-                  </Alert>
-                )}
-                <Group gap="xs">
-                  <Button
-                    size="xs"
-                    variant="light"
-                    color="teal"
-                    loading={ollamaLoading}
-                    onClick={handleLoadOllamaModel}
-                  >
-                    Load Model with Context
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="subtle"
-                    onClick={() => void fetchOllamaModels(endpoint)}
-                  >
-                    Refresh Models
-                  </Button>
-                </Group>
-                <Text size="xs" c="dimmed" mt={4}>
-                  Preloads <Text span ff="monospace">{model}</Text> in Ollama with {contextSize >= 1024 ? `${Math.round(contextSize / 1024)}K` : contextSize} token context window. Required when the model is already loaded with a smaller context.
-                </Text>
-              </Box>
-            )}
-          </Stack>
-        </Paper>
-
-        <Paper withBorder p="md" radius="md" style={{ backgroundColor: 'rgba(32, 201, 151, 0.04)' }}>
-          <Text fw={700} size="sm" mb={4}>🧠 Recommended Reasoning & Financial Math Models</Text>
-          <Text size="xs" c="dimmed" mb="md">
-            Open-weights models with chain-of-thought verification for portfolio math, fee drag calculations, and zero hallucinations.
-          </Text>
-
-          <Stack gap="sm" mb="md">
-            {availableModels.map(m => {
-              const isSelected = model === m.id;
-              return (
-                <Card key={m.id} withBorder padding="xs" radius="sm">
-                  <Group justify="space-between" align="start">
-                    <Box style={{ flex: 1 }}>
-                      <Group gap={6} align="center">
-                        <Text fw={700} size="xs">{m.name}</Text>
-                        {m.is_downloaded && <Badge color="teal" size="xs" variant="light">✓ Downloaded</Badge>}
-                        {isSelected && <Badge color="blue" size="xs">Active Model</Badge>}
-                      </Group>
-                      <Text size="xs" c="dimmed" mt={2}>{m.description}</Text>
-                      {m.is_downloaded && m.size_bytes > 0 && (
-                        <Text size="xs" c="dimmed" ff="monospace" mt={2}>
-                          📁 {m.filename} ({(m.size_bytes / (1024 * 1024 * 1024)).toFixed(1)} GB)
-                        </Text>
-                      )}
-                    </Box>
-
-                    <Box style={{ textAlign: 'right' }}>
-                      {m.is_downloaded ? (
-                        <Button
-                          size="xs"
-                          variant={isSelected ? 'filled' : 'outline'}
-                          color={isSelected ? 'blue' : 'teal'}
-                          onClick={() => setModel(m.id)}
-                        >
-                          {isSelected ? 'Active' : 'Use Model'}
-                        </Button>
-                      ) : m.is_downloading ? (
-                        <Badge color="orange" size="sm" variant="filled">
-                          Downloading {m.download_percent}%
-                        </Badge>
-                      ) : (
-                        <Button
-                          size="xs"
-                          color="teal"
-                          variant="light"
-                          loading={downloading}
-                          onClick={() => void handleDownload(m.id)}
-                        >
-                          📥 Download
-                        </Button>
-                      )}
-                    </Box>
-                  </Group>
-
-                  {m.is_downloading && (
-                    <Stack gap={4} mt="xs">
-                      <Group justify="space-between" align="center">
-                        <Text size="xs" fw={700} c="teal">Downloading model file into ./data/models/...</Text>
-                        <Text size="xs" fw={700} c="teal">{m.download_percent}%</Text>
-                      </Group>
-                      <Progress value={m.download_percent} animated color="teal" size="sm" radius="xl" />
-                    </Stack>
-                  )}
-                </Card>
-              );
-            })}
-          </Stack>
-
-          <Divider my="sm" label="Download Custom Model" labelPosition="center" />
-
-          <Text size="xs" c="dimmed" mb="xs">
-            Enter a Hugging Face repository (e.g. <Text span ff="monospace">Qwen/Qwen2.5-Math-7B-Instruct-GGUF</Text>) or direct GGUF URL:
-          </Text>
-          <Group align="end" gap="xs">
-            <TextInput
-              placeholder="e.g. Qwen/Qwen2.5-Math-7B-Instruct-GGUF"
-              value={downloadInput}
-              onChange={e => setDownloadInput(e.currentTarget.value)}
-              style={{ flex: 1 }}
-            />
-            <Button
-              color="teal"
-              loading={downloading}
-              disabled={!downloadInput.trim()}
-              onClick={() => handleDownload()}
-            >
-              Download Custom
-            </Button>
-          </Group>
-        </Paper>
-
-        <Paper withBorder p="md" radius="md">
-          <Text fw={700} size="sm" mb={4}>Persist to Config File (squirrel.yaml)</Text>
-          <Text size="xs" c="dimmed" mb="sm">
-            Save provider, endpoint, model, context size, and API key to the server config file so settings survive restarts.
-            The API key is never returned to the browser — only whether one is stored.
-          </Text>
-          {serverSaveError && <Alert color="red" mb="sm" withCloseButton onClose={() => setServerSaveError('')}>{serverSaveError}</Alert>}
-          {serverSaveNotice && <Alert color="teal" mb="sm" withCloseButton onClose={() => setServerSaveNotice('')}>{serverSaveNotice}</Alert>}
-          <Button
-            size="sm"
-            color="violet"
-            loading={serverSaveLoading}
-            onClick={() => void handleSaveToServer()}
-          >
-            Save to Config File
-          </Button>
-        </Paper>
-
-        <Group justify="end">
-          <Button variant="default" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            color="teal"
-            onClick={() =>
-              onSave({
-                provider,
-                endpoint,
-                model,
-                apiKey,
-                contextSize,
-              })
-            }
-          >
-            Save AI Settings
-          </Button>
-        </Group>
-      </Stack>
-    </Modal>
   );
 }

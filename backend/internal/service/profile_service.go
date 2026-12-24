@@ -31,6 +31,8 @@ func (s *Server) UpdateProfile(ctx context.Context, req *connect.Request[portv1.
 	if req.Msg.Profile == nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("profile is required"))
 	}
+	s.profileMu.Lock()
+	defer s.profileMu.Unlock()
 	p, err := s.store.GetProfile(ctx, userID)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -91,12 +93,7 @@ func applyProfilePatch(p *store.UserProfile, patch *portv1.UserProfile) {
 	if patch.UserDescription != nil {
 		p.UserDescription = *patch.UserDescription
 	}
-	if patch.StarredInstruments != nil {
-		p.StarredInstruments = patch.StarredInstruments
-	}
-	if patch.StarredBtps != nil {
-		p.StarredBTPs = patch.StarredBtps
-	}
+
 }
 
 func profileToProto(p store.UserProfile) *portv1.UserProfile {

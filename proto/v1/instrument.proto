@@ -159,6 +159,8 @@ message SyncInstrumentCatalogRequest {
 }
 
 message SyncInstrumentCatalogResponse {
+  int32 received = 3;
+  bool truncated = 4;
   int32 saved = 1;
   int32 available = 2;
 }
@@ -214,6 +216,7 @@ message ImportInstrumentsRequest {
 }
 
 message ImportInstrumentsResponse {
+  repeated string failed_isins = 2;
   repeated Instrument instruments = 1;
 }
 

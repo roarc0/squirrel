@@ -5,34 +5,32 @@ import {
   Box,
   Button,
   Card,
-  Divider,
   Group,
   Modal,
   NumberInput,
-  Paper,
   Progress,
   SegmentedControl,
   SimpleGrid,
   Stack,
   Text,
   TextInput,
-  Title,
 } from '@mantine/core';
+import { confirmReplacement } from '../utils/snapshot';
 import { listSnapshots, createSnapshot, updateSnapshot, deleteSnapshot, type Holding, type Instrument, type Snapshot, type Summary } from '../api';
 import { useElementSize } from '@mantine/hooks';
 import { AllocationBar } from '../components/AllocationBar';
-import { PerformanceResult } from '../components/PerformanceResult';
+
 import { useBackendRows } from '../hooks/useBackendRows';
 import { Empty } from '../components/Empty';
 import { DataTable, TableAction, TableActions, type DataColumn } from '../components/DataTable';
 import { IconAlertTriangle, IconChartPie, IconPencil, IconTrash } from '@tabler/icons-react';
-import { compactMoney, currencySymbol, investedMoney, label, localDateISO, money } from '../utils/format';
+import { compactMoney, currencySymbol, label, localDateISO, money } from '../utils/format';
 import { chartGeometry, filterChartRange, nearestChartIndex, type ChartRange } from '../utils/visual';
 import { useConfirmDelete } from '../components/ConfirmDeleteModal';
 import { useProfile } from '../hooks/useProfile';
 import { ViewShell } from '../components/ViewShell';
-import { SectionHeader } from '../components/SectionHeader';
-import { handleLinkClick } from '../utils/navigation';
+
+
 import { SubnavTabs } from '../components/SubnavTabs';
 import { DiagnosticsView } from './DiagnosticsView';
 
@@ -65,23 +63,9 @@ function StatTile({
   );
 }
 
-function EmergencyReserveCard({ cashMinor, currency }: { cashMinor: number; currency: string }) {
-  const [profile, setProfile] = useProfile();
-  const goal = Math.round(profile.emergency_goal_minor / 100) || 10000;
-  const [editing, setEditing] = useState(false);
-  const [draftGoal, setDraftGoal] = useState<Numeric>(goal);
-  useEffect(() => { setDraftGoal(Math.round(profile.emergency_goal_minor / 100) || 10000); }, [profile.emergency_goal_minor]);
-
-  const saveGoal = () => {
-    const next = Math.max(1, Number(draftGoal) || 10000);
-    setProfile({ emergency_goal_minor: next * 100 });
-    setEditing(false);
-  };
-
-  const goalMinor = goal * 100;
+function EmergencyReserveCard({ cashMinor, summary }: { cashMinor: number; summary: Summary }) {
+  const { base_currency: currency, reserve_target_minor: goalMinor, monthly_expenses_minor: monthlyExpenses } = summary;
   const pct = Math.min(100, Math.round((cashMinor / Math.max(1, goalMinor)) * 100));
-  const annualExpenses = profile.fire_expenses_minor > 0 ? profile.fire_expenses_minor : 2400000;
-  const monthlyExpenses = annualExpenses / 12;
   const monthsCovered = monthlyExpenses > 0 ? (cashMinor / monthlyExpenses).toFixed(1) : null;
 
   return (
@@ -89,12 +73,10 @@ function EmergencyReserveCard({ cashMinor, currency }: { cashMinor: number; curr
       <div className="solid-card-header">
         <Group gap="xs">
           <Text fw={700} size="sm">Emergency Reserve</Text>
-          <Button size="compact-xs" variant="subtle" color="gray" leftSection={<IconPencil size={12} />} onClick={() => { setDraftGoal(goal); setEditing(true); }}>
-            Goal
-          </Button>
+          <Button component="a" href="/settings" size="compact-xs" variant="subtle" color="gray">Edit goal</Button>
         </Group>
         <Badge color={pct >= 100 ? 'teal' : pct >= 50 ? 'blue' : 'orange'} variant="light" size="xs">
-          {pct >= 100 ? 'Fully Reserved' : `${pct}% Funded`}
+          {!goalMinor ? 'No target' : pct >= 100 ? 'Fully Reserved' : `${pct}% Funded`}
         </Badge>
       </div>
       <Group align="baseline" justify="space-between" mt={4}>
@@ -102,20 +84,13 @@ function EmergencyReserveCard({ cashMinor, currency }: { cashMinor: number; curr
           {money(cashMinor, currency)}
         </Text>
         <Text size="xs" c="dimmed">
-          Goal: {money(goalMinor, currency)}
+          {goalMinor ? `${summary.reserve_source === 'expenses' ? 'Calculated target' : 'Goal'} · ${money(goalMinor, currency)}` : 'Set a goal or monthly expenses'}
         </Text>
       </Group>
-      <Progress value={pct} color={pct >= 100 ? 'teal' : pct >= 50 ? 'blue' : 'orange'} animated={pct < 100} radius="xl" mt="xs" />
+      {goalMinor > 0 && <Progress value={pct} color={pct >= 100 ? 'teal' : pct >= 50 ? 'blue' : 'orange'} animated={pct < 100} radius="xl" mt="xs" />}
       <Text size="xs" c="dimmed" mt={8}>
-        {monthsCovered ? `Covers ~${monthsCovered} months of essential living costs.` : 'Recommended: 3 to 6 months of liquid expenses.'}
+        {monthsCovered ? `Covers ~${monthsCovered} months of essential living costs.` : 'Set monthly expenses to see coverage.'}
       </Text>
-      <Modal opened={editing} onClose={() => setEditing(false)} title={`Target Emergency Reserve (${currency})`} size="sm">
-        <Stack gap="sm">
-          <NumberInput label="Target Cash Goal" min={100} value={draftGoal} onChange={setDraftGoal} />
-          <Text size="xs" c="dimmed">Recommended: 3 to 6 months of essential living expenses kept in liquid cash.</Text>
-          <Button onClick={saveGoal}>Save Goal</Button>
-        </Stack>
-      </Modal>
     </Card>
   );
 }
@@ -253,22 +228,7 @@ export function OverviewView({
             currencies.map(item => {
               const allocations = (item.allocations ?? []).filter(allocation => allocation.value_minor > 0);
 
-              // Calculate weighted TER and annual drag
               const instMap = new Map<number, Instrument>(data.instruments.map(i => [i.id, i]));
-              let totalVal = 0;
-              let weightedTERNum = 0;
-              let annualTERDrag = 0;
-              for (const h of data.holdings) {
-                if ((h.currency ?? 'EUR') === item.currency) {
-                  const inst = instMap.get(h.instrument_id);
-                  const terBps = h.ter_bps ?? inst?.ter_bps ?? 0;
-                  totalVal += h.value_minor;
-                  weightedTERNum += h.value_minor * terBps;
-                  annualTERDrag += Math.round((h.value_minor * terBps) / 10000);
-                }
-              }
-              const weightedTER = totalVal > 0 ? (weightedTERNum / totalVal / 100).toFixed(2) : '0.00';
-              const netPassiveBalance = item.net_revenue_minor - annualTERDrag;
               const cashRatio = item.total_minor > 0 ? ((item.balance_minor / item.total_minor) * 100).toFixed(1) : '0';
 
               const investedChange = item.portfolio_minor - item.invested_minor;
@@ -346,6 +306,7 @@ export function OverviewView({
                     </div>
                     <Card withBorder className="solid-inner-card" p="sm" radius="md">
                       <AllocationBar
+                        currency={item.currency}
                         total={item.total_minor}
                         segments={[
                           { label: 'Cash', value: item.balance_minor },
@@ -398,7 +359,7 @@ export function OverviewView({
                     </SimpleGrid>
                   </Card>
 
-                  {/* Area 3: Financial Independence & Milestones */}
+                  {item.currency === data.summary.base_currency && (
                   <Card withBorder className="section-card" p="md" radius="md">
                     <div className="section-card-header">
                       <div>
@@ -409,12 +370,13 @@ export function OverviewView({
                       </div>
                     </div>
                     <SimpleGrid cols={{ base: 1, md: profile.show_fire_calculator ? 2 : 1 }} spacing="sm">
-                      <EmergencyReserveCard cashMinor={item.balance_minor} currency={item.currency} />
+                      <EmergencyReserveCard cashMinor={item.balance_minor} summary={data.summary} />
                       {profile.show_fire_calculator && (
                         <FreedomCalculatorCard totalWealthMinor={item.total_minor} currency={item.currency} />
                       )}
                     </SimpleGrid>
                   </Card>
+                  )}
                 </Stack>
               );
             })
@@ -471,10 +433,11 @@ function SnapshotHistory({ snapshots, currency, reload }: { snapshots: Snapshot[
   }, [snapshots]);
 
   const removeSnapshot = (item: Snapshot) => {
-    confirmDelete('snapshot', `${item.observed_on} (${money(item.total_minor, item.currency)})`, async () => {
-      await deleteSnapshot(item.id);
+    const currencies = snapshots.filter(row => row.id === item.id).map(row => row.currency);
+    confirmDelete('snapshot', item.observed_on, async () => {
+      await deleteSnapshot(item.id, currencies.length > 1);
       await reload();
-    });
+    }, `This removes every entry for this date across ${currencies.join(', ')}.`);
   };
 
   const columns: DataColumn<Snapshot>[] = [
@@ -535,7 +498,9 @@ function SnapshotHistory({ snapshots, currency, reload }: { snapshots: Snapshot[
   const save = async () => {
     setSaving(true);
     try {
-      await createSnapshot(observedOn);
+      const replaceId = confirmReplacement(snapshots, observedOn);
+      if (replaceId === null) return;
+      await createSnapshot(observedOn, replaceId);
       setError('');
       await reload();
     } catch (cause) {
@@ -613,7 +578,7 @@ function SnapshotHistory({ snapshots, currency, reload }: { snapshots: Snapshot[
 function SnapshotModal({ snapshot, close, saved }: { snapshot?: Snapshot; close: () => void; saved: () => Promise<void> }) {
   const [form, setForm] = useState<{ date: string; cash: Numeric; invested: Numeric; portfolio: Numeric }>(() => snapshot ? { date: snapshot.observed_on, cash: snapshot.cash_minor / 100, invested: snapshot.invested_minor / 100, portfolio: snapshot.portfolio_minor / 100 } : { date: '', cash: 0, invested: 0, portfolio: 0 }); const [error, setError] = useState('');
   const save = async () => { if (!snapshot) return; try { await updateSnapshot(snapshot.id, { observed_on: form.date, currency: snapshot.currency, cash_minor: minor(form.cash), invested_minor: minor(form.invested), portfolio_minor: minor(form.portfolio) }); await saved(); } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); } };
-  return <Modal opened={Boolean(snapshot)} onClose={close} title="Correct snapshot"><Stack>{error && <Alert color="red">{error}</Alert>}<SimpleGrid cols={2}><TextInput type="date" label="Date" value={form.date} onChange={event => setForm({ ...form, date: event.currentTarget.value })} /><TextInput readOnly label="Currency" value={snapshot?.currency ?? ''} /><NumberInput min={0} decimalScale={2} label="Cash" value={form.cash} onChange={value => setForm({ ...form, cash: value })} /><NumberInput min={0} decimalScale={2} label="Amount invested" value={form.invested} onChange={value => setForm({ ...form, invested: value })} /><NumberInput min={0} decimalScale={2} label="Investments" value={form.portfolio} onChange={value => setForm({ ...form, portfolio: value })} /></SimpleGrid><Group justify="space-between"><Text size="sm" c="dimmed">Corrected total</Text><Text fw={700}>{money(minor(form.cash) + minor(form.portfolio), snapshot?.currency ?? 'EUR')}</Text></Group><Text size="xs" c="dimmed">This replaces the stored per-account breakdown for this currency with the corrected totals.</Text><Group justify="end"><Button onClick={() => void save()}>Save correction</Button></Group></Stack></Modal>;
+  return <Modal opened={Boolean(snapshot)} onClose={close} title="Correct snapshot"><Stack>{error && <Alert color="red">{error}</Alert>}<SimpleGrid cols={2}><TextInput type="date" label="Date" value={form.date} onChange={event => setForm({ ...form, date: event.currentTarget.value })} /><TextInput readOnly label="Currency" value={snapshot?.currency ?? ''} /><NumberInput min={0} decimalScale={2} label="Cash" value={form.cash} onChange={value => setForm({ ...form, cash: value })} /><NumberInput min={0} decimalScale={2} label="Amount invested" value={form.invested} onChange={value => setForm({ ...form, invested: value })} /><NumberInput min={0} decimalScale={2} label="Investments" value={form.portfolio} onChange={value => setForm({ ...form, portfolio: value })} /></SimpleGrid><Group justify="space-between"><Text size="sm" c="dimmed">Corrected total</Text><Text fw={700}>{money(minor(form.cash) + minor(form.portfolio), snapshot?.currency ?? 'EUR')}</Text></Group><Text size="xs" c="dimmed">The date applies to every currency in this snapshot. Changing amounts replaces the breakdown for this currency with corrected totals.</Text><Group justify="end"><Button onClick={() => void save()}>Save correction</Button></Group></Stack></Modal>;
 }
 
 function WealthChart({ snapshots, currency }: { snapshots: Snapshot[]; currency: string }) {
@@ -652,7 +617,7 @@ function WealthChart({ snapshots, currency }: { snapshots: Snapshot[]; currency:
   const dates = [0, Math.floor((shown.length - 1) / 2), shown.length - 1].filter((index, position, all) => all.indexOf(index) === position);
 
   const formatY = (value: number) => yMode === 'pct' ? `${value >= 0 ? '+' : ''}${value.toFixed(1)}%` : compactMoney(value, currency);
-  const formatTooltip = (key: MetricKey, displayValue: number, rawValue: number) =>
+  const formatTooltip = (displayValue: number, rawValue: number) =>
     yMode === 'pct'
       ? `${displayValue >= 0 ? '+' : ''}${displayValue.toFixed(2)}% (${money(rawValue, currency)})`
       : money(rawValue, currency);
@@ -734,7 +699,7 @@ function WealthChart({ snapshots, currency }: { snapshots: Snapshot[]; currency:
                     <polyline points={points} fill="none" stroke={`var(--mantine-color-${metrics[key].color}-5)`} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                     {series.points.map((point, index) => (
                       <circle key={shown[index].observed_on} cx={point.x} cy={point.y} r="3" fill="var(--mantine-color-body)" stroke={`var(--mantine-color-${metrics[key].color}-5)`} strokeWidth="2">
-                        <title>{`${metrics[key].label} · ${shown[index].observed_on}: ${formatTooltip(key, displayValues[index], rawValues[index])}`}</title>
+                        <title>{`${metrics[key].label} · ${shown[index].observed_on}: ${formatTooltip(displayValues[index], rawValues[index])}`}</title>
                       </circle>
                     ))}
                   </g>
@@ -761,7 +726,7 @@ function WealthChart({ snapshots, currency }: { snapshots: Snapshot[]; currency:
                       return (
                         <g key={key}>
                           <line x1="12" x2="24" y1={42 + index * 20} y2={42 + index * 20} stroke={`var(--mantine-color-${metrics[key].color}-5)`} strokeWidth="2" />
-                          <text x="30" y={46 + index * 20}>{metrics[key].label}: {formatTooltip(key, displayVals[hoverIndex], rawVals[hoverIndex])}</text>
+                          <text x="30" y={46 + index * 20}>{metrics[key].label}: {formatTooltip(displayVals[hoverIndex], rawVals[hoverIndex])}</text>
                         </g>
                       );
                     })}

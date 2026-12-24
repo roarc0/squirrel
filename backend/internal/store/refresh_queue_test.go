@@ -27,8 +27,8 @@ func TestRefreshQueuePrioritizesMissingAndSurvivesRestart(t *testing.T) {
 	missing.ISIN, missing.DataStatus = "IE00BK5BQT80", "catalog"
 	other := missing
 	other.ISIN = "IE00B579F325"
-	if _, err := s.SaveInstrumentCatalogBatch(ctx, []portfolio.Instrument{missing, other}); err != nil {
-		t.Fatal(err)
+	if count, err := s.SaveInstrumentCatalogBatch(ctx, []portfolio.Instrument{old, missing, other}); err != nil || count != 2 {
+		t.Fatalf("saved %d rows: %v", count, err)
 	}
 	next, err := s.NextInstrumentToRefresh(ctx)
 	if err != nil || next == nil || next.DataStatus != "catalog" {

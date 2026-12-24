@@ -10,11 +10,13 @@ export interface AllocationSegment {
 
 export function AllocationBar({
   segments,
+  currency,
   total,
   selectedKey,
   onSelectKey,
 }: {
   segments: AllocationSegment[];
+  currency?: string;
   total: number;
   selectedKey?: string | null;
   onSelectKey?: (key: string | null) => void;
@@ -37,7 +39,7 @@ export function AllocationBar({
           return (
             <Tooltip
               key={segment.label}
-              label={`${segment.label}: ${pct.toFixed(1)}% (${money(segment.value, 'EUR')})${onSelectKey ? ' · Click to filter' : ''}`}
+              label={`${segment.label}: ${pct.toFixed(1)}%${currency ? ` (${money(segment.value, currency)})` : ''}${onSelectKey ? ' · Click to filter' : ''}`}
               withArrow
             >
               <Box

@@ -44,7 +44,7 @@ export function AnalysisChart({
             {dates[active]}
           </Text>
         )}
-        {lines.map((line, i) => (
+        {lines.map(line => (
           <Group key={line.name} gap={5}>
             <Box w={14} h={3} bg={line.color} />
             <Text size="xs">

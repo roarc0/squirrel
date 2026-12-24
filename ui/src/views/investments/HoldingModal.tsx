@@ -19,9 +19,9 @@ import {
   type Holding,
   type Instrument,
   type TaxRate,
-} from '../api';
-import { availablePacBps, availablePacPercent } from '../utils/pac';
-import { instrumentLabels, money, percent } from '../utils/format';
+} from '../../api';
+import { availablePacBps, availablePacPercent } from './pac';
+import { instrumentLabels, money, percent } from '../../utils/format';
 
 type Numeric = string | number;
 const n = (value: Numeric | undefined) => (value === '' || value === undefined ? 0 : Number(value));

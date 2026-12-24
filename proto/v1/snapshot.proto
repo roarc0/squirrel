@@ -31,6 +31,7 @@ message ListSnapshotsResponse {
 }
 
 message CreateSnapshotRequest {
+  int64 replace_id = 2;
   // Observation date in YYYY-MM-DD format.
   string observed_on = 1;
 }
@@ -51,6 +52,7 @@ message UpdateSnapshotResponse {
 }
 
 message DeleteSnapshotRequest {
+  bool all_currencies = 2;
   int64 id = 1;
 }
 
@@ -68,6 +70,7 @@ message HoldingValueUpdate {
 }
 
 message UpdateSituationRequest {
+  int64 replace_id = 5;
   repeated AccountCashUpdate account_updates = 1;
   repeated HoldingValueUpdate holding_updates = 2;
   bool save_snapshot = 3;

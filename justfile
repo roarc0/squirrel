@@ -3,40 +3,53 @@ version := env_var_or_default("VERSION", "dev")
 default:
 	@just --list
 
+bootstrap:
+	@go version && node --version && npm --version && buf --version && python3 --version
+	mkdir -p tmp
+	GOBIN="$PWD/tmp" go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+	GOBIN="$PWD/tmp" go install connectrpc.com/connect/cmd/protoc-gen-connect-go@v1.21.1
+	cd ui && npm ci
+	just generate
+
 generate:
 	cd proto && just generate
 
-ui: generate
+assets:
+	cd proto && buf build -o ../backend/internal/mcp/proto_image.binpb
 	cd ui && npm run build
 
-run *args: ui
-	-lsof -ti :7340 | xargs kill -9 2>/dev/null
-	CGO_ENABLED=0 go run github.com/air-verse/air@v1.67.4 -- -config squirrel.yaml {{args}}
+run config: assets
+	CGO_ENABLED=0 go run ./backend/cmd/squirrel -config {{quote(config)}}
 
-build: ui
+dev: assets
+	#!/usr/bin/env bash
+	set -eu
+	umask 077
+	dir=$(mktemp -d)
+	trap 'rm -f "$dir/dev.db" "$dir/dev.db-shm" "$dir/dev.db-wal" "$dir/dev.yaml"; rmdir "$dir"' EXIT
+	printf 'listen: 127.0.0.1:7341\ndatabase: "%s/dev.db"\n' "$dir" > "$dir/dev.yaml"
+	CGO_ENABLED=0 go run ./backend/cmd/squirrel -config "$dir/dev.yaml"
+
+build: assets
 	mkdir -p bin
 	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version={{version}}" -o bin/squirrel ./backend/cmd/squirrel
 
-test:
+test: assets
 	CGO_ENABLED=0 go test ./backend/...
-	cd ui && npm run check
 	cd ui && npm test
 
-db *args:
-	#!/usr/bin/env bash
-	DB_PATH="data/squirrel.db"
-	if [ -f squirrel.yaml ]; then
-		CONF_DB=$(grep -E '^\s*database:' squirrel.yaml | awk '{print $2}' | tr -d '"' | tr -d "'")
-		if [ -n "$CONF_DB" ]; then
-			DB_PATH="$CONF_DB"
-		fi
-	fi
-	if ! command -v sqlite3 >/dev/null 2>&1; then
-		echo "sqlite3 command is not installed. Please install sqlite3."
-		exit 1
-	fi
-	mkdir -p "$(dirname "$DB_PATH")"
-	exec sqlite3 "$DB_PATH" {{args}}
+verify: test
+	cd proto && buf lint
+	CGO_ENABLED=0 go vet ./backend/...
+	CGO_ENABLED=1 go test -race -short ./backend/...
+	CGO_ENABLED=0 go build -o /dev/null ./backend/cmd/squirrel
+	python3 scripts/recovery_test.py
+
+smoke: build
+	cd ui && node --test browser.test.mjs
+
+db path *args:
+	sqlite3 -readonly {{quote(path)}} {{args}}
 
 ai-setup:
 	@umask 077; mkdir -p data/models; chmod 700 data/models

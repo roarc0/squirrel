@@ -30,7 +30,7 @@ const DEFAULTS: UserProfile = {
   monthly_expenses_minor: 0,
   reserve_months: 6,
   hide_balances: false,
-  emergency_goal_minor: 1_000_000,  // €10,000
+  emergency_goal_minor: 0,
   fire_expenses_minor: 2_400_000,   // €24,000/yr
   instrument_columns_json: '',
   show_fire_calculator: false,
@@ -47,6 +47,9 @@ export type ProfileSyncStatus = 'idle' | 'saving' | 'saved' | 'error';
 
 let _profile: UserProfile = { ...DEFAULTS };
 let _loaded = false;
+let generation = 0;
+let pending: Partial<UserProfile> = {};
+let saving: Promise<void> | undefined;
 let _syncStatus: ProfileSyncStatus = 'idle';
 let _syncError = '';
 const _listeners = new Set<() => void>();
@@ -56,9 +59,12 @@ function notify() {
 }
 
 export async function loadProfile(): Promise<void> {
+  if (_loaded) return;
+  const session = ++generation;
   const userKey = getActiveUserKey();
   try {
     const res = await profileClient.getProfile({});
+    if (session !== generation) return;
     const p = res.profile;
     if (!p) throw new Error('empty profile');
     const resolvedTheme = resolveUserTheme(p.theme, userKey);
@@ -69,127 +75,114 @@ export async function loadProfile(): Promise<void> {
       monthly_expenses_minor: Number(p.monthlyExpensesMinor ?? 0),
       reserve_months: Number(p.reserveMonths ?? 6) || 6,
       hide_balances: Boolean(p.hideBalances),
-      emergency_goal_minor: Number(p.emergencyGoalMinor ?? 0) || 1_000_000,
+      emergency_goal_minor: Number(p.emergencyGoalMinor ?? 0),
       fire_expenses_minor: Number(p.fireExpensesMinor ?? 0) || 2_400_000,
       instrument_columns_json: p.instrumentColumnsJson ?? '',
       show_fire_calculator: Boolean(p.showFireCalculator),
       enable_btp_ranks: Boolean(p.enableBtpRanks),
       active_tab: p.activeTab ?? 'overview',
-      ai_settings_json: p.aiSettingsJson || (typeof localStorage !== 'undefined' ? localStorage.getItem(`squirrel.aiSettings.${userKey}`) || localStorage.getItem('squirrel.aiSettings') || '' : ''),
-      draft_portfolios_json: p.draftPortfoliosJson || (typeof localStorage !== 'undefined' ? localStorage.getItem(`squirrel.draftPortfolios.${userKey}`) || localStorage.getItem('squirrel.draftPortfolios') || '' : ''),
+      ai_settings_json: p.aiSettingsJson ?? '',
+      draft_portfolios_json: p.draftPortfoliosJson ?? '',
       user_description: p.userDescription ?? '',
       starred_instruments: p.starredInstruments ?? [],
       starred_btps: p.starredBtps ?? [],
     };
     saveUserThemeLocally(userKey, resolvedTheme.scheme, resolvedTheme.accent);
-  } catch {
-    const fallbackTheme = resolveUserTheme(null, userKey);
-    // Fall back to localStorage values already set before auth
-    _profile = {
-      ..._profile,
-      theme: `${fallbackTheme.scheme}:${fallbackTheme.accent}`,
-      hide_balances: localStorage.getItem('squirrel.hideBalances') === 'true',
-      emergency_goal_minor: Number(localStorage.getItem('squirrel.emergencyGoal.EUR') || 0) * 100 || 1_000_000,
-      fire_expenses_minor: Number(localStorage.getItem('squirrel.fireExpenses.EUR') || 0) * 100 || 2_400_000,
-      show_fire_calculator: localStorage.getItem('squirrel.showFireCalculator') === 'true',
-      enable_btp_ranks: localStorage.getItem('squirrel.enableBtpRanks') === 'true',
-      active_tab: localStorage.getItem('squirrel.activeTab') || 'overview',
-      ai_settings_json: (typeof localStorage !== 'undefined' ? localStorage.getItem(`squirrel.aiSettings.${userKey}`) || localStorage.getItem('squirrel.aiSettings') || '' : ''),
-      draft_portfolios_json: (typeof localStorage !== 'undefined' ? localStorage.getItem(`squirrel.draftPortfolios.${userKey}`) || localStorage.getItem('squirrel.draftPortfolios') || '' : ''),
-    };
+  } catch (cause) {
+    if (session !== generation) return;
+    _syncStatus = 'error';
+    _syncError = cause instanceof Error ? cause.message : String(cause);
+    notify();
+    throw cause;
   }
   _loaded = true;
   _syncStatus = 'saved';
-  localStorage.setItem('squirrel.hideBalances', String(_profile.hide_balances));
-  localStorage.setItem('squirrel.activeTab', _profile.active_tab);
-  if (_profile.ai_settings_json) localStorage.setItem(`squirrel.aiSettings.${userKey}`, _profile.ai_settings_json);
-  if (_profile.draft_portfolios_json) localStorage.setItem(`squirrel.draftPortfolios.${userKey}`, _profile.draft_portfolios_json);
   setHideBalancesState(_profile.hide_balances);
   notify();
 }
 
 let _saveTimer: ReturnType<typeof setTimeout> | undefined;
 
-export async function persistProfile(): Promise<void> {
-  _syncStatus = 'saving';
-  _syncError = '';
-  notify();
-  try {
-    await profileClient.updateProfile({
-      profile: {
-        theme: _profile.theme,
-        preferredCurrency: _profile.preferred_currency,
-        monthlyExpensesMinor: BigInt(Math.round(_profile.monthly_expenses_minor)),
-        reserveMonths: _profile.reserve_months,
-        hideBalances: _profile.hide_balances,
-        emergencyGoalMinor: BigInt(Math.round(_profile.emergency_goal_minor)),
-        fireExpensesMinor: BigInt(Math.round(_profile.fire_expenses_minor)),
-        instrumentColumnsJson: _profile.instrument_columns_json,
-        showFireCalculator: _profile.show_fire_calculator,
-        enableBtpRanks: _profile.enable_btp_ranks,
-        activeTab: _profile.active_tab,
-        aiSettingsJson: _profile.ai_settings_json,
-        draftPortfoliosJson: _profile.draft_portfolios_json,
-        userDescription: _profile.user_description,
-        starredInstruments: _profile.starred_instruments,
-        starredBtps: _profile.starred_btps,
-      },
-    });
+async function savePending(session: number) {
+  while (session === generation && Object.keys(pending).length) {
+    const patch = pending;
+    pending = {};
+    _syncStatus = 'saving';
+    _syncError = '';
+    notify();
+    try {
+      await profileClient.updateProfile({ profile: {
+        theme: patch.theme,
+        preferredCurrency: patch.preferred_currency,
+        monthlyExpensesMinor: patch.monthly_expenses_minor === undefined ? undefined : BigInt(Math.round(patch.monthly_expenses_minor)),
+        reserveMonths: patch.reserve_months,
+        hideBalances: patch.hide_balances,
+        emergencyGoalMinor: patch.emergency_goal_minor === undefined ? undefined : BigInt(Math.round(patch.emergency_goal_minor)),
+        fireExpensesMinor: patch.fire_expenses_minor === undefined ? undefined : BigInt(Math.round(patch.fire_expenses_minor)),
+        instrumentColumnsJson: patch.instrument_columns_json,
+        showFireCalculator: patch.show_fire_calculator,
+        enableBtpRanks: patch.enable_btp_ranks,
+        activeTab: patch.active_tab,
+        aiSettingsJson: patch.ai_settings_json,
+        draftPortfoliosJson: patch.draft_portfolios_json,
+        userDescription: patch.user_description,
+      }});
+      if (session === generation && (patch.monthly_expenses_minor !== undefined || patch.reserve_months !== undefined || patch.emergency_goal_minor !== undefined)) {
+        window.dispatchEvent(new Event('reserveChanged'));
+      }
+    } catch (cause) {
+      if (session !== generation) return;
+      pending = { ...patch, ...pending };
+      _syncStatus = 'error';
+      _syncError = cause instanceof Error ? cause.message : String(cause);
+      notify();
+      notifications.show({ color: 'red', title: 'Profile was not saved', message: _syncError });
+      return;
+    }
+  }
+  if (session === generation) {
     _syncStatus = 'saved';
     notify();
-  } catch (cause) {
-    _syncStatus = 'error';
-    _syncError = cause instanceof Error ? cause.message : String(cause);
-    notify();
-    notifications.show({
-      color: 'red',
-      title: 'Profile was not saved',
-      message: _syncError,
-    });
   }
 }
 
-export async function flushProfile(): Promise<void> {
-  if (!_saveTimer) return;
+export async function flushProfile(): Promise<boolean> {
   clearTimeout(_saveTimer);
   _saveTimer = undefined;
-  await persistProfile();
+  if (!_loaded) return true;
+  const session = generation;
+  saving ??= savePending(session).finally(() => {
+    if (session === generation) saving = undefined;
+  });
+  await saving;
+  return generation === session && _syncStatus === 'saved';
 }
 
 export function resetProfile(): void {
+  generation++;
+  pending = {};
+  saving = undefined;
   clearTimeout(_saveTimer);
   _saveTimer = undefined;
   _profile = { ...DEFAULTS };
   _loaded = false;
   _syncStatus = 'idle';
   _syncError = '';
-  localStorage.removeItem('squirrel.aiSettings');
-  localStorage.removeItem('squirrel.draftPortfolios');
   setHideBalancesState(false);
   notify();
 }
 
 export function updateProfile(patch: Partial<UserProfile>): void {
+  if (!_loaded) return;
+  pending = { ...pending, ...patch };
   _profile = { ..._profile, ...patch };
   _syncStatus = 'saving';
-  if (patch.show_fire_calculator !== undefined) {
-    localStorage.setItem('squirrel.showFireCalculator', String(_profile.show_fire_calculator));
-  }
-  if (patch.enable_btp_ranks !== undefined) {
-    localStorage.setItem('squirrel.enableBtpRanks', String(_profile.enable_btp_ranks));
-  }
-  if (patch.hide_balances !== undefined) {
-    localStorage.setItem('squirrel.hideBalances', String(_profile.hide_balances));
-    setHideBalancesState(_profile.hide_balances);
-  }
-  if (patch.active_tab !== undefined) localStorage.setItem('squirrel.activeTab', _profile.active_tab);
-  if (patch.ai_settings_json !== undefined) localStorage.setItem('squirrel.aiSettings', _profile.ai_settings_json);
-  if (patch.draft_portfolios_json !== undefined) localStorage.setItem('squirrel.draftPortfolios', _profile.draft_portfolios_json);
+  if (patch.hide_balances !== undefined) setHideBalancesState(patch.hide_balances);
   notify();
   clearTimeout(_saveTimer);
   _saveTimer = setTimeout(() => {
     _saveTimer = undefined;
-    void persistProfile();
+    void flushProfile();
   }, 600);
 }
 
@@ -221,7 +214,7 @@ export function useProfileSyncStatus(): { status: ProfileSyncStatus; error: stri
   return {
     status: _syncStatus,
     error: _syncError,
-    retry: () => void persistProfile(),
+    retry: () => void flushProfile(),
   };
 }
 

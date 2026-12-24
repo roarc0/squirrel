@@ -1,0 +1,41 @@
+# Working on Squirrel
+
+Read [the current work list](todo.md) and check git status before editing. The [cleanup review](docs/cleanup-plan.md) records the data model and rollout constraints.
+
+## Protect the portfolio
+
+- Check for a running watcher before editing. Work in a separate worktree if rebuilding could restart a personal instance. Leave running services and occupied ports alone.
+- Use `just dev` for a disposable database on loopback. Use temporary directories or in-memory SQLite in tests. Opening a store applies migrations. Never start the app against an existing database to inspect it.
+- Treat migration files already shipped as immutable. For a storage change, add a forward migration and test both fresh and historical layouts. Rehearse a full backup to a new private path using [the recovery procedure](README.md#recovery). Stop on unexplained differences.
+- Keep local config, tokens, backups, user records, prompts and provider responses out of Git, logs, trackers and fixtures. Use invented examples. Never infer bank purchases from market data.
+
+## Make the next change easier
+
+1. Trace the behavior from UI through RPC, validation and storage. Find callers, tests and fixtures before changing a contract.
+2. Reproduce a bug with the smallest deterministic failing case. Fix the shared cause, keep the test and run it again. For data writes cover a failure after the first write and a second user. For financial changes check units, rounding and currencies.
+3. Run focused tests, then `just verify`. Run `just smoke` for UI or cross-layer changes. Report the regression test and any skipped checks. Keep live provider tests opt-in.
+4. If the failure could recur elsewhere, improve a shared check. Add a short instruction here only when automation cannot catch it. Remove stale tasks and obsolete instructions in the same change.
+
+## Ownership
+
+- Edit contracts in `proto/v1`. Run `just bootstrap` once and `just generate` after edits. Review and commit both generated trees. Preserve field numbers, RPC paths, URLs and backup keys.
+- Use `backend/internal/portfolio` for domain calculations, `store` for transactions, `service` for user scope and Connect mapping. Keep BTP queries with the BTP adapter. Amounts are integer minor units and shares are basis points. Sum within a currency only. Zero market value and zero PAC share are valid. Preserve both the record and its visibility in Holdings.
+- Keep source parsing in `justetf`, `ecb` and `btp`. Treat discovery, metadata and history as separate operations. Test missing and repeated pages, incomplete observations and conflicting history offline.
+- Put feature-specific UI in `ui/src/views`. Keep session and routing in App. Model tool changes need an explicit policy in `internal/mcp` and a fake-provider test covering both advertisement and execution.
+
+## Keep features self-contained
+
+Start with the feature that owns the behavior. A developer should be able to follow its UI, data source, storage and tests without reading another screen.
+
+| Feature | UI under `ui/src/views` | Backend under `backend/internal` |
+| --- | --- | --- |
+| Investments | `investments/` owns holdings, PAC allocation, drafts, exposure and position editing. | `portfolio/` calculates values. Account, holding and snapshot RPCs call the corresponding stores. Snapshot writes share one transaction. |
+| Market context | `market/` owns its API mapping, charts and signal cards. | `ecb/` collects observations. `service/market_context_service.go` manages refresh and `store/market_context_store.go` owns the cache. |
+| Portfolio advisor | `advisor/` owns chat, settings, rendering and model requests. | `service/chat_service.go` owns sessions and streaming. Keep model access in the config and Ollama services, tool authorization in `mcp/` and persistence in `store/chat_store.go`. |
+| Instrument research | Finder and detail views consume the shared instrument catalog. | `justetf/` parses provider data. Instrument and performance services own sync policy. Catalog updates never edit personal positions. |
+
+- Keep private components, mapping functions, hooks, fixtures and tests beside their feature. Extract shared code when independent callers need the same behavior. Keep the shared transport and cross-feature types in `ui/src/api.ts`. Import generated types so a field rename fails the build.
+- Compose features in App using route entry points and explicit callbacks. Avoid imports of another screen's private components and shared modules that import a view. Keep the update dialog shared across accounts, investments and snapshots.
+- Keep existing Go package boundaries when they fit. Add feature-named files beside the matching tests. Split a package when it can own a coherent responsibility and dependencies flow one way. Avoid duplicating auth, transaction handling or calculation rules.
+- Keep observation dates, provider fetch times, record edits and confirmed amounts distinct. Show missing inputs as unavailable. Never manufacture a market signal from a missing series.
+- For a move, find every caller and old link, update imports and this map, remove the old path and test the route on a fresh load. Add a failing case for each behavior fix. Record unfinished work in `todo.md`.

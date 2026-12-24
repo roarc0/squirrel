@@ -111,8 +111,24 @@ func TestAccountsIncludeHoldingsAndSummary(t *testing.T) {
 	for _, diagnostic := range summary.Diagnostics {
 		foundCashTarget = foundCashTarget || diagnostic.Id == "cash_below_reserve"
 	}
-	if !foundCashTarget {
+	if !foundCashTarget || summary.ReserveTargetMinor != 120000 || summary.ReserveSource != "expenses" {
 		t.Fatalf("summary did not derive the cash target from the profile: %+v", summary.Diagnostics)
+	}
+	for _, tc := range []struct {
+		goal     int64
+		override *int64
+		want     int64
+		source   string
+	}{
+		{0, nil, 0, "unavailable"}, {500, nil, 500, "goal"}, {500, proto.Int64(900), 900, "override"},
+	} {
+		if err := data.SaveProfile(ctx, "", store.UserProfile{EmergencyGoalMinor: tc.goal}); err != nil {
+			t.Fatal(err)
+		}
+		res, err := summaryClient.GetSummary(ctx, connect.NewRequest(&portv1.GetSummaryRequest{TargetCashMinor: tc.override}))
+		if err != nil || res.Msg.Summary.ReserveTargetMinor != tc.want || res.Msg.Summary.ReserveSource != tc.source {
+			t.Fatalf("reserve %v: %v %v", tc, res, err)
+		}
 	}
 }
 
@@ -527,11 +543,11 @@ func TestActiveAllocationsAndIndependentContributionEdits(t *testing.T) {
 	if err != nil || len(hs) != 1 || hs[0].ActualBPS != 10000 {
 		t.Fatalf("archived holdings distort allocations: %+v, %v", hs, err)
 	}
-	// Upserting an existing 60% PAC must not count it twice.
-	upsert := holding
-	upsert.ID = 0
-	if err := data.SaveHolding(ctx, &upsert); err != nil || upsert.ID != holding.ID {
-		t.Fatalf("PAC upsert: %v", err)
+	duplicate := holding
+	duplicate.ID = 0
+	duplicate.Notes = ""
+	if err := data.SaveHolding(ctx, &duplicate); err == nil {
+		t.Fatal("duplicate creation replaced the existing holding")
 	}
 	srv := &Server{store: data, baseCurrency: "EUR"}
 	_, err = srv.UpdateHolding(ctx, connect.NewRequest(&portv1.UpdateHoldingRequest{Id: holding.ID, Holding: &portv1.HoldingPatch{TaxBps: proto.Int64(2600)}}))

@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/roarc0/squirrel/backend/internal/justetf"
 	portv1 "github.com/roarc0/squirrel/proto/gen/go/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -48,10 +49,11 @@ func (rs *refreshState) unsubscribe(ch chan *portv1.RefreshTick) {
 func (rs *refreshState) broadcast(tick *portv1.RefreshTick) {
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
+	snapshot := proto.CloneOf(tick)
+	snapshot.Enabled = rs.enabled.Load()
 	for ch := range rs.subs {
-		copy := *tick
 		select {
-		case ch <- &copy:
+		case ch <- snapshot:
 		default:
 		}
 	}
@@ -120,7 +122,10 @@ func (s *Server) startContinuousRefresh(ctx context.Context) {
 	}
 }
 
-func (s *Server) SetContinuousRefresh(_ context.Context, req *connect.Request[portv1.SetContinuousRefreshRequest]) (*connect.Response[portv1.SetContinuousRefreshResponse], error) {
+func (s *Server) SetContinuousRefresh(ctx context.Context, req *connect.Request[portv1.SetContinuousRefreshRequest]) (*connect.Response[portv1.SetContinuousRefreshResponse], error) {
+	if err := s.requireAdmin(ctx); err != nil {
+		return nil, err
+	}
 	s.refresh.enabled.Store(req.Msg.Enabled)
 	s.refresh.broadcast(&portv1.RefreshTick{
 		Enabled: req.Msg.Enabled,

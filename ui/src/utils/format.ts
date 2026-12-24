@@ -98,3 +98,10 @@ export function relativeDate(dateString: string | undefined | null, now: number 
   return remainingMonths > 0 && years < 3 ? `${years}y ${remainingMonths}mo ago` : `${years}y ago`;
 }
 
+
+export function editAge(updatedAt?: string, now = Date.now()) {
+  const age = now - Date.parse(updatedAt ?? '');
+  if (!Number.isFinite(age) || age < -60000) return { label: 'Edit date unknown · Review', review: true };
+  const review = age >= 7 * 86400000;
+  return { label: `Edited ${relativeDate(updatedAt, now)}${review ? ' · Review' : ''}`, review };
+}

@@ -61,6 +61,10 @@ message Summary {
   repeated CurrencySummary currencies = 2;
   // Active health warnings and allocation diagnostics.
   repeated Diagnostic diagnostics = 3;
+  // All reserve amounts use base_currency. Zero means no configured target.
+  int64 reserve_target_minor = 4;
+  int64 monthly_expenses_minor = 5;
+  string reserve_source = 6;
 }
 
 message GetSummaryRequest {

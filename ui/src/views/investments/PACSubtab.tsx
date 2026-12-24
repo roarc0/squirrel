@@ -1,3 +1,4 @@
+import { monthlyAllocations, contributionCosts } from './pac';
 import React, { useState, useEffect } from 'react';
 import {
   ActionIcon,
@@ -193,6 +194,7 @@ export function PACSubtab({
   onRefreshInstrument,
   reload,
 }: PACSubtabProps) {
+  const unsupported = visibleHoldings.filter(h => (h.pac_bps ?? 0) > 0 && h.pac_frequency && h.pac_frequency !== 'monthly');
   const plannedHoldings = visibleHoldings
     .filter(h => (h.pac_bps ?? 0) > 0)
     .sort((a, b) => (b.pac_bps ?? 0) - (a.pac_bps ?? 0));
@@ -201,25 +203,12 @@ export function PACSubtab({
   const currency = visibleHoldings[0]?.currency ?? visibleAccounts[0]?.currency ?? 'EUR';
   const mixedCurrencies = new Set(visibleAccounts.map(a => a.currency)).size > 1;
 
-  let totalPacBps = 0;
-  let totalPacTERNum = 0;
-  let totalMonthlyAllocatedMinor = 0;
-  let totalAnnualFeeDragMinor = 0;
-
+  const amounts = monthlyAllocations(plannedHoldings, accountMap);
   const planItems = plannedHoldings.map(h => {
-    const acc = accountMap.get(h.account_id);
     const inst = instMap.get(h.instrument_id);
     const pacBps = h.pac_bps ?? 0;
-    const itemMonthlyMinor = Math.round(((acc?.pac_amount_minor ?? 0) * pacBps) / 10000);
-    const itemYearlyMinor = itemMonthlyMinor * 12;
+    const itemMonthlyMinor = amounts.get(h.id) ?? 0;
     const terBps = h.ter_bps ?? inst?.ter_bps ?? 0;
-    const annualDragMinor = Math.round((itemYearlyMinor * terBps) / 10000);
-
-    totalPacBps += pacBps;
-    totalPacTERNum += pacBps * terBps;
-    totalMonthlyAllocatedMinor += itemMonthlyMinor;
-    totalAnnualFeeDragMinor += annualDragMinor;
-
     return {
       holding: h,
       instrumentName: h.instrument_name,
@@ -232,11 +221,19 @@ export function PACSubtab({
     };
   });
 
-  const pacWeightedTERBps = totalPacBps > 0 ? totalPacTERNum / totalPacBps : 0;
+  const { allocated: totalMonthlyAllocatedMinor, weightedTER: pacWeightedTERBps, annualFees: totalAnnualFeeDragMinor } = contributionCosts(planItems);
   const plannedByAccount = new Map<number, number>();
   planItems.forEach(item => {
     plannedByAccount.set(item.holding.account_id, (plannedByAccount.get(item.holding.account_id) ?? 0) + (item.holding.pac_bps ?? 0));
   });
+
+  if (unsupported.length) return (
+    <Stack>
+      <Text c="orange">Monthly estimates are unavailable for this selection. These investments use other schedules.</Text>
+      {unsupported.map(h => <Text key={h.id}>{accountMap.get(h.account_id)?.name} · {h.instrument_name} · {h.pac_frequency}</Text>)}
+      <MultiSelect label="Filter by account" clearable value={accountIDs} data={activeAccounts.map(a => ({ value: String(a.id), label: a.name }))} onChange={setAccountIDs} />
+    </Stack>
+  );
 
   const actualBPS = (holding: Holding) => holding.actual_bps;
 
@@ -270,7 +267,7 @@ export function PACSubtab({
           <Card withBorder className="stat-card" p="md" radius="md">
             <Text size="xs" c="dimmed">Monthly Contribution</Text>
             <Text size="xl" fw={800} c="teal" mt={4}>{money(totalMonthlyContributionMinor, currency)}/mo</Text>
-            <Text size="xs" c="dimmed" mt={4}>Optional · across {visibleAccounts.length} {visibleAccounts.length === 1 ? 'account' : 'accounts'}</Text>
+            <Text size="xs" c="dimmed" mt={4}>{money(totalMonthlyContributionMinor - totalMonthlyAllocatedMinor, currency)} unallocated</Text>
           </Card>
           <Card withBorder className="stat-card" p="md" radius="md">
             <Text size="xs" c="dimmed">Annual Contributions</Text>
@@ -279,7 +276,7 @@ export function PACSubtab({
           </Card>
           <Card withBorder className="stat-card" p="md" radius="md">
             <Text size="xs" c="dimmed">PAC-Weighted TER</Text>
-            <Text size="xl" fw={800} mt={4}>{totalPacBps > 0 ? percent(pacWeightedTERBps) : '—'}</Text>
+            <Text size="xl" fw={800} mt={4}>{totalMonthlyAllocatedMinor > 0 ? percent(pacWeightedTERBps) : '—'}</Text>
             <Text size="xs" c={totalMonthlyAllocatedMinor > 0 ? 'orange' : 'dimmed'} mt={4}>
               {totalMonthlyAllocatedMinor > 0 ? `Fee drag: -${money(totalAnnualFeeDragMinor, currency)}/yr` : 'Based on PAC allocations'}
             </Text>
@@ -307,7 +304,7 @@ export function PACSubtab({
         />
       ) : (
         <Stack gap="md">
-          {visibleAccounts.filter(acc => planItems.some(item => item.holding.account_id === acc.id)).map(acc => {
+          {visibleAccounts.filter(acc => (acc.pac_amount_minor ?? 0) > 0 || planItems.some(item => item.holding.account_id === acc.id)).map(acc => {
             const allocatedBps = plannedByAccount.get(acc.id) ?? 0;
             const pct = Math.min(allocatedBps / 100, 100);
             const over = allocatedBps > 10000;
@@ -319,10 +316,7 @@ export function PACSubtab({
             const accHoldings = activeHoldings.filter(h => h.account_id === acc.id);
             const accountTotalValue = accHoldings.reduce((sum, h) => sum + h.value_minor, 0);
             const accountTotalInvested = accHoldings.reduce((sum, h) => sum + h.invested_minor, 0);
-            const accPacTERNum = accountPlannedHoldings.reduce((sum, item) => sum + item.pacBps * item.terBps, 0);
-            const accountPacBpsTotal = accountPlannedHoldings.reduce((sum, item) => sum + item.pacBps, 0);
-            const accWeightedTERBps = accountPacBpsTotal > 0 ? accPacTERNum / accountPacBpsTotal : 0;
-            const accAnnualFeeDragMinor = accountPlannedHoldings.reduce((sum, item) => sum + Math.round((item.itemMonthlyMinor * 12 * item.terBps) / 10000), 0);
+            const { weightedTER: accWeightedTERBps, annualFees: accAnnualFeeDragMinor } = contributionCosts(accountPlannedHoldings);
 
             return (
               <Card key={acc.id} withBorder className="section-card" p="md" radius="md">
@@ -340,7 +334,7 @@ export function PACSubtab({
                       <PacAmountEditor account={acc} currency={acc.currency ?? currency} onSaved={reload} />
                       {full && <Badge color="teal" variant="light" leftSection={<IconCheck size={12} />}>100% Allocated</Badge>}
                       {over && <Badge color="red" variant="light" leftSection={<IconAlertTriangle size={12} />}>Over-allocated ({((allocatedBps / 100)).toFixed(1)}%)</Badge>}
-                      {!full && !over && <Badge color="orange" variant="light">{((10000 - allocatedBps) / 100).toFixed(1)}% Unallocated</Badge>}
+                      {!full && !over && <Badge color="orange" variant="light">{((10000 - allocatedBps) / 100).toFixed(1)}% Unallocated · {money((acc.pac_amount_minor ?? 0) - allocatedMonthlyMinor, acc.currency ?? currency)}</Badge>}
                     </Group>
                   </Stack>
                 </Group>

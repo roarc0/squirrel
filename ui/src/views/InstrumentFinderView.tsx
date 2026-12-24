@@ -9,10 +9,8 @@ import {
   Card,
   Checkbox,
   Collapse,
-  Divider,
   Group,
   Loader,
-  Modal,
   NumberInput,
   Pagination,
   Paper,
@@ -27,7 +25,6 @@ import {
 import {
   IconArrowsExchange,
   IconBan,
-  IconCheck,
   IconColumns,
   IconDeviceFloppy,
   IconExternalLink,
@@ -63,7 +60,7 @@ import { Chip, ISINBadge, ReplicationChip, TickerBadge, chipColor } from '../com
 import { CompareModal } from '../components/CompareModal';
 import { Empty } from '../components/Empty';
 import { DataTable, TableAction, TableActions, type DataColumn, type SortDirection } from '../components/DataTable';
-import { confirmDelete as legacyConfirmDelete, instrumentLabels, label, percent, relativeDate } from '../utils/format';
+import { instrumentLabels, label, percent, relativeDate } from '../utils/format';
 import { pageBounds } from '../utils/visual';
 import { useConfirmDelete } from '../components/ConfirmDeleteModal';
 import { useProfile, getProfile, setInstrumentStarredInProfile } from '../hooks/useProfile';
@@ -86,13 +83,6 @@ import {
   type FilterPreset,
   type InstrumentFilters,
 } from '../utils/rankFilters';
-
-type Numeric = string | number;
-const n = (value: Numeric | undefined) => (value === '' || value === undefined ? 0 : Number(value));
-const bps = (value: Numeric | undefined) => Math.round(n(value) * 100);
-
-type InstrumentDraft = Omit<Instrument, 'id' | 'ter_bps' | 'fund_size_million' | 'tracking_difference_bps' | 'tracking_error_bps'> & { ter: Numeric; size: Numeric; trackingDifference: Numeric; trackingError: Numeric };
-const blankInstrument = (): InstrumentDraft => ({ isin: '', name: '', ticker: '', instrument_type: 'etf', provider: '', index_name: '', investment_focus: '', asset_class: '', strategy: 'broad', currency_hedged: false, starred: false, data_status: 'enriched', distribution: 'accumulating', replication: 'physical_full', domicile: 'IE', fund_currency: 'EUR', ter: 0.2, size: 0, inception_date: '', trackingDifference: '', trackingError: '', ucits: false, source_url: '' });
 
 type InstrumentColumn = 'ticker' | 'isin' | 'type' | 'issuer' | 'assetClass' | 'esg' | 'exposure' | 'policy' | 'replication' | 'ter' | 'size' | 'domicile' | 'currency' | 'inception' | 'tracking' | 'enriched' | 'score';
 type EnrichmentMode = 'missing' | 'discover' | 'oldest';
@@ -148,8 +138,6 @@ function savedInstrumentColumns(): InstrumentColumn[] {
     return valid;
   } catch { return defaultInstrumentColumns; }
 }
-
-const replicationLabel = (value: Instrument['replication']) => ({ physical_full: 'Physical full', physical_sampling: 'Physical sampling', synthetic: 'Synthetic' })[value] || value;
 
 type CatalogRow = {
   instrument: Instrument;
@@ -340,7 +328,13 @@ export function InstrumentFinderView({ instruments, reload, onOpenDetail }: { in
     if (selected.length === 0) return;
     setImporting(true);
     try {
-      await importInstruments(selected);
+      const { instruments, failedIsins } = await importInstruments(selected);
+      if (failedIsins.length) {
+        setSelected(failedIsins);
+        await reload({ refreshInstruments: true });
+        setError(`Imported ${instruments.length}. Retry ${failedIsins.join(', ')}.`);
+        return;
+      }
       setSearchResults([]);
       setSelected([]);
       setLookupQuery('');
@@ -357,7 +351,7 @@ export function InstrumentFinderView({ instruments, reload, onOpenDetail }: { in
     setSyncing(true);
     try {
       const result = await syncInstrumentCatalog(4000);
-      setNotice(`Saved ${result.saved.toLocaleString()} instruments from ${result.available.toLocaleString()} screener results.`);
+      setNotice(`Received ${result.received} of ${result.available}. Saved ${result.saved}, skipped ${result.received - result.saved}.${result.truncated ? ' Partial catalog.' : ''}`);
       setError('');
       await reload({ refreshInstruments: true });
     } catch (cause) {

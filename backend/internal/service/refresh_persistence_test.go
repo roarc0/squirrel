@@ -58,6 +58,13 @@ func TestRefreshPersistsAcrossRestart(t *testing.T) {
 	}
 	defer func() { st.Close() }()
 	srv := &Server{store: st, justETF: justetf.New(0)}
+	if _, err := srv.ImportInstruments(ctx, connect.NewRequest(&portv1.ImportInstrumentsRequest{Isins: []string{isin, "invalid"}})); connect.CodeOf(err) != connect.CodeInvalidArgument || requests != 0 {
+		t.Fatal("invalid batch started network work")
+	}
+	imported, err := srv.ImportInstruments(ctx, connect.NewRequest(&portv1.ImportInstrumentsRequest{Isins: []string{isin, strings.ToLower(isin), "IE00B579F325"}}))
+	if err != nil || len(imported.Msg.Instruments) != 1 || len(imported.Msg.FailedIsins) != 1 || imported.Msg.FailedIsins[0] != "IE00B579F325" {
+		t.Fatalf("partial import: %v %v", imported, err)
+	}
 	lookup, err := srv.LookupInstrument(ctx, connect.NewRequest(&portv1.LookupInstrumentRequest{Query: isin}))
 	if err != nil {
 		t.Fatal(err)
@@ -101,6 +108,10 @@ func TestRefreshPersistsAcrossRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	chart = `{"series":[{"date":"2026-09-02","value":{"raw":99}},{"date":"2026-09-03","value":{"raw":2}}]}`
+	if _, err := srv.RefreshInstrumentPerformance(ctx, connect.NewRequest(&portv1.RefreshInstrumentPerformanceRequest{Isin: isin})); err == nil {
+		t.Fatal("conflicting history accepted")
+	}
+	chart = `{"series":[{"date":"2026-09-02","value":{"raw":1.5}},{"date":"2026-09-03","value":{"raw":2}}]}`
 	for range 2 {
 		res, err := srv.RefreshInstrumentPerformance(ctx, connect.NewRequest(&portv1.RefreshInstrumentPerformanceRequest{Isin: isin}))
 		if err != nil {
@@ -118,7 +129,7 @@ func TestRefreshPersistsAcrossRestart(t *testing.T) {
 	if _, err := st.DB().Exec(`CREATE TRIGGER reject_chart BEFORE UPDATE ON instrument_performance_meta BEGIN SELECT RAISE(ABORT, 'disk write failed'); END`); err != nil {
 		t.Fatal(err)
 	}
-	chart = `{"series":[{"date":"2026-09-04","value":{"raw":3}}]}`
+	chart = `{"series":[{"date":"2026-09-03","value":{"raw":2}},{"date":"2026-09-04","value":{"raw":3}}]}`
 	if _, err := srv.RefreshInstrumentPerformance(ctx, connect.NewRequest(&portv1.RefreshInstrumentPerformanceRequest{Isin: isin})); err == nil {
 		t.Fatal("failed chart write reported success")
 	}

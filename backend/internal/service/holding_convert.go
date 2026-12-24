@@ -12,13 +12,14 @@ func holdingToProto(h portfolio.Holding) *portv1.Holding {
 		InstrumentId:  h.InstrumentID,
 		InvestedMinor: h.InvestedMinor,
 		ValueMinor:    h.ValueMinor,
-		TaxBps:    h.TaxBPS,
-		ActualBps: h.ActualBPS,
+		TaxBps:        h.TaxBPS,
+		ActualBps:     h.ActualBPS,
 		TerBps:        h.TERBPS,
 		IsPac:         h.IsPAC,
 		PacBps:        h.PACBPS,
 		PacFrequency:  h.PACFrequency,
 		Notes:         h.Notes,
+		UpdatedAt:     h.UpdatedAt,
 	}
 	if h.AccountName != "" {
 		res.AccountName = &h.AccountName
@@ -54,8 +55,8 @@ func holdingFromProto(p *portv1.Holding) portfolio.Holding {
 		InstrumentID:  p.InstrumentId,
 		InvestedMinor: p.InvestedMinor,
 		ValueMinor:    p.ValueMinor,
-		TaxBPS:    p.TaxBps,
-		ActualBPS: p.ActualBps,
+		TaxBPS:        p.TaxBps,
+		ActualBPS:     p.ActualBps,
 		TERBPS:        p.TerBps,
 		IsPAC:         p.IsPac,
 		PACBPS:        p.PacBps,

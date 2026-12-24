@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  ActionIcon,
   Alert,
   Badge,
   Box,
@@ -20,16 +19,12 @@ import {
   Text,
   TextInput,
   Textarea,
-  Title,
   Tooltip,
 } from '@mantine/core';
 import {
-  IconAdjustments,
-  IconBuildingBank,
   IconCoins,
   IconDatabase,
   IconDownload,
-  IconEyeOff,
   IconFileCertificate,
   IconFlame,
   IconInfoCircle,
@@ -37,7 +32,6 @@ import {
   IconPalette,
   IconPlug,
   IconShieldCheck,
-  IconSparkles,
   IconSun,
   IconUpload,
   IconUserCheck,
@@ -45,7 +39,7 @@ import {
 
 import { exportBackup, restoreBackup } from '../api';
 import { useConfirmDelete } from '../components/ConfirmDeleteModal';
-import { useProfile, isProfileLoaded, useProfileSyncStatus } from '../hooks/useProfile';
+import { resetProfile, flushProfile, useProfile, isProfileLoaded, useProfileSyncStatus } from '../hooks/useProfile';
 import { type ThemeAccent, type ThemeScheme, ACCENTS, ACCENT_HEX, ACCENT_LABELS } from '../components/Sidebar';
 import { money, currencySymbol } from '../utils/format';
 import { ViewShell } from '../components/ViewShell';
@@ -64,12 +58,14 @@ const CURRENCY_OPTIONS = [
 ];
 
 export function SettingsView({
+  baseCurrency,
   reload,
   scheme,
   accent,
   onApplyTheme,
 }: {
-  reload: () => Promise<void>;
+  baseCurrency: string;
+  reload: (opts?: { refreshInstruments?: boolean }) => Promise<void>;
   scheme?: ThemeScheme;
   accent?: ThemeAccent;
   onApplyTheme?: (scheme: ThemeScheme, accent: ThemeAccent) => void;
@@ -82,7 +78,7 @@ export function SettingsView({
   const currentScheme: ThemeScheme = scheme || (profileScheme === 'light' ? 'light' : 'dark');
   const currentAccent: ThemeAccent = accent || (profileAccent in ACCENT_HEX ? profileAccent as ThemeAccent : 'teal');
 
-  const currSymbol = `${currencySymbol(profile.preferred_currency || 'EUR')} `;
+  const currSymbol = `${currencySymbol(baseCurrency)} `;
 
   const isKnownCurrency = CURRENCY_OPTIONS.some(c => c.value === profile.preferred_currency && c.value !== 'CUSTOM');
   const selectedCurrencyValue = isKnownCurrency ? profile.preferred_currency : 'CUSTOM';
@@ -97,9 +93,9 @@ export function SettingsView({
   const [error, setError] = useState('');
   const { confirmDelete, modal: confirmDeleteModal } = useConfirmDelete();
 
-  const monthlyExpenses = Math.round(profile.monthly_expenses_minor / 100);
+  const monthlyExpenses = profile.monthly_expenses_minor / 100;
   const reserveTarget = monthlyExpenses * profile.reserve_months;
-  const emergencyGoal = Math.round(profile.emergency_goal_minor / 100);
+  const emergencyGoal = profile.emergency_goal_minor / 100;
   const fireExpenses = Math.round(profile.fire_expenses_minor / 100);
 
   const handleExport = async () => {
@@ -107,6 +103,7 @@ export function SettingsView({
     setError('');
     setNotice('');
     try {
+      if (!await flushProfile()) return;
       const { data, filename } = await exportBackup();
       const blob = new Blob([new Uint8Array(data)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -125,24 +122,40 @@ export function SettingsView({
     }
   };
 
-  const handleRestore = () => {
+  const handleRestore = async () => {
     if (!file) return;
-    confirmDelete('database backup restoration', file.name, async () => {
-      setRestoring(true);
-      setError('');
-      setNotice('');
-      try {
-        const buffer = await file.arrayBuffer();
-        const res = await restoreBackup(new Uint8Array(buffer));
-        setNotice(res.message);
-        setFile(null);
-        await reload();
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
-      } finally {
-        setRestoring(false);
+    setError('');
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const backup = JSON.parse(new TextDecoder().decode(bytes));
+      if (backup?.app !== 'squirrel' || ![1, 2].includes(backup.version) ||
+          !['accounts', 'snapshots'].every(key => backup[key] === null || Array.isArray(backup[key]))) {
+        throw new Error('Select a complete Squirrel backup.');
       }
-    }, 'Your existing data will be replaced. If the restore fails, nothing changes.');
+      const accounts = backup.accounts?.length ?? 0;
+      const snapshots = backup.snapshots?.length ?? 0;
+      const holdings = (backup.accounts ?? []).reduce((count: number, account: { holdings?: unknown[] }) => count + (account.holdings?.length ?? 0), 0);
+      const preview = `${accounts} accounts, ${holdings} holdings, ${snapshots} dated snapshots and ${backup.chats?.length ?? 0} conversations. This replaces your portfolio, saved chats, favorites and settings.${backup.profile ? '' : ' This file has no saved profile.'}`;
+      if (!accounts && window.prompt(`${preview} Type EMPTY to continue.`) !== 'EMPTY') return;
+      confirmDelete('current data', 'your current portfolio and profile', async () => {
+        setRestoring(true);
+        setNotice('');
+        try {
+          if (!await flushProfile()) return;
+          const res = await restoreBackup(bytes, accounts === 0);
+          resetProfile();
+          setNotice(res.message);
+          setFile(null);
+          await reload({ refreshInstruments: true });
+        } catch (cause) {
+          setError(cause instanceof Error ? cause.message : String(cause));
+        } finally {
+          setRestoring(false);
+        }
+      }, `Restore ${file.name} with ${preview}`, 'Restore backup');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
   };
 
   return (
@@ -157,9 +170,9 @@ export function SettingsView({
             </Badge>
           ) : syncStatus === 'error' ? (
             <Tooltip label={syncError || 'Click to retry save'} withArrow>
-              <Badge variant="filled" color="red" size="sm" style={{ cursor: 'pointer' }} onClick={() => retrySync()}>
+              <Button variant="filled" color="red" size="compact-xs" onClick={retrySync}>
                 Sync error · Retry
-              </Badge>
+              </Button>
             </Tooltip>
           ) : loaded ? (
             <Badge variant="dot" color="teal" size="sm">
@@ -191,13 +204,13 @@ export function SettingsView({
               </Badge>
             </Group>
             <Text size="xs" c="dimmed" mb="md">
-              State your personal situation, age, sex, risk exposure/tolerance, investment objectives, and time horizon. The AI Consultant uses this information to deliver tailored portfolio advice.
+              This description is optional. The advisor sends it to your selected provider only when you choose to include it.
             </Text>
             <Stack gap="md">
               <Textarea
                 label="Investor Description & Profile"
-                description="Include age, sex, investment objectives, risk tolerance, time horizon, monthly contribution goal, or tax constraints."
-                placeholder="e.g. 34yo male, moderate-high risk exposure tolerance, 20-year horizon. Objective: long-term capital growth via low-cost index ETFs, €500/mo PAC, emergency fund secured."
+                description="Describe your objectives, risk tolerance, time horizon or constraints."
+                placeholder="e.g. moderate-high risk exposure tolerance, 20-year horizon. Objective: long-term capital growth via low-cost index ETFs, €500/mo PAC, emergency fund secured."
                 minRows={3}
                 maxRows={8}
                 autosize
@@ -445,13 +458,14 @@ export function SettingsView({
                 <Group justify="space-between" pt="xs">
                   <Text size="xs" c="dimmed">Calculated Buffer Target</Text>
                   <Text fw={700} c="teal" size="md">
-                    {money(reserveTarget * 100, profile.preferred_currency || 'EUR')}
+                    {money(reserveTarget * 100, baseCurrency)}
                   </Text>
                 </Group>
               )}
               <Divider my="xs" />
               <NumberInput
                 label="Emergency Cash Goal"
+                description={`Overrides the calculated target in ${baseCurrency}. Clear to use monthly expenses × months.`}
                 prefix={currSymbol}
                 placeholder="e.g. 10,000"
                 min={0}
@@ -509,7 +523,7 @@ export function SettingsView({
                   Restore Database
                 </Text>
                 <Text size="xs" c="dimmed">
-                  Upload a previously exported .json backup file. Your existing database will be safely updated in a single transaction.
+                  Upload a previously exported .json backup file. Review the contents before replacing your data. Shared instrument history is excluded.
                 </Text>
                 <Group gap="sm" mt="xs">
                   <FileInput

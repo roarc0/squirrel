@@ -7,6 +7,7 @@ type Props = {
   onClose: () => void;
   onConfirm: () => Promise<void> | void;
   title?: string;
+  confirmLabel?: string;
   kind?: string;
   name?: string;
   consequence?: string;
@@ -18,12 +19,13 @@ export function ConfirmDeleteModal({
   onClose,
   onConfirm,
   title,
+  confirmLabel,
   kind = 'item',
   name = '',
   consequence,
   loading = false,
 }: Props) {
-  const modalTitle = title || `Delete ${kind}?`;
+  const modalTitle = title || confirmLabel || `Delete ${kind}?`;
 
   return (
     <Modal
@@ -56,7 +58,7 @@ export function ConfirmDeleteModal({
             Cancel
           </Button>
           <Button color="red" onClick={() => void onConfirm()} loading={loading}>
-            Delete {kind}
+            {confirmLabel || `Delete ${kind}`}
           </Button>
         </Group>
       </Stack>
@@ -69,6 +71,7 @@ export function useConfirmDelete() {
     kind: string;
     name: string;
     consequence?: string;
+    confirmLabel?: string;
     onConfirm: () => Promise<void> | void;
   } | null>(null);
   const [loading, setLoading] = useState(false);
@@ -77,9 +80,10 @@ export function useConfirmDelete() {
     kind: string,
     name: string,
     onConfirm: () => Promise<void> | void,
-    consequence?: string
+    consequence?: string,
+    confirmLabel?: string
   ) => {
-    setTarget({ kind, name, consequence, onConfirm });
+    setTarget({ kind, name, consequence, onConfirm, confirmLabel });
   };
 
   const handleConfirm = async () => {
@@ -101,6 +105,7 @@ export function useConfirmDelete() {
       kind={target.kind}
       name={target.name}
       consequence={target.consequence}
+      confirmLabel={target.confirmLabel}
       loading={loading}
     />
   ) : null;

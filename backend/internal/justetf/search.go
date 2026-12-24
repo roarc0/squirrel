@@ -48,21 +48,23 @@ func (c *Client) Search(ctx context.Context, query string) ([]portfolio.Instrume
 }
 
 func (c *Client) Lookup(ctx context.Context, query string) (portfolio.Instrument, error) {
-	query = strings.ToUpper(strings.TrimSpace(query))
-	if err := validateQuery(query); err != nil {
+	client := newHTTPClient(c.timeout)
+	isin, err := c.resolveISIN(ctx, client, query)
+	if err != nil {
 		return portfolio.Instrument{}, err
 	}
+	return c.fetchProfile(ctx, client, isin, portfolio.Instrument{})
+}
 
-	httpClient := newHTTPClient(c.timeout)
-	isin := query
-	if !portfolio.ValidISIN(isin) {
-		var err error
-		isin, err = c.resolveISIN(ctx, httpClient, query)
-		if err != nil {
-			return portfolio.Instrument{}, err
-		}
+func (c *Client) ResolveISIN(ctx context.Context, query string) (string, error) {
+	return c.resolveISIN(ctx, newHTTPClient(c.timeout), query)
+}
+
+func (c *Client) RefreshProfile(ctx context.Context, isin string, previous portfolio.Instrument) (portfolio.Instrument, error) {
+	if !portfolio.ValidISIN(isin) || (previous.ISIN != "" && previous.ISIN != isin) {
+		return portfolio.Instrument{}, ErrInvalidQuery
 	}
-	return c.fetchProfile(ctx, httpClient, isin)
+	return c.fetchProfile(ctx, newHTTPClient(c.timeout), isin, previous)
 }
 
 func validateQuery(query string) error {
@@ -81,15 +83,32 @@ func validateQuery(query string) error {
 }
 
 func (c *Client) resolveISIN(ctx context.Context, client *http.Client, ticker string) (string, error) {
+	ticker = strings.ToUpper(strings.TrimSpace(ticker))
+	if err := validateQuery(ticker); err != nil {
+		return "", err
+	}
+	if portfolio.ValidISIN(ticker) {
+		return ticker, nil
+	}
 	searchURL := c.baseURL + "/en/search.html?query=" + url.QueryEscape(ticker)
-	rows, _, err := c.searchRows(ctx, client, searchURL, "en/search.html?query="+url.QueryEscape(ticker), 0, 10)
+	rows, total, err := c.searchRows(ctx, client, searchURL, "en/search.html?query="+url.QueryEscape(ticker), 0, 10)
 	if err != nil {
 		return "", err
 	}
+	if total > len(rows) {
+		return "", fmt.Errorf("%w: too many matches, specify ISIN", ErrInvalidQuery)
+	}
+	var match string
 	for _, item := range rows {
 		if strings.EqualFold(item.Ticker, ticker) && portfolio.ValidISIN(item.ISIN) {
-			return strings.ToUpper(item.ISIN), nil
+			if match != "" && match != strings.ToUpper(item.ISIN) {
+				return "", fmt.Errorf("%w: ambiguous ticker, specify ISIN", ErrInvalidQuery)
+			}
+			match = strings.ToUpper(item.ISIN)
 		}
+	}
+	if match != "" {
+		return match, nil
 	}
 	return "", fmt.Errorf("%w: %s", ErrNotFound, ticker)
 }

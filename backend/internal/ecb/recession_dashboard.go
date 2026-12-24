@@ -12,12 +12,21 @@ import (
 
 const recessionDashboardURL = "https://recessiondashboard.com/"
 
-var (
-	scoreRegexp = regexp.MustCompile(`aria-label="Composite recession score:\s*(\d+)\s*out of 100"`)
-	numRegexp   = regexp.MustCompile(`<p class="text-7xl font-bold [^"]*">\s*(\d+)\s*</p>`)
-)
+var scoreRegexp = regexp.MustCompile(`aria-label="Composite recession score:\s*(\d+)\s*out of 100"`)
 
-func (c *Client) FetchRecessionDashboard(ctx context.Context, observationCount ...int) (MarketContext, error) {
+func parseRecessionScore(html string) (float64, error) {
+	match := scoreRegexp.FindStringSubmatch(html)
+	if match == nil {
+		return 0, fmt.Errorf("composite recession score unavailable")
+	}
+	score, err := strconv.Atoi(match[1])
+	if err != nil || score > 100 {
+		return 0, fmt.Errorf("invalid composite recession score")
+	}
+	return float64(score), nil
+}
+
+func (c *Client) FetchRecessionDashboard(ctx context.Context) (MarketContext, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, recessionDashboardURL, nil)
 	if err != nil {
 		return MarketContext{}, err
@@ -39,21 +48,9 @@ func (c *Client) FetchRecessionDashboard(ctx context.Context, observationCount .
 		return MarketContext{}, fmt.Errorf("read RecessionDashboard HTML: %w", err)
 	}
 
-	htmlStr := string(body)
-
-	var scoreVal float64 = 66
-	match := scoreRegexp.FindStringSubmatch(htmlStr)
-	if len(match) > 1 {
-		if val, err := strconv.ParseFloat(match[1], 64); err == nil {
-			scoreVal = val
-		}
-	} else {
-		numMatch := numRegexp.FindStringSubmatch(htmlStr)
-		if len(numMatch) > 1 {
-			if val, err := strconv.ParseFloat(numMatch[1], 64); err == nil {
-				scoreVal = val
-			}
-		}
+	scoreVal, err := parseRecessionScore(string(body))
+	if err != nil {
+		return MarketContext{}, err
 	}
 
 	todayStr := time.Now().UTC().Format("2006-01-02")
@@ -61,7 +58,7 @@ func (c *Client) FetchRecessionDashboard(ctx context.Context, observationCount .
 	var result MarketContext
 	result.Metrics = []Metric{
 		{
-			Code:       "RECESSION_SCORE",
+			Code:       "US_RECESSION_SCORE",
 			Label:      "US Recession Risk Score",
 			Category:   "economic_cycle",
 			Value:      scoreVal,
@@ -73,38 +70,10 @@ func (c *Client) FetchRecessionDashboard(ctx context.Context, observationCount .
 
 	result.Observations = []Observation{
 		{
-			Code:       "RECESSION_SCORE",
+			Code:       "US_RECESSION_SCORE",
 			ObservedOn: todayStr,
 			Value:      scoreVal,
 		},
-	}
-
-	// Fetch Sahm Rule & Recession Probability from FRED as companion metrics
-	fredClient := newFREDFetcher()
-	sahm, errSahm := fredClient.FetchSeries(ctx, FREDSeriesConfig{
-		Code:      "SAHM_RULE",
-		FREDID:    "SAHMREALTIME",
-		Label:     "Sahm Rule Real-Time Recession Indicator",
-		Category:  "economic_cycle",
-		Unit:      "%",
-		SourceURL: "https://fred.stlouisfed.org/series/SAHMREALTIME",
-	}, observationCount[0])
-	if errSahm == nil {
-		result.Metrics = append(result.Metrics, sahm.Metrics...)
-		result.Observations = append(result.Observations, sahm.Observations...)
-	}
-
-	recProb, errProb := fredClient.FetchSeries(ctx, FREDSeriesConfig{
-		Code:      "RECESSION_PROBABILITY",
-		FREDID:    "RECPROUSM156N",
-		Label:     "Smoothed U.S. Recession Probability",
-		Category:  "economic_cycle",
-		Unit:      "%",
-		SourceURL: "https://fred.stlouisfed.org/series/RECPROUSM156N",
-	}, observationCount[0])
-	if errProb == nil {
-		result.Metrics = append(result.Metrics, recProb.Metrics...)
-		result.Observations = append(result.Observations, recProb.Observations...)
 	}
 
 	return result, nil

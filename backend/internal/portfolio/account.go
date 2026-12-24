@@ -41,6 +41,7 @@ type Account struct {
 	TotalAssetsMinor   int64          `json:"total_assets_minor"`
 	PACAmountMinor     int64          `json:"pac_amount_minor"`
 	Notes              string         `json:"notes,omitempty"`
+	UpdatedAt          string         `json:"updated_at,omitempty"`
 }
 
 type Revenue struct {
@@ -115,6 +116,9 @@ func ValidateAccount(account Account) error {
 	}
 	if account.TaxBPS < 0 || account.TaxBPS > 10_000 {
 		return errors.New("tax rate must be between 0% and 100%")
+	}
+	if account.PACAmountMinor < 0 || account.PACAmountMinor > 1_000_000_000_000 {
+		return errors.New("PAC budget is outside the supported range")
 	}
 	if account.AnnualFeeMinor < 0 {
 		return errors.New("annual fee cannot be negative")

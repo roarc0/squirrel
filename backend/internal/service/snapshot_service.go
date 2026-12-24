@@ -55,7 +55,7 @@ func (s *Server) CreateSnapshot(ctx context.Context, req *connect.Request[portv1
 	if observedOn == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("observed_on is required"))
 	}
-	if err := s.store.SaveSnapshot(ctx, observedOn, auth.UserIDOrEmpty(ctx)); err != nil {
+	if err := s.store.SaveSnapshot(ctx, observedOn, auth.UserIDOrEmpty(ctx), req.Msg.ReplaceId); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	return connect.NewResponse(&portv1.CreateSnapshotResponse{}), nil
@@ -77,7 +77,7 @@ func (s *Server) UpdateSnapshot(ctx context.Context, req *connect.Request[portv1
 }
 
 func (s *Server) DeleteSnapshot(ctx context.Context, req *connect.Request[portv1.DeleteSnapshotRequest]) (*connect.Response[portv1.DeleteSnapshotResponse], error) {
-	if err := s.store.DeleteSnapshot(ctx, req.Msg.Id, auth.UserIDOrEmpty(ctx)); err != nil {
+	if err := s.store.DeleteSnapshot(ctx, req.Msg.Id, auth.UserIDOrEmpty(ctx), req.Msg.AllCurrencies); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	return connect.NewResponse(&portv1.DeleteSnapshotResponse{}), nil
@@ -104,7 +104,7 @@ func (s *Server) UpdateSituation(ctx context.Context, req *connect.Request[portv
 		observedOn = *req.Msg.ObservedOn
 	}
 
-	saved, err := s.store.UpdateSituation(ctx, auth.UserIDOrEmpty(ctx), accountUpdates, holdingValueUpdates, holdingInvestedUpdates, req.Msg.SaveSnapshot, observedOn)
+	saved, err := s.store.UpdateSituation(ctx, auth.UserIDOrEmpty(ctx), accountUpdates, holdingValueUpdates, holdingInvestedUpdates, req.Msg.SaveSnapshot, observedOn, req.Msg.ReplaceId)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}

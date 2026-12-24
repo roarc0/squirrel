@@ -22,19 +22,24 @@ type Holding struct {
 	PACBPS           int64  `json:"pac_bps"`
 	PACFrequency     string `json:"pac_frequency"`
 	Notes            string `json:"notes,omitempty"`
+	UpdatedAt        string `json:"updated_at,omitempty"`
 }
 
 func ValidateHolding(holding Holding) error {
 	if holding.AccountID <= 0 || holding.InstrumentID <= 0 {
 		return errors.New("account and instrument are required")
 	}
-	if holding.InvestedMinor < 0 || holding.ValueMinor < 0 || holding.InvestedMinor > 1_000_000_000_000 || holding.ValueMinor > 1_000_000_000_000 {
+	return ValidateHoldingAmounts(holding.InvestedMinor, holding.ValueMinor, holding.TaxBPS, holding.PACBPS)
+}
+
+func ValidateHoldingAmounts(invested, value, tax, pac int64) error {
+	if invested < 0 || value < 0 || invested > 1_000_000_000_000 || value > 1_000_000_000_000 {
 		return errors.New("holding values are outside the supported range")
 	}
-	if holding.TaxBPS < 0 || holding.TaxBPS > 10_000 {
+	if tax < 0 || tax > 10_000 {
 		return errors.New("tax rate must be between 0% and 100%")
 	}
-	if holding.PACBPS < 0 || holding.PACBPS > 10_000 {
+	if pac < 0 || pac > 10_000 {
 		return errors.New("PAC allocation percentage must be between 0% and 100%")
 	}
 	return nil

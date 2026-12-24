@@ -22,6 +22,28 @@ import (
 	portv1 "github.com/roarc0/squirrel/proto/gen/go/v1"
 )
 
+type progressWriter struct {
+	total      int64
+	downloaded int64
+	onProgress func(percent int32)
+}
+
+func (pw *progressWriter) Write(p []byte) (int, error) {
+	n := len(p)
+	pw.downloaded += int64(n)
+	var pct int32
+	if pw.total > 0 {
+		pct = int32((pw.downloaded * 100) / pw.total)
+		if pct > 100 {
+			pct = 100
+		}
+	}
+	if pw.onProgress != nil {
+		pw.onProgress(pct)
+	}
+	return n, nil
+}
+
 func (s *Server) ListAIModels(ctx context.Context, req *connect.Request[portv1.ListAIModelsRequest]) (*connect.Response[portv1.ListAIModelsResponse], error) {
 	modelsDir := filepath.Join("data", "models")
 	if err := os.MkdirAll(modelsDir, 0o700); err != nil {

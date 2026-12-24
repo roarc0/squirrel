@@ -1,6 +1,22 @@
-# Squirrel improvement plan
+# Squirrel work list
 
-Reviewed 2026-09-04 across the Go services/store/domain, protobuf and Connect boundary, auth/MCP/AI flows, React state/routes/styles, migrations, build/test setup, and documentation. Priority and order run top to bottom: protect data first, then make the current product dependable, then add capability.
+Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.md) for the development loop. The September [finance review](docs/finance-review-plan.md) is historical. The [product plan](docs/financial-product-plan.md) contains ideas to revisit after reconciliation.
+
+## Next investment workflow
+
+- [x] Show every position in active accounts, including zero market value, zero invested amount and no PAC. Keep separate rows when the same ISIN is held in two accounts. Only the owner decides which positions to remove. A price, PAC change, snapshot or provider refresh must never remove a holding.
+- [x] Add **Update values** on Accounts and Investments. Show compact record edits on each row and in the editor. Flag records at seven days or with unknown dates. Save only changed amounts and make the dated snapshot optional.
+- [ ] Track confirmed cash, position value and invested capital separately. Add a **Confirm unchanged** action and an optional review queue. Show the older input date for gain/loss, and flag missing inputs. Test a note edit, a PAC change, a price-only edit, a justETF refresh and a backdated snapshot. None should advance an unrelated confirmation. Start existing confirmations as unknown and preserve them in backup round trips.
+- [ ] Keep the existing snapshot dialog available while prototyping an in-place update on Investments. Start with one account and currency scope, holdings, contributions and a chart. Open details on demand.
+- [ ] Stage edits to cash, current value and cost basis alongside additions and removals. Distinguish stopping a PAC, closing a position and deleting an erroneous entry. Show a before/after review by account and currency. Cancel must leave the database unchanged.
+- [ ] Save the reviewed changes and optional dated snapshot together. Confirm replacements explicitly. Keep historical entries and shared instrument metadata unchanged when a position is removed. Test a failed write, a zero-value position with no PAC and the same ISIN in multiple accounts.
+- [ ] Make archived positions inspectable separately from active totals. Show which rows account, search and asset-class filters exclude. Validate the design with a redacted old/new bank example before committing to the schedule and fee model.
+
+## Next decisions
+
+- Rehearse rollout and rollback on private copies. Preserve the legacy PAC amount column and existing identifiers. Stop on any nonzero legacy amounts.
+- Obtain a redacted old/new bank example before changing contribution schedules or building the combined investments view. Reconcile the bank's fees, timing, rounding, missed orders and cash handling.
+- Check external use before retiring REST reclassification. Measure the Vite entry chunk on a cold load. Verify provider parsing against a small opt-in live sample.
 
 ## P0 — Security and data integrity
 
@@ -13,7 +29,7 @@ Reviewed 2026-09-04 across the Go services/store/domain, protobuf and Connect bo
 
 - [x] **Fix profile persistence in the default no-auth setup.** The built-in local profile now saves under the same stable empty-user identity as other local data, and UI save failures are reported.
 - [x] **Use one complete, presence-aware profile contract.** Partial updates preserve untouched fields; active tab, theme/accent, sanitized AI settings, and draft portfolios sync through the profile while API keys remain session-local.
-- [x] **Derive cash diagnostics from the stored profile.** Summary computes the target server-side from monthly expenses and reserve months; obsolete localStorage inputs are gone.
+- [x] **Derive cash diagnostics from the stored profile.** Summary uses a positive goal, falling back to expenses times months in the base currency.
 - [x] **Make backup round trips exhaustive and versioned.** `user_description`, chat history, and starred BTPs now round-trip in v2; configuration and API keys stay excluded. README documents the transactional JSON format.
 - [x] **Make “Update situation + snapshot” one transaction.** Snapshot failure now rolls back account and holding changes; trigger-backed regression-covered.
 - [x] **Use local calendar dates in snapshot forms.** Both snapshot screens share a tested local `YYYY-MM-DD` helper instead of UTC conversion.
@@ -29,9 +45,10 @@ Reviewed 2026-09-04 across the Go services/store/domain, protobuf and Connect bo
 
 ## P1 — Tests and delivery
 
-- [x] **Make the default test suite hermetic.** ECB and MCP defaults use local fixtures/`httptest`, live probes require `SQUIRREL_INTEGRATION=1`, and `just test` no longer regenerates or builds as a side effect.
+- [x] **Make the default test suite hermetic.** ECB and MCP defaults use local fixtures/`httptest`, live probes require `SQUIRREL_INTEGRATION=1`, and `just test` builds the required embedded assets first.
 - [x] **Add financial golden cases.** Locked down tiered interest/tax rounding, boundary transitions, BTP zero-coupon closed form, matured/invalid bond boundaries, and multi-currency separation.
-- [ ] **Add a few high-value UI flow tests.** Cover update-situation, destructive confirmation, profile save failure, backup restore, and AI tool confirmation; avoid broad snapshot testing.
+- [x] [Phone journey](ui/browser.test.mjs) covers profile save failure and retry, backup preview/cancel/restore, snapshot confirmation and legacy navigation.
+- [ ] Extend the browser journey with PAC edits across accounts, interrupted advisor sessions and partial catalog imports. The service tests cover provider failures separately.
 
 ## P2 — Doable features
 
@@ -43,24 +60,20 @@ Reviewed 2026-09-04 across the Go services/store/domain, protobuf and Connect bo
 
 ## P2 — Refactoring and performance
 
-- [x] **Retire the legacy `api(path, init)` facade.** Removed backwards-compatible regex router and dual-casing mappings; all 9 Connect-RPC clients are strictly typed and called directly.
+- [x] **Retire the legacy `api(path, init)` facade.** Use the generated Connect clients. Market, advisor and exposure mappings now use generated field names and types.
 - [x] **Modernize Mantine theming & CSS cleanup.** Replaced manual DOM mutations with native `CSSVariablesResolver` and consolidated CSS accent rules.
-- [x] **Extract UI modals & route-based code splitting.** Extracted `InstrumentModal` and `FilterPresetsModal`; lazy-loaded all routes in `App.tsx` dropping bundle size from 1.12 MB to 424 kB.
+- [x] **Extract UI modals & route-based code splitting.** Load routes and the update and search dialogs on demand. The current entry chunk still triggers the Vite warning.
 - [x] **Backend structured logging and globals cleanup.** Converted BTP package to `log/slog` and eliminated package-level globals (`globalChatJobs`, `activeDownloads`) on `Server`.
 - [x] **Delete verified dead UI code and break the `App.tsx` import cycle.** Remove unused `SettingsModal`, `DraftPortfoliosModal`, alias views, dead types/wrappers, and obsolete panels; move only actually shared table/chart helpers out of `App.tsx` (roughly 700+ removable lines before CSS cleanup).
 - [x] **Remove `samber/lo`.** Replaced with standard idiomatic Go loops in diagnostics; dropped third-party dependency from `go.mod`.
 - [x] **Query instruments directly by ID/ISIN.** Replaced full-table catalog scans in `GetInstrumentByID` and `GetInstrumentByISIN` with direct indexed SQL queries and shared `scanInstrument` row scanner.
-- [x] **Decompose `InvestmentsView.tsx` subtabs.** Extracted `HoldingModal`, `PACSubtab`, and `HoldingsSubtab`; reduced `InvestmentsView.tsx` from 1,307 lines down to 239 lines.
+- [x] **Decompose `InvestmentsView.tsx` subtabs.** Keep the position editor, PAC calculations, allocation tests, drafts and exposure analysis with [Investments](ui/src/views/investments/).
 - [x] **Stop full-app reloads after every mutation.** Cached shared instrument catalog in memory; holding/account/snapshot mutations reload only user portfolio slices without re-downloading thousands of instrument records.
-- [x] **Bring docs back to the code.** Updated README architecture map to reflect all internal packages (`auth`, `btp`, `config`, `ecb`, `mcp`, `portfolio`, `service`, `store`) and current tech stack.
+- [x] **Share one feature map.** [AGENTS.md](AGENTS.md) and [CLAUDE.md](CLAUDE.md) cover ownership, regression tests and safe local development.
+- [ ] Verify sources for euro-area forward inflation, real yields and European equity volatility before reintroducing those indicators. Keep unverified legacy research rows separate from sourced history.
 
 ## Later / evidence required
 
 - Saved filters only after repeated use shows the current filters are painful.
 - Full transaction/order/dividend/PAC history, broker sync, automatic trading, tax returns, personalized financial advice, and unattended scraping remain out of scope.
 - Do not add a state framework, repository layer, plugin system, or background queue unless measured complexity or scale requires one.
-
-Recommended next slices:
-1. **Add financial golden cases** — lock down interest tiers, tax rounding, and BTP yield calculations.
-2. **Push commits upstream** — publish clean refactoring milestones to remote.
-

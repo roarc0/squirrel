@@ -59,6 +59,10 @@ func (s *Store) ListInstrumentsForUser(ctx context.Context, userID string) ([]po
 	if err != nil {
 		return nil, err
 	}
+	return collectInstruments(rows)
+}
+
+func collectInstruments(rows *sql.Rows) ([]portfolio.Instrument, error) {
 	defer rows.Close()
 	var instruments []portfolio.Instrument
 	for rows.Next() {
@@ -158,7 +162,7 @@ func (s *Store) SaveInstrument(ctx context.Context, instrument *portfolio.Instru
 		refreshed_at=excluded.refreshed_at,
 		updated_at=excluded.updated_at
 		WHERE instruments.data_status <> 'enriched' OR excluded.data_status <> 'catalog'
-		RETURNING id, starred`, instrument.ISIN, instrument.Name, instrument.Ticker, instrument.InstrumentType, instrument.Provider, instrument.IndexName, instrument.InvestmentFocus, instrument.AssetClass, instrument.Strategy, instrument.CurrencyHedged, instrument.Starred, instrument.DataStatus, instrument.Distribution, instrument.Replication, instrument.Domicile, instrument.FundCurrency, instrument.TERBPS, instrument.FundSizeMillion, instrument.InceptionDate, instrument.TrackingDifferenceBPS, instrument.TrackingErrorBPS, instrument.UCITS, instrument.SourceURL, instrument.RefreshedAt, now, now, composition).Scan(&instrument.ID, &instrument.Starred)
+		RETURNING id`, instrument.ISIN, instrument.Name, instrument.Ticker, instrument.InstrumentType, instrument.Provider, instrument.IndexName, instrument.InvestmentFocus, instrument.AssetClass, instrument.Strategy, instrument.CurrencyHedged, 0, instrument.DataStatus, instrument.Distribution, instrument.Replication, instrument.Domicile, instrument.FundCurrency, instrument.TERBPS, instrument.FundSizeMillion, instrument.InceptionDate, instrument.TrackingDifferenceBPS, instrument.TrackingErrorBPS, instrument.UCITS, instrument.SourceURL, instrument.RefreshedAt, now, now, composition).Scan(&instrument.ID)
 	if errors.Is(err, sql.ErrNoRows) {
 		stored, readErr := s.GetInstrumentByISIN(ctx, instrument.ISIN)
 		if readErr != nil {
@@ -209,10 +213,15 @@ func (s *Store) SaveInstrumentCatalogBatch(ctx context.Context, instruments []po
 		if err := portfolio.ValidateInstrument(*inst); err != nil {
 			continue
 		}
-		if _, err := stmt.ExecContext(ctx, inst.ISIN, inst.Name, inst.Ticker, inst.InstrumentType, inst.Provider, inst.IndexName, inst.InvestmentFocus, inst.AssetClass, inst.Strategy, inst.CurrencyHedged, inst.Starred, inst.DataStatus, inst.Distribution, inst.Replication, inst.Domicile, inst.FundCurrency, inst.TERBPS, inst.FundSizeMillion, inst.InceptionDate, inst.TrackingDifferenceBPS, inst.TrackingErrorBPS, inst.UCITS, inst.SourceURL, now, now, now); err != nil {
+		result, err := stmt.ExecContext(ctx, inst.ISIN, inst.Name, inst.Ticker, inst.InstrumentType, inst.Provider, inst.IndexName, inst.InvestmentFocus, inst.AssetClass, inst.Strategy, inst.CurrencyHedged, 0, inst.DataStatus, inst.Distribution, inst.Replication, inst.Domicile, inst.FundCurrency, inst.TERBPS, inst.FundSizeMillion, inst.InceptionDate, inst.TrackingDifferenceBPS, inst.TrackingErrorBPS, inst.UCITS, inst.SourceURL, now, now, now)
+		if err != nil {
 			return 0, err
 		}
-		saved++
+		count, err := result.RowsAffected()
+		if err != nil {
+			return 0, err
+		}
+		saved += int(count)
 	}
 	return saved, tx.Commit()
 }
@@ -303,77 +312,30 @@ func (s *Store) ListStarredInstruments(ctx context.Context, userID string) ([]st
 	return isins, rows.Err()
 }
 
-func (s *Store) ListInstrumentExclusions(ctx context.Context) (map[string]bool, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT isin FROM instrument_exclusions`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	result := make(map[string]bool)
-	for rows.Next() {
-		var isin string
-		if err := rows.Scan(&isin); err != nil {
-			return nil, err
-		}
-		result[isin] = true
-	}
-	return result, rows.Err()
-}
-
-func (s *Store) SaveInstrumentExclusion(ctx context.Context, isin, reason string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO instrument_exclusions (isin, reason, checked_at) VALUES (?, ?, ?)
-		ON CONFLICT(isin) DO UPDATE SET reason=excluded.reason, checked_at=excluded.checked_at`,
-		strings.ToUpper(strings.TrimSpace(isin)), reason, time.Now().UTC().Format(time.RFC3339))
-	return err
-}
-
 func (s *Store) ListInstrumentsToEnrich(ctx context.Context, limit int) ([]portfolio.Instrument, error) {
 	if limit < 1 || limit > 50 {
 		return nil, errors.New("enrichment limit must be between 1 and 50")
 	}
-	instruments, err := s.ListInstrumentsForEnrichment(ctx, "missing")
-	if err != nil {
-		return nil, err
-	}
-	if len(instruments) > limit {
-		instruments = instruments[:limit]
-	}
-	return instruments, nil
+	return s.enrichmentQueue(ctx, "missing", limit)
 }
 
 func (s *Store) ListInstrumentsForEnrichment(ctx context.Context, mode string) ([]portfolio.Instrument, error) {
+	return s.enrichmentQueue(ctx, mode, -1)
+}
+
+func (s *Store) enrichmentQueue(ctx context.Context, mode string, limit int) ([]portfolio.Instrument, error) {
 	if mode != "missing" && mode != "oldest" && mode != "discover" {
 		return nil, errors.New("enrichment mode must be missing, discover, or oldest")
 	}
-	instruments, err := s.ListInstruments(ctx)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+instrumentSelectColumns+` FROM instruments i
+ LEFT JOIN instrument_starred s ON s.isin = i.isin AND s.user_id = ''
+ WHERE (? = 'oldest' OR data_status = 'catalog')
+ AND (last_refresh_attempt_at = '' OR julianday(last_refresh_attempt_at) <= julianday('now', '-5 minutes'))
+ ORDER BY (data_status = 'catalog') DESC, last_refresh_attempt_at, refreshed_at, i.isin LIMIT ?`, mode, limit)
 	if err != nil {
 		return nil, err
 	}
-	byISIN := make(map[string]portfolio.Instrument, len(instruments))
-	for _, instrument := range instruments {
-		byISIN[instrument.ISIN] = instrument
-	}
-	// Failed attempts stay pending, but cool down so another product can progress.
-	// Catalog sync timestamps never take priority over missing profile data.
-	rows, err := s.db.QueryContext(ctx, `SELECT isin FROM instruments
-		WHERE (? = 'oldest' OR data_status = 'catalog')
-		AND (last_refresh_attempt_at = '' OR julianday(last_refresh_attempt_at) <= julianday('now', '-5 minutes'))
-		ORDER BY (data_status = 'catalog') DESC, last_refresh_attempt_at, refreshed_at, isin`, mode)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var result []portfolio.Instrument
-	for rows.Next() {
-		var isin string
-		if err := rows.Scan(&isin); err != nil {
-			return nil, err
-		}
-		if instrument, ok := byISIN[isin]; ok {
-			result = append(result, instrument)
-		}
-	}
-	return result, rows.Err()
+	return collectInstruments(rows)
 }
 
 func (s *Store) RecordInstrumentRefreshAttempt(ctx context.Context, isin string) error {
@@ -388,7 +350,7 @@ func (s *Store) CountRefreshedToday(ctx context.Context) (int32, error) {
 }
 
 func (s *Store) NextInstrumentToRefresh(ctx context.Context) (*portfolio.Instrument, error) {
-	instruments, err := s.ListInstrumentsForEnrichment(ctx, "oldest")
+	instruments, err := s.enrichmentQueue(ctx, "oldest", 1)
 	if err != nil || len(instruments) == 0 {
 		return nil, err
 	}

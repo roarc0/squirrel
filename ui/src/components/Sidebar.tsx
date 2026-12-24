@@ -20,7 +20,6 @@ import {
 } from '@mantine/core';
 import {
   IconActivity,
-  IconAlertTriangle,
   IconBell,
   IconBellRinging,
   IconBriefcase,
@@ -33,7 +32,6 @@ import {
   IconEye,
   IconEyeOff,
   IconFileCertificate,
-  IconFlask,
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
   IconLogout,

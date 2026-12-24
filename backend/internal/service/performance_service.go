@@ -28,12 +28,8 @@ func (s *Server) GetInstrumentPerformance(ctx context.Context, req *connect.Requ
 	// All consumers, including backtests, must eventually refresh saved charts.
 	// A failed refresh remains an error; never silently present old data as current.
 	if errors.Is(err, store.ErrNotFound) || timestampErr != nil || time.Since(fetchedAt) >= 24*time.Hour {
-		points, fetchErr := s.justETF.FetchPerformance(ctx, isin)
-		if fetchErr != nil {
-			return nil, justETFConnectError(ctx, isin, fetchErr)
-		}
-		if saveErr := s.store.SavePerformance(ctx, isin, points); saveErr != nil {
-			return nil, connect.NewError(connect.CodeInternal, saveErr)
+		if err := s.refreshPerformance(ctx, isin); err != nil {
+			return nil, err
 		}
 		meta, err = s.store.GetPerformanceMeta(ctx, isin)
 		if err != nil {
@@ -59,21 +55,15 @@ func (s *Server) RefreshInstrumentPerformance(ctx context.Context, req *connect.
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid ISIN"))
 	}
 
-	points, err := s.justETF.FetchPerformance(ctx, isin)
-	if err != nil {
-		return nil, justETFConnectError(ctx, isin, err)
+	if err := s.refreshPerformance(ctx, isin); err != nil {
+		return nil, err
 	}
-
-	if err := s.store.SavePerformance(ctx, isin, points); err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-
 	meta, err := s.store.GetPerformanceMeta(ctx, isin)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
-	points, err = s.store.GetPerformance(ctx, isin)
+	points, err := s.store.GetPerformance(ctx, isin)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -82,6 +72,25 @@ func (s *Server) RefreshInstrumentPerformance(ctx context.Context, req *connect.
 		FetchedAt:  meta.FetchedAt,
 		PointCount: int32(meta.PointCount),
 	}), nil
+}
+
+func (s *Server) refreshPerformance(ctx context.Context, isin string) error {
+	result := s.providerRequests.DoChan("history:"+isin, func() (any, error) {
+		points, err := s.justETF.FetchPerformance(ctx, isin)
+		if err != nil {
+			return nil, justETFConnectError(ctx, isin, err)
+		}
+		if err = s.store.SavePerformance(ctx, isin, points); err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
+		return nil, nil
+	})
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case r := <-result:
+		return r.Err
+	}
 }
 
 func toProtoPerformancePoints(points []portfolio.PerformancePoint) []*portv1.PerformancePoint {

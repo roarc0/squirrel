@@ -14,6 +14,7 @@ import {
   TextInput,
   Tooltip,
 } from '@mantine/core';
+import { LastEdit } from '../../components/LastEdit';
 import { notifications } from '@mantine/notifications';
 import {
   IconChartPie,
@@ -154,6 +155,7 @@ export interface HoldingsSubtabProps {
   setSelectedAssetClass: (cls: string | null) => void;
   ready: boolean;
   onOpenDetail?: (isin: string) => void;
+  onUpdateValues: () => void;
   onAddInvestment: () => void;
   onEditInvestment: (holding: Holding) => void;
   onDeleteHolding: (holding: Holding) => void;
@@ -179,12 +181,13 @@ export function HoldingsSubtab({
   setSelectedAssetClass,
   ready,
   onOpenDetail,
+  onUpdateValues,
   onAddInvestment,
   onEditInvestment,
   onDeleteHolding,
   reload,
 }: HoldingsSubtabProps) {
-  const actualBPS = (holding: Holding) => holding.actual_bps;
+  const zeroCount = displayedHoldings.filter(h => h.value_minor === 0).length;
 
   const columns: DataColumn<Holding>[] = [
     { key: 'account', label: 'Account', sortable: true, render: holding => <><Text fw={650}>{holding.account_name}</Text><Text size="xs" c="dimmed">{holding.currency}</Text></> },
@@ -211,6 +214,7 @@ export function HoldingsSubtab({
               {holding.instrument_ticker && <TickerBadge ticker={holding.instrument_ticker} />}
               {isin && <ISINBadge isin={isin} />}
             </Group>
+            <LastEdit at={holding.updated_at} />
             {holding.notes && (
               <Group gap={4} align="center" wrap="nowrap">
                 <IconNotes size={13} color="var(--mantine-color-dimmed)" style={{ flexShrink: 0 }} />
@@ -225,7 +229,7 @@ export function HoldingsSubtab({
     },
     { key: 'type', label: 'Type', sortable: true, render: holding => <Chip>{instrumentLabels[holding.instrument_type ?? 'other']}</Chip> },
     { key: 'asset_class', label: 'Asset class', sortable: true, render: holding => <Chip>{label(holding.asset_class || 'other')}</Chip> },
-    { key: 'actual', label: 'Portfolio %', sortable: true, align: 'right', render: holding => <Text fw={650}>{percent(actualBPS(holding))}</Text> },
+    { key: 'actual', label: 'Portfolio %', sortable: true, align: 'right', render: holding => <Text fw={650}>{percent(holding.actual_bps)}</Text> },
     {
       key: 'value',
       label: 'Current value',
@@ -289,7 +293,7 @@ export function HoldingsSubtab({
     <>
       <SectionHeader
         title="Investments"
-        subtitle="Your actual holdings, values, performance, and current portfolio allocation."
+        subtitle={`Showing ${displayedHoldings.length} of ${activeHoldings.length} positions in active accounts${zeroCount ? ` · ${zeroCount} with zero value` : ''}`}
         actions={
           <Group gap="sm" align="center" wrap="wrap">
             <TextInput
@@ -321,6 +325,7 @@ export function HoldingsSubtab({
             <Button size="xs" variant={showTax ? 'light' : 'subtle'} color="gray" onClick={() => setShowTax(v => !v)}>
               {showTax ? 'Hide tax' : 'Show tax'}
             </Button>
+            <Button variant="light" onClick={onUpdateValues} disabled={!activeAccounts.length}>Update values</Button>
             <Button disabled={!ready} onClick={onAddInvestment}>Add investment</Button>
           </Group>
         }
@@ -332,7 +337,7 @@ export function HoldingsSubtab({
             <Card key={currency} withBorder className="section-card" p="md" radius="md">
               <Group justify="space-between" align="start">
                 <Box>
-                  <Text size="xs" c="dimmed">Visible investments · {currency}</Text>
+                  <Text size="xs" c="dimmed">Selected accounts · {currency}</Text>
                   <Text size="xl" fw={750}>{money(summary.value, currency)}</Text>
                 </Box>
                 <Text size="sm" c="dimmed">{summary.count} {summary.count === 1 ? 'investment' : 'investments'}</Text>
@@ -342,10 +347,11 @@ export function HoldingsSubtab({
                 <PerformanceResult value={summary.value} invested={summary.invested} currency={currency} />
               </Group>
               <Group justify="space-between" align="center" mt={3}>
-                <Text size="xs" c="dimmed">Weighted TER: <Text span fw={700} c="dimmed">{summary.value > 0 ? `${(summary.weightedTERNum / summary.value / 100).toFixed(2)}%` : '0.00%'}</Text></Text>
+                <Text size="xs" c="dimmed">Weighted TER: <Text span fw={700} c="dimmed">{summary.value > 0 ? `${(summary.weightedTERNum / summary.value / 100).toFixed(2)}%` : '—'}</Text></Text>
                 <Text size="xs" c="dimmed">Fee drag: <Text span fw={700} c="orange">-{money(summary.annualFeeDrag, currency)}/yr</Text></Text>
               </Group>
               <AllocationBar
+                currency={currency}
                 total={summary.value}
                 segments={[...summary.classes].map(([assetClass, value]) => ({ label: label(assetClass), value, key: assetClass }))}
                 selectedKey={selectedAssetClass}
@@ -379,7 +385,7 @@ export function HoldingsSubtab({
         </Group>
       )}
 
-      {!ready ? (
+      {!ready && !activeHoldings.length ? (
         <Empty title="Accounts and instruments required" text="Add an active account and an instrument before recording an investment." />
       ) : activeHoldings.length === 0 ? (
         <Empty title="No active investments" text="Add an investment or restore an archived account." />
@@ -411,7 +417,7 @@ export function HoldingsSubtab({
                     <Badge size="xs" variant="outline" color="teal">{accCurrency}</Badge>
                   </Group>
                   <Group gap="xl" align="baseline">
-                    {accValue > 0 && <Text size="sm" fw={700}>{money(accValue, accCurrency)}</Text>}
+                    <Text size="sm" fw={700}>{money(accValue, accCurrency)}</Text>
                     {accInvested > 0 && (
                       <Text size="xs" c={accGain >= 0 ? 'teal' : 'red'} fw={600}>
                         {accGain >= 0 ? '+' : ''}{(accGain / accInvested * 100).toFixed(1)}% P&L

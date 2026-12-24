@@ -62,10 +62,14 @@ func (s *Store) SaveMarketContext(ctx context.Context, market ecb.MarketContext)
 	return tx.Commit()
 }
 
+// These legacy series used the wrong benchmark or an indistinguishable fallback score.
+// Keep the original cache intact for recovery.
+const usableMarketSeries = "code NOT IN ('INFL_EXP_EUR_5Y5Y','REAL_RATE_EUR_10Y','VOLATILITY_VSTOXX','RECESSION_SCORE')"
+
 func (s *Store) ListMarketMetrics(ctx context.Context) ([]ecb.Metric, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT code, label, category, value, unit, observed_on, source_url, change_1y, distance_52w_high, sma_200
-		FROM market_metrics
+		FROM market_metrics WHERE `+usableMarketSeries+`
 		ORDER BY category, code
 	`)
 	if err != nil {
@@ -87,7 +91,7 @@ func (s *Store) ListMarketMetrics(ctx context.Context) ([]ecb.Metric, error) {
 func (s *Store) ListMarketObservations(ctx context.Context) ([]ecb.Observation, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT code, observed_on, value
-		FROM market_observations
+		FROM market_observations WHERE `+usableMarketSeries+`
 		ORDER BY observed_on ASC, code ASC
 	`)
 	if err != nil {

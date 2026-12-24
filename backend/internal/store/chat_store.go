@@ -31,7 +31,16 @@ type ChatSessionRecord struct {
 	MessageCount int                 `json:"message_count"`
 }
 
+type chatReader interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
 func (s *Store) ListChatSessions(ctx context.Context, userID string) ([]ChatSessionRecord, error) {
+	return listChatSessions(ctx, s.db, userID)
+}
+
+func listChatSessions(ctx context.Context, db chatReader, userID string) ([]ChatSessionRecord, error) {
 	query := `
 		SELECT s.id, s.user_id, s.title, s.created_at, s.updated_at, COUNT(m.id) as message_count
 		FROM chat_sessions s
@@ -40,7 +49,7 @@ func (s *Store) ListChatSessions(ctx context.Context, userID string) ([]ChatSess
 		GROUP BY s.id
 		ORDER BY s.updated_at DESC
 	`
-	rows, err := s.db.QueryContext(ctx, query, userID)
+	rows, err := db.QueryContext(ctx, query, userID)
 	if err != nil {
 		return nil, fmt.Errorf("query chat sessions: %w", err)
 	}
@@ -60,8 +69,12 @@ func (s *Store) ListChatSessions(ctx context.Context, userID string) ([]ChatSess
 }
 
 func (s *Store) GetChatSession(ctx context.Context, id string, userID string) (*ChatSessionRecord, error) {
+	return getChatSession(ctx, s.db, id, userID)
+}
+
+func getChatSession(ctx context.Context, db chatReader, id, userID string) (*ChatSessionRecord, error) {
 	var sRec ChatSessionRecord
-	err := s.db.QueryRowContext(ctx, `SELECT id, user_id, title, created_at, updated_at FROM chat_sessions WHERE id = ? AND user_id = ?`, id, userID).
+	err := db.QueryRowContext(ctx, `SELECT id, user_id, title, created_at, updated_at FROM chat_sessions WHERE id = ? AND user_id = ?`, id, userID).
 		Scan(&sRec.ID, &sRec.UserID, &sRec.Title, &sRec.CreatedAt, &sRec.UpdatedAt)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -70,7 +83,7 @@ func (s *Store) GetChatSession(ctx context.Context, id string, userID string) (*
 		return nil, fmt.Errorf("get chat session: %w", err)
 	}
 
-	rows, err := s.db.QueryContext(ctx, `SELECT id, session_id, user_id, role, content, timestamp, tool_calls_json, created_at FROM chat_messages WHERE session_id=? AND user_id=? ORDER BY created_at ASC`, id, userID)
+	rows, err := db.QueryContext(ctx, `SELECT id, session_id, user_id, role, content, timestamp, tool_calls_json, created_at FROM chat_messages WHERE session_id=? AND user_id=? ORDER BY created_at ASC`, id, userID)
 	if err != nil {
 		return nil, fmt.Errorf("query chat messages: %w", err)
 	}

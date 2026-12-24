@@ -42,8 +42,8 @@ func (c *Client) FetchMarketContext(ctx context.Context, observationCount int) (
 		}},
 
 		// 3. Inflation Expectations & Real Rates (FRED)
-		{"Euro 5Y5Y Inflation Expectation", func(ctx context.Context) (MarketContext, error) {
-			return fredClient.FetchSeries(ctx, FREDSeriesConfig{Code: "INFL_EXP_EUR_5Y5Y", FREDID: "T5YIFR", Label: "Euro Area 5Y5Y Inflation Expectation", Category: "inflation_expectations", Unit: "%"}, observationCount)
+		{"US 5Y5Y Inflation Expectation", func(ctx context.Context) (MarketContext, error) {
+			return fredClient.FetchSeries(ctx, FREDSeriesConfig{Code: "INFL_EXP_US_5Y5Y", FREDID: "T5YIFR", Label: "US 5Y5Y Inflation Expectation", Category: "inflation_expectations", Unit: "%"}, observationCount)
 		}},
 		{"US 5Y Breakeven Inflation", func(ctx context.Context) (MarketContext, error) {
 			return fredClient.FetchSeries(ctx, FREDSeriesConfig{Code: "INFL_EXP_US_5Y", FREDID: "T5YIE", Label: "US 5-Year Breakeven Inflation Rate", Category: "inflation_expectations", Unit: "%"}, observationCount)
@@ -73,12 +73,9 @@ func (c *Client) FetchMarketContext(ctx context.Context, observationCount int) (
 			return MarketContext{}, nil
 		}},
 
-		// 5. Volatility (FRED & Yahoo)
+		// 5. Volatility (FRED)
 		{"US VIX Volatility", func(ctx context.Context) (MarketContext, error) {
 			return fredClient.FetchSeries(ctx, FREDSeriesConfig{Code: "VOLATILITY_VIX", FREDID: "VIXCLS", Label: "CBOE Volatility Index (VIX)", Category: "volatility", Unit: "index"}, observationCount)
-		}},
-		{"European VSTOXX Volatility", func(ctx context.Context) (MarketContext, error) {
-			return equityClient.FetchIndexTrend(ctx, EquityIndexConfig{Code: "VOLATILITY_VSTOXX", Symbol: "^EVZ", FallbackSymbol: "^VIX", Label: "European / Euro Volatility Index", Category: "volatility", Unit: "index"})
 		}},
 
 		// 6. Equity Markets (Yahoo Finance)
@@ -97,7 +94,13 @@ func (c *Client) FetchMarketContext(ctx context.Context, observationCount int) (
 
 		// 7. Economic Cycle & Financial Conditions (FRED & RecessionDashboard)
 		{"Recession Dashboard", func(ctx context.Context) (MarketContext, error) {
-			return c.FetchRecessionDashboard(ctx, observationCount)
+			return c.FetchRecessionDashboard(ctx)
+		}},
+		{"Sahm Rule", func(ctx context.Context) (MarketContext, error) {
+			return fredClient.FetchSeries(ctx, FREDSeriesConfig{Code: "SAHM_RULE", FREDID: "SAHMREALTIME", Label: "Sahm Rule Real-Time Recession Indicator", Category: "economic_cycle", Unit: "%", SourceURL: "https://fred.stlouisfed.org/series/SAHMREALTIME"}, observationCount)
+		}},
+		{"US Recession Probability", func(ctx context.Context) (MarketContext, error) {
+			return fredClient.FetchSeries(ctx, FREDSeriesConfig{Code: "RECESSION_PROBABILITY", FREDID: "RECPROUSM156N", Label: "Smoothed U.S. Recession Probability", Category: "economic_cycle", Unit: "%", SourceURL: "https://fred.stlouisfed.org/series/RECPROUSM156N"}, observationCount)
 		}},
 		{"US Unemployment Rate", func(ctx context.Context) (MarketContext, error) {
 			return fredClient.FetchSeries(ctx, FREDSeriesConfig{Code: "UNEMPLOYMENT_US", FREDID: "UNRATE", Label: "US Civilian Unemployment Rate", Category: "economic_cycle", Unit: "%"}, observationCount)
@@ -116,8 +119,8 @@ func (c *Client) FetchMarketContext(ctx context.Context, observationCount int) (
 		}},
 
 		// 8. Commodities & FX (Yahoo & FRED)
-		{"Gold Spot Price", func(ctx context.Context) (MarketContext, error) {
-			return equityClient.FetchIndexTrend(ctx, EquityIndexConfig{Code: "COMMODITY_GOLD", Symbol: "GC=F", Label: "Gold Spot Price", Category: "commodities_fx", Unit: "USD/oz"})
+		{"Gold Futures", func(ctx context.Context) (MarketContext, error) {
+			return equityClient.FetchIndexTrend(ctx, EquityIndexConfig{Code: "COMMODITY_GOLD", Symbol: "GC=F", Label: "Gold Futures", Category: "commodities_fx", Unit: "USD/oz"})
 		}},
 		{"Brent Crude Oil", func(ctx context.Context) (MarketContext, error) {
 			return fredClient.FetchSeries(ctx, FREDSeriesConfig{Code: "COMMODITY_BRENT", FREDID: "DCOILBRENTEU", Label: "Brent Crude Oil Price", Category: "commodities_fx", Unit: "USD/bbl"}, observationCount)
@@ -158,37 +161,18 @@ func (c *Client) FetchMarketContext(ctx context.Context, observationCount int) (
 		}
 	}
 
-	// Derived Metric: EUR 10Y Real Rate
-	de10Y, okDE := metricMap["YIELD_10Y_DE"]
-	eaInfl, okInfl := metricMap["INFL_EXP_EUR_5Y5Y"]
-	if okDE && okInfl {
-		realYield := de10Y.Value - eaInfl.Value
-		result.Metrics = append(result.Metrics, Metric{
-			Code:       "REAL_RATE_EUR_10Y",
-			Label:      "Euro 10-Year Real Yield (Bund − 5Y5Y)",
-			Category:   "real_rates",
-			Value:      realYield,
-			Unit:       "%",
-			ObservedOn: de10Y.ObservedOn,
-			SourceURL:  de10Y.SourceURL,
-		})
-	}
-
 	// Derived Metric: Risk Sentiment Dashboard Score (0-100)
 	vix, okVIX := metricMap["VOLATILITY_VIX"]
 	hySpread, okHY := metricMap["CREDIT_SPREAD_US_HY"]
 	sp500, okSP := metricMap["EQUITY_SP500"]
 
-	if okVIX && okHY && okSP {
+	if okVIX && okHY && okSP && sp500.Distance52WHigh != nil {
 		vixScore := math.Max(0, math.Min(100, 100-(vix.Value-12)*2.5))
 		hyScore := math.Max(0, math.Min(100, 100-(hySpread.Value-2.5)*15))
-		drawdown := 0.0
-		if sp500.Distance52WHigh != nil {
-			drawdown = *sp500.Distance52WHigh
-		}
+		drawdown := *sp500.Distance52WHigh
 		ddScore := math.Max(0, math.Min(100, 100+drawdown*2.5))
 
-		compositeScore := math.Round((vixScore*0.4 + hyScore*0.4 + ddScore*0.2)*10) / 10
+		compositeScore := math.Round((vixScore*0.4+hyScore*0.4+ddScore*0.2)*10) / 10
 		result.Metrics = append(result.Metrics, Metric{
 			Code:       "RISK_SENTIMENT_SCORE",
 			Label:      "Global Market Risk Sentiment Index",

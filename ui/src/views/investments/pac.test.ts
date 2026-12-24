@@ -1,7 +1,7 @@
-import assert from 'node:assert/strict';
 import test from 'node:test';
-import { availablePacBps, availablePacPercent } from './pac.ts';
-import type { Holding } from '../api';
+import assert from 'node:assert/strict';
+import { availablePacBps, availablePacPercent, contributionCosts, monthlyAllocations } from './pac.ts';
+import type { Holding } from '../../api';
 
 test('available PAC percentage calculates unallocated budget correctly', () => {
   const dummyHoldings: Holding[] = [
@@ -75,4 +75,14 @@ test('available PAC percentage clamps at 0 if over-allocated', () => {
   ];
   assert.equal(availablePacBps(1, overAllocated), 0);
   assert.equal(availablePacPercent(1, overAllocated), 0);
+});
+
+test('monthly budgets determine weighted TER and residual cents stay within the account', () => {
+  const accounts = new Map([[1, { pac_amount_minor: 10000 }], [2, { pac_amount_minor: 90000 }], [3, { pac_amount_minor: 1 }]]);
+  const rows = [1, 2, 3, 4].map(id => ({ id, account_id: Math.min(id, 3), pac_bps: id < 3 ? 10000 : 5000 }));
+  const amounts = monthlyAllocations(rows.reverse(), accounts);
+  assert.deepEqual([...amounts.values()], [10000, 90000, 1, 0]);
+  assert.deepEqual(contributionCosts([1, 2].map(id => ({ itemMonthlyMinor: amounts.get(id)!, terBps: id === 1 ? 10 : 30 }))),
+    { allocated: 100000, weightedTER: 28, annualFees: 3360 });
+  assert.equal(monthlyAllocations([{id: 1, account_id: 1, pac_bps: 2500}], accounts).get(1), 2500);
 });

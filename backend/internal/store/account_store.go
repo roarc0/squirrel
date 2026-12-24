@@ -50,7 +50,7 @@ func (s *Store) SaveReferenceRate(ctx context.Context, rate portfolio.ReferenceR
 }
 
 func (s *Store) ListAccounts(ctx context.Context, userID string) ([]portfolio.Account, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, institution, account_type, preferred, archived, currency, balance_minor, tax_bps, annual_fee_minor, pac_amount_minor, COALESCE(notes, '') FROM accounts WHERE user_id=? ORDER BY archived, name, id`, userID)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, institution, account_type, preferred, archived, currency, balance_minor, tax_bps, annual_fee_minor, pac_amount_minor, COALESCE(notes, ''), updated_at FROM accounts WHERE user_id=? ORDER BY archived, name, id`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +59,7 @@ func (s *Store) ListAccounts(ctx context.Context, userID string) ([]portfolio.Ac
 	byID := make(map[int64]int)
 	for rows.Next() {
 		var account portfolio.Account
-		if err := rows.Scan(&account.ID, &account.Name, &account.Institution, &account.Type, &account.Preferred, &account.Archived, &account.Currency, &account.BalanceMinor, &account.TaxBPS, &account.AnnualFeeMinor, &account.PACAmountMinor, &account.Notes); err != nil {
+		if err := rows.Scan(&account.ID, &account.Name, &account.Institution, &account.Type, &account.Preferred, &account.Archived, &account.Currency, &account.BalanceMinor, &account.TaxBPS, &account.AnnualFeeMinor, &account.PACAmountMinor, &account.Notes, &account.UpdatedAt); err != nil {
 			return nil, err
 		}
 		accounts = append(accounts, account)
@@ -159,7 +159,11 @@ func (s *Store) SaveAccount(ctx context.Context, account *portfolio.Account, use
 			return err
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	account.UpdatedAt = now
+	return nil
 }
 
 func (s *Store) DeleteAccount(ctx context.Context, id int64, userID string) error {

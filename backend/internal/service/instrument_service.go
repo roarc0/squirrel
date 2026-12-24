@@ -151,7 +151,7 @@ func (s *Server) SyncInstrumentCatalog(ctx context.Context, req *connect.Request
 	if limit <= 0 {
 		limit = 4000
 	}
-	items, available, err := s.justETF.Catalog(ctx, limit)
+	items, available, received, err := s.justETF.Catalog(ctx, limit)
 	if err != nil {
 		return nil, justETFConnectError(ctx, "catalog sync", err)
 	}
@@ -159,7 +159,7 @@ func (s *Server) SyncInstrumentCatalog(ctx context.Context, req *connect.Request
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return connect.NewResponse(&portv1.SyncInstrumentCatalogResponse{Saved: int32(saved), Available: int32(available)}), nil
+	return connect.NewResponse(&portv1.SyncInstrumentCatalogResponse{Saved: int32(saved), Available: int32(available), Received: int32(received), Truncated: received < available}), nil
 }
 
 func (s *Server) StreamInstrumentCatalog(ctx context.Context, req *connect.Request[portv1.StreamInstrumentCatalogRequest], stream *connect.ServerStream[portv1.EnrichmentProgress]) error {
@@ -254,7 +254,11 @@ func (s *Server) CreateInstrument(ctx context.Context, req *connect.Request[port
 	if err := s.store.SaveInstrument(ctx, &inst); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	return connect.NewResponse(&portv1.CreateInstrumentResponse{Instrument: instrumentToProto(inst)}), nil
+	saved, err := s.store.GetInstrumentByIDForUser(ctx, inst.ID, auth.UserIDOrEmpty(ctx))
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return connect.NewResponse(&portv1.CreateInstrumentResponse{Instrument: instrumentToProto(saved)}), nil
 }
 
 func (s *Server) LookupInstrument(ctx context.Context, req *connect.Request[portv1.LookupInstrumentRequest]) (*connect.Response[portv1.LookupInstrumentResponse], error) {
@@ -265,21 +269,14 @@ func (s *Server) LookupInstrument(ctx context.Context, req *connect.Request[port
 	if query == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("lookup query is required"))
 	}
-	isin := query
-	if !portfolio.ValidISIN(query) {
-		results, err := s.justETF.Search(ctx, query)
-		if err != nil {
-			return nil, justETFConnectError(ctx, query, err)
-		}
-		if len(results) == 0 {
-			return nil, connect.NewError(connect.CodeNotFound, errors.New("no matching instrument found"))
-		}
-		isin = results[0].ISIN
+	isin, err := s.justETF.ResolveISIN(ctx, query)
+	if err != nil {
+		return nil, justETFConnectError(ctx, query, err)
 	}
 	if err := s.enrichInstrument(ctx, isin); err != nil {
 		return nil, justETFConnectError(ctx, isin, err)
 	}
-	saved, err := s.store.GetInstrumentByISIN(ctx, isin)
+	saved, err := s.store.GetInstrumentByISINForUser(ctx, isin, auth.UserIDOrEmpty(ctx))
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -290,24 +287,35 @@ func (s *Server) ImportInstruments(ctx context.Context, req *connect.Request[por
 	if err := s.requireAdmin(ctx); err != nil {
 		return nil, err
 	}
-	isins := req.Msg.Isins
-	var result []portfolio.Instrument
-	for _, raw := range isins {
+	seen := map[string]bool{}
+	var isins []string
+	for _, raw := range req.Msg.Isins {
 		isin := strings.ToUpper(strings.TrimSpace(raw))
 		if !portfolio.ValidISIN(isin) {
 			return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid ISIN %q", raw))
 		}
+		if !seen[isin] {
+			isins = append(isins, isin)
+			seen[isin] = true
+		}
+	}
+	result := &portv1.ImportInstrumentsResponse{}
+	for i, isin := range isins {
 		res, err := s.LookupInstrument(ctx, connect.NewRequest(&portv1.LookupInstrumentRequest{Query: isin}))
 		if err != nil {
-			return nil, err
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if errors.Is(err, justetf.ErrRateLimited) {
+				result.FailedIsins = append(result.FailedIsins, isins[i:]...)
+				break
+			}
+			result.FailedIsins = append(result.FailedIsins, isin)
+			continue
 		}
-		result = append(result, instrumentFromProto(res.Msg.Instrument))
+		result.Instruments = append(result.Instruments, res.Msg.Instrument)
 	}
-	pbInstruments := make([]*portv1.Instrument, len(result))
-	for i, inst := range result {
-		pbInstruments[i] = instrumentToProto(inst)
-	}
-	return connect.NewResponse(&portv1.ImportInstrumentsResponse{Instruments: pbInstruments}), nil
+	return connect.NewResponse(result), nil
 }
 
 func (s *Server) DeleteInstrument(ctx context.Context, req *connect.Request[portv1.DeleteInstrumentRequest]) (*connect.Response[portv1.DeleteInstrumentResponse], error) {
@@ -329,11 +337,11 @@ func (s *Server) StarInstrument(ctx context.Context, req *connect.Request[portv1
 }
 
 func (s *Server) GetInstrumentAlternatives(ctx context.Context, req *connect.Request[portv1.GetInstrumentAlternativesRequest]) (*connect.Response[portv1.GetInstrumentAlternativesResponse], error) {
-	inst, err := s.store.GetInstrumentByID(ctx, req.Msg.Id)
+	inst, err := s.store.GetInstrumentByIDForUser(ctx, req.Msg.Id, auth.UserIDOrEmpty(ctx))
 	if err != nil {
 		return nil, connect.NewError(connect.CodeNotFound, err)
 	}
-	instruments, err := s.store.ListInstruments(ctx)
+	instruments, err := s.store.ListInstrumentsForUser(ctx, auth.UserIDOrEmpty(ctx))
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -350,7 +358,7 @@ func (s *Server) RankInstruments(ctx context.Context, req *connect.Request[portv
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("criteria is required"))
 	}
 	criteria := rankCriteriaFromProto(req.Msg.Criteria)
-	instruments, err := s.store.ListInstruments(ctx)
+	instruments, err := s.store.ListInstrumentsForUser(ctx, auth.UserIDOrEmpty(ctx))
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -400,9 +408,17 @@ func (s *Server) handleReclassifyInstruments(w http.ResponseWriter, r *http.Requ
 	})
 }
 
-
-
 func (s *Server) enrichInstrument(ctx context.Context, isin string) error {
+	result := s.providerRequests.DoChan(isin, func() (any, error) { return nil, s.refreshProfile(ctx, isin) })
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case r := <-result:
+		return r.Err
+	}
+}
+
+func (s *Server) refreshProfile(ctx context.Context, isin string) error {
 	existing, err := s.store.GetInstrumentByISIN(ctx, isin)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return err
@@ -410,14 +426,9 @@ func (s *Server) enrichInstrument(ctx context.Context, isin string) error {
 	if err := s.store.RecordInstrumentRefreshAttempt(ctx, isin); err != nil {
 		return err
 	}
-	profile, err := s.justETF.Lookup(ctx, isin)
+	profile, err := s.justETF.RefreshProfile(ctx, isin, existing)
 	if err != nil {
 		return err
-	}
-	if !profile.UCITS {
-		if saveErr := s.store.SaveInstrumentExclusion(ctx, isin, "non_ucits"); saveErr != nil {
-			slog.WarnContext(ctx, "failed to record non-UCITS exclusion", "isin", isin, "error", saveErr)
-		}
 	}
 	if existing.ID > 0 {
 		profile.ID = existing.ID
@@ -439,13 +450,9 @@ func (s *Server) enrichInstrument(ctx context.Context, isin string) error {
 		if profile.InceptionDate == "" && existing.InceptionDate != "" {
 			profile.InceptionDate = existing.InceptionDate
 		}
-		if profile.TERBPS == 0 && existing.TERBPS > 0 {
-			profile.TERBPS = existing.TERBPS
-		}
 		if profile.FundSizeMillion == 0 && existing.FundSizeMillion > 0 {
 			profile.FundSizeMillion = existing.FundSizeMillion
 		}
-		profile.Starred = existing.Starred
 	}
 	return s.store.SaveInstrument(ctx, &profile)
 }

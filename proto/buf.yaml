@@ -6,3 +6,8 @@ lint:
     - STANDARD
   except:
     - FIELD_NOT_REQUIRED
+    # Existing Connect paths and MCP allowlist use /v1.Service/Method.
+    - PACKAGE_VERSION_SUFFIX
+  ignore_only:
+    RPC_RESPONSE_STANDARD_NAME:
+      - v1/instrument.proto

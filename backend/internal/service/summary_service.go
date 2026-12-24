@@ -37,13 +37,6 @@ func (s *Server) GetSummary(ctx context.Context, req *connect.Request[portv1.Get
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	activeAccounts := make(map[int64]bool, len(accounts))
-	for _, account := range accounts {
-		activeAccounts[account.ID] = !account.Archived
-	}
-	holdings = slices.DeleteFunc(holdings, func(holding portfolio.Holding) bool {
-		return !activeAccounts[holding.AccountID]
-	})
 	instruments, err := s.store.ListInstruments(ctx)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -126,15 +119,25 @@ func (s *Server) GetSummary(ctx context.Context, req *connect.Request[portv1.Get
 		return cmp.Compare(a.Currency, b.Currency)
 	})
 
-	var targetCashMinor int64
+	profile, err := s.store.GetProfile(ctx, auth.UserIDOrEmpty(ctx))
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	targetCashMinor := profile.MonthlyExpensesMinor * int64(profile.ReserveMonths)
+	source := "expenses"
+	if profile.EmergencyGoalMinor > 0 {
+		targetCashMinor = profile.EmergencyGoalMinor
+		source = "goal"
+	}
 	if req.Msg.TargetCashMinor != nil {
 		targetCashMinor = *req.Msg.TargetCashMinor
-	} else {
-		profile, err := s.store.GetProfile(ctx, auth.UserIDOrEmpty(ctx))
-		if err != nil {
-			return nil, connect.NewError(connect.CodeInternal, err)
+		if targetCashMinor < 0 || targetCashMinor > 120_000_000_000_000 {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid reserve target"))
 		}
-		targetCashMinor = profile.MonthlyExpensesMinor * int64(profile.ReserveMonths)
+		source = "override"
+	}
+	if targetCashMinor == 0 {
+		source = "unavailable"
 	}
 
 	rawDiagnostics := portfolio.EvaluateDiagnostics(accounts, holdings, instruments, s.baseCurrency, targetCashMinor, time.Now())
@@ -154,9 +157,12 @@ func (s *Server) GetSummary(ctx context.Context, req *connect.Request[portv1.Get
 
 	return connect.NewResponse(&portv1.GetSummaryResponse{
 		Summary: &portv1.Summary{
-			BaseCurrency: s.baseCurrency,
-			Currencies:   result,
-			Diagnostics:  pbDiagnostics,
+			BaseCurrency:         s.baseCurrency,
+			ReserveTargetMinor:   targetCashMinor,
+			MonthlyExpensesMinor: profile.MonthlyExpensesMinor,
+			ReserveSource:        source,
+			Currencies:           result,
+			Diagnostics:          pbDiagnostics,
 		},
 	}), nil
 }

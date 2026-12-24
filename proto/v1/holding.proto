@@ -34,7 +34,7 @@ message Holding {
   int64 tax_bps = 13;
   reserved 14;
   reserved "planned_bps";
-  // Calculated actual weight of this holding relative to total currency wealth in basis points.
+  // Calculated actual weight of this holding relative to active holdings in the same currency in basis points.
   int64 actual_bps = 15;
   // Total Expense Ratio (TER) of the instrument in basis points (e.g. 20 bps = 0.20%).
   int64 ter_bps = 16;
@@ -44,8 +44,10 @@ message Holding {
   int64 pac_bps = 18;
   // PAC deposit frequency (e.g. "monthly", "weekly", "biweekly", "quarterly").
   string pac_frequency = 19;
-  // User strategic notes and context explaining the role of this holding to the AI Assistant.
+  // Private user notes.
   string notes = 20;
+  // Server time of the last record edit, including metadata changes (RFC 3339).
+  string updated_at = 21;
 }
 
 message ListHoldingsRequest {

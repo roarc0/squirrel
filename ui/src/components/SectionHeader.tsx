@@ -15,7 +15,7 @@ export function SectionHeader({
   order?: 2 | 3;
 }) {
   return (
-    <Group justify="space-between" align="center" mb="sm" wrap="nowrap">
+    <Group justify="space-between" align="center" mb="sm">
       <Stack gap={2}>
         <Group gap="xs" align="center">
           {typeof title === 'string' ? <Title order={order}>{title}</Title> : title}

@@ -20,19 +20,17 @@ import {
   Text,
   TextInput,
   Textarea,
-  Title,
   useCombobox,
 } from '@mantine/core';
-import { IconPencil, IconTrash, IconCopy, IconCamera, IconRepeat, IconPlus } from '@tabler/icons-react';
-import type { Account, Holding, Instrument } from '../api';
-import { AllocationBar } from '../components/AllocationBar';
-import { Chip } from '../components/Chip';
-import { Empty } from '../components/Empty';
-import { money, percent } from '../utils/format';
-import { useConfirmDelete } from '../components/ConfirmDeleteModal';
-import { ViewShell } from '../components/ViewShell';
-import { SectionHeader } from '../components/SectionHeader';
-import { getProfile, updateProfile, useProfile } from '../hooks/useProfile';
+import { IconPencil, IconTrash, IconCopy, IconPlus } from '@tabler/icons-react';
+import { AllocationBar } from '../../components/AllocationBar';
+import { Chip } from '../../components/Chip';
+import { Empty } from '../../components/Empty';
+import { money, percent } from '../../utils/format';
+import { useConfirmDelete } from '../../components/ConfirmDeleteModal';
+import { ViewShell } from '../../components/ViewShell';
+import { SectionHeader } from '../../components/SectionHeader';
+import { getProfile, updateProfile, useProfile } from '../../hooks/useProfile';
 
 export type DraftAllocation = {
   instrument_id?: number;
@@ -90,7 +88,7 @@ const DEFAULT_PRESETS: DraftPortfolio[] = [
 
 function getStoredDrafts(): DraftPortfolio[] {
   try {
-    const raw = getProfile().draft_portfolios_json || localStorage.getItem('squirrel.draftPortfolios');
+    const raw = getProfile().draft_portfolios_json;
     if (!raw) return DEFAULT_PRESETS;
     const custom = JSON.parse(raw);
     return [...DEFAULT_PRESETS, ...custom];
@@ -102,11 +100,6 @@ function getStoredDrafts(): DraftPortfolio[] {
 function saveCustomDrafts(drafts: DraftPortfolio[]) {
   const customOnly = drafts.filter(d => !d.id.startsWith('preset-'));
   const persisted = JSON.stringify(customOnly);
-  try {
-    localStorage.setItem('squirrel.draftPortfolios', persisted);
-  } catch {
-    /* optional */
-  }
   updateProfile({ draft_portfolios_json: persisted });
 }
 
@@ -134,17 +127,7 @@ function PortfolioOptionContent({ draft }: { draft: DraftPortfolio }) {
   );
 }
 
-export function DraftPortfoliosView({
-  holdings,
-  instruments,
-  accounts: _accounts,
-  reload: _reload,
-}: {
-  holdings: Holding[];
-  instruments: Instrument[];
-  accounts: Account[];
-  reload: () => Promise<void>;
-}) {
+export function DraftPortfoliosView() {
   const [profile] = useProfile();
   const [drafts, setDrafts] = useState<DraftPortfolio[]>(getStoredDrafts);
   const [selectedId, setSelectedId] = useState<string>(DEFAULT_PRESETS[0].id);
@@ -165,37 +148,6 @@ export function DraftPortfoliosView({
   const combobox = useCombobox({ onDropdownClose: () => combobox.resetSelectedOption() });
 
   const activeDraft = drafts.find(d => d.id === selectedId) || drafts[0];
-
-  const handleSnapshotCurrentHoldings = () => {
-    const instMap = new Map<number, Instrument>(instruments.map(i => [i.id, i]));
-    const allocations: DraftAllocation[] = holdings.map(h => {
-      const inst = instMap.get(h.instrument_id);
-      return {
-        instrument_id: h.instrument_id,
-        isin: h.instrument_isin,
-        name: h.instrument_name || inst?.name || `Instrument #${h.instrument_id}`,
-        asset_class: h.asset_class || inst?.asset_class || 'other',
-        ter_bps: inst?.ter_bps ?? h.ter_bps ?? 0,
-        target_pct: h.actual_bps ? h.actual_bps / 100 : 0,
-        pac_share_pct: h.pac_bps ? h.pac_bps / 100 : 0,
-      };
-    });
-
-    const newDraft: DraftPortfolio = {
-      id: `draft-${Date.now()}`,
-      name: `Snapshot ${new Date().toLocaleDateString()} (${holdings.length} holdings)`,
-      description: 'Snapshot of active real holdings target weights.',
-      updatedAt: new Date().toISOString().slice(0, 10),
-      allocations,
-    };
-
-    const next = [...drafts, newDraft];
-    setDrafts(next);
-    saveCustomDrafts(next);
-    setSelectedId(newDraft.id);
-    setSuccess('Saved current holdings as a new Draft Portfolio!');
-    setTimeout(() => setSuccess(''), 3500);
-  };
 
   const handleCreateNew = () => {
     const newDraft: DraftPortfolio = {
@@ -277,7 +229,7 @@ export function DraftPortfoliosView({
         subtitle="Select a classic model portfolio or experiment with custom target allocations."
         badge={<Badge color="violet" variant="light">Sandbox</Badge>}
         actions={
-          <Group gap="xs" align="center" wrap="nowrap">
+          <Group gap="xs" align="center">
             <Combobox
               store={combobox}
               onOptionSubmit={val => { setSelectedId(val); combobox.closeDropdown(); }}
@@ -422,6 +374,7 @@ export function DraftPortfoliosView({
               <Text size="xs" c="dimmed">{activeDraft.allocations.length} Allocation Targets</Text>
             </Group>
 
+            <Table.ScrollContainer minWidth={560}>
             <Table verticalSpacing="xs">
               <Table.Thead>
                 <Table.Tr>
@@ -453,6 +406,7 @@ export function DraftPortfoliosView({
                 ))}
               </Table.Tbody>
             </Table>
+            </Table.ScrollContainer>
           </Paper>
 
           <Card className="metric" p="lg" radius="lg">

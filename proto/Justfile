@@ -1,6 +1,6 @@
 default: generate
 
 generate:
-	rm -rf gen
+	@test -x ../tmp/protoc-gen-go && test -x ../tmp/protoc-gen-connect-go && test -x ../ui/node_modules/.bin/protoc-gen-es || (echo "Run just bootstrap from the repository root" >&2; exit 1)
 	buf build -o ../backend/internal/mcp/proto_image.binpb
 	buf generate

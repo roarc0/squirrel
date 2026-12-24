@@ -2,11 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Anchor, Badge, Card, Group, Loader, Paper, Progress, SegmentedControl, SimpleGrid, Slider, Stack, Table, Text } from '@mantine/core';
 import { IconAdjustmentsHorizontal, IconAlertTriangle, IconGlobe, IconWorldLatitude } from '@tabler/icons-react';
 
-import { getGeoRadar, type GeoRadarResult } from '../api';
-import { SectionHeader } from '../components/SectionHeader';
-import { ViewShell } from '../components/ViewShell';
-import { chipColor } from '../utils/visual';
-import { money } from '../utils/format';
+import { getGeoRadar, type GeoRadarResult } from './geoRadar';
+import { chipColor } from '../../utils/visual';
+import { money } from '../../utils/format';
 
 export function GeoRadarSection() {
   const [data, setData] = useState<GeoRadarResult | null>(null);
@@ -273,17 +271,5 @@ export function GeoRadarSection() {
         </Stack>
       )}
     </Stack>
-  );
-}
-
-export function GeoRadarView() {
-  return (
-    <ViewShell>
-      <SectionHeader
-        title="Geographic & Currency Risk Radar"
-        subtitle="Published country and sector weights where available, with estimated currency exposure and unmapped portions shown separately."
-      />
-      <GeoRadarSection />
-    </ViewShell>
   );
 }

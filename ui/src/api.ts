@@ -47,25 +47,6 @@ export type ReferenceRate = {
   updated_at?: string;
 };
 
-export type MarketMetric = {
-  code: string;
-  label: string;
-  category: string;
-  value: number;
-  unit: string;
-  observed_on: string;
-  source_url: string;
-  change_1y?: number;
-  distance_52w_high?: number;
-  sma_200?: number;
-};
-
-export type MarketObservation = { code: string; observed_on: string; value: number };
-
-export type InflationRange = '1y' | '3y' | '5y' | 'max';
-
-export type MarketContext = { metrics: MarketMetric[]; observations: MarketObservation[]; warnings: string[] };
-
 function protoToReferenceRate(rate: any): ReferenceRate {
   return {
     code: rate.code,
@@ -107,6 +88,7 @@ export type Account = {
   total_assets_minor: number;
   pac_amount_minor?: number;
   notes?: string;
+  updated_at?: string;
 };
 
 export type CurrencySummary = {
@@ -135,6 +117,9 @@ export type Diagnostic = {
 
 export type Summary = {
   base_currency: string;
+  reserve_target_minor: number;
+  monthly_expenses_minor: number;
+  reserve_source: string;
   currencies: CurrencySummary[];
   diagnostics?: Diagnostic[];
 };
@@ -197,6 +182,7 @@ export type Holding = {
   pac_bps?: number;
   pac_frequency?: string;
   notes?: string;
+  updated_at?: string;
 };
 
 export type Snapshot = {
@@ -269,6 +255,7 @@ function protoToAccount(a: any): Account {
     total_assets_minor: num(a.totalAssetsMinor),
     pac_amount_minor: num(a.pacAmountMinor),
     notes: optStr(a.notes),
+    updated_at: optStr(a.updatedAt),
   };
 }
 
@@ -326,6 +313,7 @@ function protoToHolding(h: any): Holding {
     pac_bps: num(h.pacBps),
     pac_frequency: optStr(h.pacFrequency) ?? 'monthly',
     notes: optStr(h.notes),
+    updated_at: optStr(h.updatedAt),
   };
 }
 
@@ -348,6 +336,9 @@ function protoToSnapshot(s: any): Snapshot {
 export async function getSummary(): Promise<Summary> {
   const res = await summaryClient.getSummary({});
   return {
+    reserve_target_minor: Number(res.summary?.reserveTargetMinor ?? 0),
+    monthly_expenses_minor: Number(res.summary?.monthlyExpensesMinor ?? 0),
+    reserve_source: res.summary?.reserveSource ?? 'unavailable',
     base_currency: res.summary?.baseCurrency ?? 'EUR',
     currencies: (res.summary?.currencies ?? []).map((c: any) => ({
       currency: c.currency,
@@ -498,8 +489,8 @@ export async function listSnapshots(sort?: string): Promise<Snapshot[]> {
   return (res.snapshots ?? []).map(protoToSnapshot);
 }
 
-export async function createSnapshot(observedOn: string): Promise<void> {
-  await snapshotClient.createSnapshot({ observedOn });
+export async function createSnapshot(observedOn: string, replaceId: number): Promise<void> {
+  await snapshotClient.createSnapshot({ observedOn, replaceId: BigInt(replaceId) });
 }
 
 export async function updateSnapshot(id: number | bigint, data: Partial<Snapshot>): Promise<Snapshot> {
@@ -515,8 +506,8 @@ export async function updateSnapshot(id: number | bigint, data: Partial<Snapshot
   return protoToSnapshot(res.snapshot);
 }
 
-export async function deleteSnapshot(id: number | bigint): Promise<void> {
-  await snapshotClient.deleteSnapshot({ id: BigInt(id) });
+export async function deleteSnapshot(id: number | bigint, allCurrencies: boolean): Promise<void> {
+  await snapshotClient.deleteSnapshot({ id: BigInt(id), allCurrencies });
 }
 
 // Instruments
@@ -535,14 +526,12 @@ export async function lookupInstrument(query: string): Promise<Instrument> {
   return protoToInstrument(res.instrument);
 }
 
-export async function importInstruments(isins: string[]): Promise<Instrument[]> {
-  const res = await instrumentClient.importInstruments({ isins });
-  return (res.instruments ?? []).map(protoToInstrument);
+export async function importInstruments(isins: string[]) {
+  return instrumentClient.importInstruments({ isins });
 }
 
-export async function syncInstrumentCatalog(limit = 4000): Promise<{ saved: number; available: number }> {
-  const res = await instrumentClient.syncInstrumentCatalog({ limit });
-  return { saved: res.saved, available: res.available };
+export async function syncInstrumentCatalog(limit = 4000) {
+  return instrumentClient.syncInstrumentCatalog({ limit });
 }
 
 export async function enrichInstrumentCatalog(limit = 20): Promise<{ enriched: number; failed: number }> {
@@ -607,40 +596,18 @@ export async function refreshReferenceRates(): Promise<ReferenceRate[]> {
   return (res.rates ?? []).map(protoToReferenceRate);
 }
 
-export async function getMarketContext(inflationRange: InflationRange = '1y', forceRefresh = false): Promise<MarketContext> {
-  const res = await rateClient.getMarketContext({ inflationRange, forceRefresh });
-  return {
-    metrics: (res.metrics ?? []).map((metric: any) => ({
-      code: metric.code,
-      label: metric.label,
-      category: metric.category,
-      value: Number(metric.value),
-      unit: metric.unit,
-      observed_on: metric.observedOn,
-      source_url: metric.sourceUrl,
-      change_1y: metric.change_1y ?? metric.change1Y,
-      distance_52w_high: metric.distance_52w_high ?? metric.distance52WHigh,
-      sma_200: metric.sma_200 ?? metric.sma200,
-    })),
-    observations: (res.observations ?? []).map((observation: any) => ({
-      code: observation.code,
-      observed_on: observation.observedOn,
-      value: Number(observation.value),
-    })),
-    warnings: res.warnings ?? [],
-  };
-}
-
 export async function updateSituation(params: {
   accountUpdates: { accountId: bigint; balanceMinor: bigint }[];
   holdingUpdates: { holdingId: bigint; valueMinor: bigint; investedMinor?: bigint }[];
   saveSnapshot: boolean;
+  replaceId: number;
   observedOn?: string;
 }): Promise<boolean> {
   const res = await snapshotClient.updateSituation({
     accountUpdates: params.accountUpdates.map(u => ({ accountId: u.accountId, balanceMinor: u.balanceMinor })),
     holdingUpdates: params.holdingUpdates.map(u => ({ holdingId: u.holdingId, valueMinor: u.valueMinor, investedMinor: u.investedMinor })),
     saveSnapshot: params.saveSnapshot,
+    replaceId: BigInt(params.replaceId),
     observedOn: params.observedOn,
   });
   return Boolean(res.snapshotSaved);
@@ -651,267 +618,9 @@ export async function exportBackup(): Promise<{ data: Uint8Array; filename: stri
   return { data: res.backupData, filename: res.filename || 'squirrel-backup.json' };
 }
 
-export async function restoreBackup(fileBytes: Uint8Array): Promise<{ success: boolean; message: string }> {
-  const res = await systemClient.restoreBackup({ backupData: fileBytes });
+export async function restoreBackup(fileBytes: Uint8Array, confirmEmpty: boolean): Promise<{ success: boolean; message: string }> {
+  const res = await systemClient.restoreBackup({ backupData: fileBytes, confirmEmpty });
   return { success: Boolean(res.success), message: res.message || 'Restored successfully' };
-}
-
-export type AIModelInfo = {
-  id: string;
-  name: string;
-  filename: string;
-  size_bytes: number;
-  is_downloaded: boolean;
-  source_url: string;
-  description: string;
-  download_percent: number;
-  is_downloading: boolean;
-};
-
-export async function listAIModels(): Promise<AIModelInfo[]> {
-  const res = await systemClient.listAIModels({});
-  return (res.models ?? []).map((m: any) => ({
-    id: m.id,
-    name: m.name,
-    filename: m.filename,
-    size_bytes: Number(m.sizeBytes ?? 0),
-    is_downloaded: Boolean(m.isDownloaded),
-    source_url: m.sourceUrl ?? '',
-    description: m.description ?? '',
-    download_percent: Number(m.downloadPercent ?? 0),
-    is_downloading: Boolean(m.isDownloading),
-  }));
-}
-
-export async function downloadAIModel(modelName: string): Promise<{ success: boolean; message: string; modelId: string }> {
-  const res = await systemClient.downloadAIModel({ modelName });
-  return {
-    success: Boolean(res.success),
-    message: res.message ?? '',
-    modelId: res.modelId ?? '',
-  };
-}
-
-export type OllamaModelInfo = {
-  name: string;
-  size_bytes: number;
-  modified_at: string;
-};
-
-export async function listOllamaModels(endpoint: string): Promise<OllamaModelInfo[]> {
-  const res = await systemClient.listOllamaModels({ endpoint });
-  return (res.models ?? []).map((m: any) => ({
-    name: m.name,
-    size_bytes: Number(m.sizeBytes ?? 0),
-    modified_at: m.modifiedAt ?? '',
-  }));
-}
-
-export async function loadOllamaModel(endpoint: string, model: string, contextSize: number): Promise<{ success: boolean; message: string }> {
-  const res = await systemClient.loadOllamaModel({ endpoint, model, contextSize });
-  return {
-    success: Boolean(res.success),
-    message: res.message ?? '',
-  };
-}
-
-export async function restartLocalServer(modelFilename: string, contextSize: number, port?: number): Promise<{ success: boolean; message: string; actualNCtx: number }> {
-  const res = await systemClient.restartLocalServer({ modelFilename, contextSize, port: port ?? 8080 });
-  return {
-    success: Boolean(res.success),
-    message: res.message ?? '',
-    actualNCtx: Number(res.actualNCtx ?? 0),
-  };
-}
-
-export type StreamChatChunk = {
-  deltaText: string;
-  isMcpToolCall: boolean;
-  toolName: string;
-  toolArgsJson: string;
-  toolResultJson: string;
-  done: boolean;
-  actualNCtx: number;
-};
-
-export async function* streamChat(
-  req: {
-    provider: string;
-    endpoint: string;
-    model: string;
-    apiKey: string;
-    contextSize?: number;
-    messages: { role: string; content: string }[];
-    portfolioContextJson: string;
-    sessionId?: string;
-  },
-  options?: { signal?: AbortSignal }
-): AsyncIterable<StreamChatChunk> {
-  const stream = systemClient.streamChat(
-    {
-      provider: req.provider,
-      endpoint: req.endpoint,
-      model: req.model,
-      apiKey: req.apiKey,
-      contextSize: req.contextSize ? req.contextSize : 16384,
-      messages: req.messages.map(m => ({ role: m.role, content: m.content })),
-      portfolioContextJson: req.portfolioContextJson,
-      sessionId: req.sessionId ?? '',
-    },
-    options
-  );
-
-  for await (const chunk of stream) {
-    if (chunk.errorMessage) {
-      throw new Error(chunk.errorMessage);
-    }
-    yield {
-      deltaText: chunk.deltaText ?? '',
-      isMcpToolCall: Boolean(chunk.isMcpToolCall),
-      toolName: chunk.toolName ?? '',
-      toolArgsJson: chunk.toolArgsJson ?? '',
-      toolResultJson: chunk.toolResultJson ?? '',
-      done: Boolean(chunk.done),
-      actualNCtx: Number(chunk.actualNCtx ?? 0),
-    };
-  }
-}
-
-export async function stopChatSession(sessionId: string): Promise<boolean> {
-  const res = await systemClient.stopChatSession({ sessionId });
-  return Boolean(res.success);
-}
-
-export async function getChatStatus(sessionId: string): Promise<{ isGenerating: boolean; sessionId: string; actualNCtx: number }> {
-  const res = await systemClient.getChatStatus({ sessionId });
-  return {
-    isGenerating: Boolean(res.isGenerating),
-    sessionId: res.sessionId ?? '',
-    actualNCtx: Number(res.actualNCtx ?? 0),
-  };
-}
-
-export type ChatMessageData = {
-  id: string;
-  role: string;
-  content: string;
-  timestamp: string;
-  tool_calls_json?: string;
-};
-
-export type ChatSessionData = {
-  id: string;
-  title: string;
-  created_at: string;
-  updated_at: string;
-  messages: ChatMessageData[];
-  message_count: number;
-};
-
-export async function listChatSessions(): Promise<ChatSessionData[]> {
-  const res = await systemClient.listChatSessions({});
-  return ((res.sessions as any[]) ?? []).map(s => ({
-    id: s.id ?? '',
-    title: s.title ?? 'New Conversation',
-    created_at: s.createdAt ?? '',
-    updated_at: s.updatedAt ?? '',
-    messages: ((s.messages as any[]) ?? []).map(m => ({
-      id: m.id ?? '',
-      role: m.role ?? '',
-      content: m.content ?? '',
-      timestamp: m.timestamp ?? '',
-      tool_calls_json: m.toolCallsJson ?? '',
-    })),
-    message_count: Number(s.messageCount ?? 0),
-  }));
-}
-
-export async function getChatSession(id: string): Promise<ChatSessionData | null> {
-  const res = await systemClient.getChatSession({ id });
-  if (!res.session) return null;
-  const s = res.session as any;
-  return {
-    id: s.id ?? '',
-    title: s.title ?? 'New Conversation',
-    created_at: s.createdAt ?? '',
-    updated_at: s.updatedAt ?? '',
-    messages: ((s.messages as any[]) ?? []).map(m => ({
-      id: m.id ?? '',
-      role: m.role ?? '',
-      content: m.content ?? '',
-      timestamp: m.timestamp ?? '',
-      tool_calls_json: m.toolCallsJson ?? '',
-    })),
-    message_count: Number(s.messageCount ?? 0),
-  };
-}
-
-export async function saveChatSession(id: string, title: string, messages: ChatMessageData[]): Promise<ChatSessionData | null> {
-  const res = await systemClient.saveChatSession({
-    id,
-    title,
-    messages: messages.map(m => ({
-      id: m.id,
-      role: m.role,
-      content: m.content,
-      timestamp: m.timestamp,
-      toolCallsJson: m.tool_calls_json ?? '',
-    })),
-  });
-  if (!res.session) return null;
-  const s = res.session as any;
-  return {
-    id: s.id ?? '',
-    title: s.title ?? 'New Conversation',
-    created_at: s.createdAt ?? '',
-    updated_at: s.updatedAt ?? '',
-    messages: ((s.messages as any[]) ?? []).map(m => ({
-      id: m.id ?? '',
-      role: m.role ?? '',
-      content: m.content ?? '',
-      timestamp: m.timestamp ?? '',
-      tool_calls_json: m.toolCallsJson ?? '',
-    })),
-    message_count: Number(s.messageCount ?? 0),
-  };
-}
-
-export async function deleteChatSession(id: string): Promise<boolean> {
-  const res = await systemClient.deleteChatSession({ id });
-  return Boolean(res.success);
-}
-
-export type AIConfigResponse = {
-  provider: string;
-  endpoint: string;
-  model: string;
-  context_size: number;
-  has_api_key: boolean;
-};
-
-export async function getAIConfig(): Promise<AIConfigResponse> {
-  const res = await fetch('/api/config/ai', { headers: getToken() ? { Authorization: `Bearer ${getToken()}` } : {} });
-  if (!res.ok) throw new Error(`getAIConfig: ${res.status}`);
-  return res.json();
-}
-
-export async function updateAIConfig(patch: {
-  provider?: string;
-  endpoint?: string;
-  model?: string;
-  api_key?: string;
-  context_size?: number;
-}): Promise<AIConfigResponse> {
-  const res = await fetch('/api/config/ai', {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {}) },
-    body: JSON.stringify(patch),
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(text || `updateAIConfig: ${res.status}`);
-  }
-  return res.json();
 }
 
 export type BtpBond = {
@@ -986,73 +695,6 @@ export async function refreshBtps(targetMaturityYear?: number): Promise<{ count:
 export async function toggleStarBtp(isin: string, starred: boolean): Promise<boolean> {
   const res = await btpClient.toggleStarBtp({ isin, starred });
   return Boolean(res.starred);
-}
-
-export type GeoExposure = {
-  region?: string;
-  country_code?: string;
-  country_name?: string;
-  value_minor: number;
-  percentage: number;
-};
-
-export type CurrencyExposure = {
-  currency: string;
-  is_hedged: boolean;
-  value_minor: number;
-  percentage: number;
-  fx_impact_5pct_minor: number;
-};
-
-export type GeoRadarResult = {
-  sectors: { sector: string; value_minor: number; percentage: number }[];
-  sector_coverage_pct: number;
-  sources: { isin: string; name: string; as_of: string; source_url: string }[];
-  regions: GeoExposure[];
-  countries: GeoExposure[];
-  currencies: CurrencyExposure[];
-  diagnostics: Diagnostic[];
-  current_eur_usd_rate: number;
-  current_eur_usd_observed_on: string;
-  current_eur_usd_source_url: string;
-};
-
-export async function getGeoRadar(includeCash = false): Promise<GeoRadarResult> {
-  const res = await summaryClient.getGeoRadar({ includeCash });
-  return {
-    sectors: res.sectors.map(s => ({ sector: s.sector, value_minor: Number(s.valueMinor), percentage: s.percentage })),
-    sector_coverage_pct: res.sectorCoveragePct,
-    sources: res.sources.map(s => ({ isin: s.isin, name: s.name, as_of: s.asOf, source_url: s.sourceUrl })),
-    current_eur_usd_rate: Number(res.currentEurUsdRate),
-    current_eur_usd_observed_on: res.currentEurUsdObservedOn ?? '',
-    current_eur_usd_source_url: res.currentEurUsdSourceUrl ?? '',
-    regions: (res.regions ?? []).map((r: any) => ({
-      region: r.region,
-      value_minor: Number(r.valueMinor),
-      percentage: Number(r.percentage),
-    })),
-    countries: (res.countries ?? []).map((c: any) => ({
-      region: c.region,
-      country_code: c.countryCode,
-      country_name: c.countryName,
-      value_minor: Number(c.valueMinor),
-      percentage: Number(c.percentage),
-    })),
-    currencies: (res.currencies ?? []).map((c: any) => ({
-      currency: c.currency,
-      is_hedged: Boolean(c.isHedged),
-      value_minor: Number(c.valueMinor),
-      percentage: Number(c.percentage),
-      fx_impact_5pct_minor: Number(c.fxImpact_5PctMinor),
-    })),
-    diagnostics: (res.diagnostics ?? []).map((d: any) => ({
-      id: d.id,
-      category: d.category,
-      severity: d.severity,
-      title: d.title,
-      message: d.message,
-    })),
-  };
 }
 
 export interface RefreshTickData {

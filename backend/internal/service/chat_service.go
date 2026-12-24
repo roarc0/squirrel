@@ -16,8 +16,10 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/roarc0/squirrel/backend/internal/auth"
+	"github.com/roarc0/squirrel/backend/internal/mcp"
 	"github.com/roarc0/squirrel/backend/internal/store"
 	portv1 "github.com/roarc0/squirrel/proto/gen/go/v1"
 )
@@ -27,6 +29,7 @@ type chatBroadcaster struct {
 	subscribers map[chan *portv1.StreamChatResponse]struct{}
 	history     []*portv1.StreamChatResponse
 	done        bool
+	size        int
 }
 
 func newBroadcaster() *chatBroadcaster {
@@ -51,14 +54,23 @@ func (b *chatBroadcaster) Subscribe() (chan *portv1.StreamChatResponse, []*portv
 func (b *chatBroadcaster) Unsubscribe(ch chan *portv1.StreamChatResponse) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	delete(b.subscribers, ch)
-	close(ch)
+	if _, ok := b.subscribers[ch]; ok {
+		delete(b.subscribers, ch)
+		close(ch)
+	}
 }
 
 func (b *chatBroadcaster) Broadcast(resp *portv1.StreamChatResponse) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
+	if b.done {
+		return
+	}
+	b.size += proto.Size(resp)
+	if b.size > maxChatHistorySize || len(b.history) >= 32768 {
+		resp = &portv1.StreamChatResponse{Done: true, ErrorMessage: "AI response exceeded replay limit"}
+	}
 	b.history = append(b.history, resp)
 	if resp.Done {
 		b.done = true
@@ -68,6 +80,8 @@ func (b *chatBroadcaster) Broadcast(resp *portv1.StreamChatResponse) {
 		select {
 		case ch <- resp:
 		default:
+			delete(b.subscribers, ch)
+			close(ch)
 		}
 	}
 }
@@ -79,6 +93,7 @@ type activeChatJob struct {
 	Cancel      context.CancelFunc
 	Broadcaster *chatBroadcaster
 	ActualNCtx  atomic.Int32
+	AllowSearch bool
 }
 
 type chatJobRegistry struct {
@@ -90,7 +105,6 @@ type chatJobKey struct {
 	UserID    string
 	SessionID string
 }
-
 
 const (
 	maxAIContextSize        int32 = 1 << 20
@@ -149,7 +163,7 @@ func backgroundChatContext(requestCtx context.Context) (context.Context, context
 	if user, ok := auth.UserFromContext(requestCtx); ok {
 		ctx = auth.WithUser(ctx, user)
 	}
-	return context.WithCancel(ctx)
+	return context.WithTimeout(ctx, 10*time.Minute)
 }
 
 // probeServerContext tries to read the actual n_ctx from a running llama-server /props endpoint.
@@ -193,10 +207,18 @@ func (s *Server) StreamChat(ctx context.Context, req *connect.Request[portv1.Str
 
 	s.getChatJobs().mu.Lock()
 	job, exists := s.getChatJobs().jobs[key]
+	if msg.ResumeOnly && !exists {
+		s.getChatJobs().mu.Unlock()
+		return connect.NewError(connect.CodeNotFound, errors.New("generation ended, reload the saved conversation"))
+	}
+	if exists && !msg.ResumeOnly {
+		s.getChatJobs().mu.Unlock()
+		return connect.NewError(connect.CodeAlreadyExists, errors.New("generation already in progress"))
+	}
 	if !exists {
 		jobCtx, cancel := backgroundChatContext(ctx)
 		job = &activeChatJob{
-			SessionID:   sessionID,
+			SessionID: sessionID, AllowSearch: msg.AllowWebSearch,
 			UserID:      userID,
 			Ctx:         jobCtx,
 			Cancel:      cancel,
@@ -228,7 +250,7 @@ func (s *Server) StreamChat(ctx context.Context, req *connect.Request[portv1.Str
 			return nil
 		case resp, ok := <-ch:
 			if !ok || resp == nil {
-				return nil
+				return connect.NewError(connect.CodeResourceExhausted, errors.New("stream fell behind, reopen the conversation"))
 			}
 			if err := stream.Send(resp); err != nil {
 				return err
@@ -241,6 +263,7 @@ func (s *Server) StreamChat(ctx context.Context, req *connect.Request[portv1.Str
 }
 
 func (s *Server) runBackgroundChat(job *activeChatJob, msg *portv1.StreamChatRequest) {
+	defer job.Cancel()
 	defer func() {
 		s.getChatJobs().mu.Lock()
 		delete(s.getChatJobs().jobs, chatJobKey{UserID: job.UserID, SessionID: job.SessionID})
@@ -296,7 +319,7 @@ func (s *Server) runBackgroundChat(job *activeChatJob, msg *portv1.StreamChatReq
 
 	var tools []map[string]interface{}
 	if s.mcpHandler != nil {
-		tools = s.mcpHandler.OpenAITools()
+		tools = s.mcpHandler.OpenAITools(job.AllowSearch)
 	}
 	toolTokens := 0
 	if len(tools) > 0 {
@@ -318,7 +341,7 @@ func (s *Server) runBackgroundChat(job *activeChatJob, msg *portv1.StreamChatReq
 		portfolioBudgetChars := (totalPromptBudget - baseTokens - 200) * 3
 		portfolioJSON := msg.PortfolioContextJson
 		if portfolioBudgetChars > 0 && len(portfolioJSON) > portfolioBudgetChars {
-			portfolioJSON = portfolioJSON[:portfolioBudgetChars] + "\n... (truncated to fit context)"
+			portfolioJSON = `{"omitted":"portfolio exceeds context budget"}`
 		}
 		if portfolioBudgetChars > 0 {
 			systemPrompt += fmt.Sprintf("\n\nReal-time Live Portfolio State:\n```json\n%s\n```", portfolioJSON)
@@ -405,14 +428,16 @@ func (s *Server) runBackgroundChat(job *activeChatJob, msg *portv1.StreamChatReq
 
 	accumulatedContent, toolRecords, err := s.executeJobStreamChatPayload(ctx, job, endpoint, apiKey, payload, conversation, maxHistoryTokens, estimateTokens, 0)
 	if err != nil {
-		if !errors.Is(err, context.Canceled) {
-			job.Broadcaster.Broadcast(&portv1.StreamChatResponse{ErrorMessage: err.Error(), Done: true})
-		}
+		job.Broadcaster.Broadcast(&portv1.StreamChatResponse{ErrorMessage: err.Error(), Done: true})
 		return
 	}
 
 	if len(msg.Messages) > 0 {
-		existingSession, _ := s.store.GetChatSession(context.Background(), job.SessionID, job.UserID)
+		existingSession, err := s.store.GetChatSession(ctx, job.SessionID, job.UserID)
+		if err != nil || (existingSession != nil && len(existingSession.Messages) > len(msg.Messages)) {
+			job.Broadcaster.Broadcast(&portv1.StreamChatResponse{ErrorMessage: "Conversation changed or unavailable, reload before sending", Done: true})
+			return
+		}
 		title := "New Conversation"
 		if existingSession != nil && existingSession.Title != "" {
 			title = existingSession.Title
@@ -430,6 +455,15 @@ func (s *Server) runBackgroundChat(job *activeChatJob, msg *portv1.StreamChatReq
 
 		var messagesToSave []store.ChatMessageRecord
 		for i, m := range msg.Messages {
+			if existingSession != nil && i < len(existingSession.Messages) {
+				saved := existingSession.Messages[i]
+				if saved.Role != m.Role || saved.Content != m.Content {
+					job.Broadcaster.Broadcast(&portv1.StreamChatResponse{ErrorMessage: "Conversation changed, reload before sending", Done: true})
+					return
+				}
+				messagesToSave = append(messagesToSave, saved)
+				continue
+			}
 			messagesToSave = append(messagesToSave, store.ChatMessageRecord{
 				ID:        fmt.Sprintf("%s-msg-%d", job.SessionID, i),
 				SessionID: job.SessionID,
@@ -457,7 +491,7 @@ func (s *Server) runBackgroundChat(job *activeChatJob, msg *portv1.StreamChatReq
 			})
 		}
 
-		if err := s.store.SaveChatSession(context.Background(), &store.ChatSessionRecord{
+		if err := s.store.SaveChatSession(ctx, &store.ChatSessionRecord{
 			ID:       job.SessionID,
 			UserID:   job.UserID,
 			Title:    title,
@@ -537,7 +571,8 @@ func (s *Server) executeJobStreamChatPayload(
 	var accumulatedText strings.Builder
 	var executedTools []map[string]interface{}
 
-	scanner := bufio.NewScanner(res.Body)
+	complete := false
+	scanner := bufio.NewScanner(io.LimitReader(res.Body, 16<<20))
 	scanner.Buffer(make([]byte, 64<<10), 1<<20)
 	for scanner.Scan() {
 		select {
@@ -555,6 +590,7 @@ func (s *Server) executeJobStreamChatPayload(
 		}
 		dataStr := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 		if dataStr == "[DONE]" {
+			complete = true
 			break
 		}
 
@@ -574,9 +610,15 @@ func (s *Server) executeJobStreamChatPayload(
 			} `json:"choices"`
 		}
 
-		if err := json.Unmarshal([]byte(dataStr), &chunk); err == nil && len(chunk.Choices) > 0 {
+		if err := json.Unmarshal([]byte(dataStr), &chunk); err != nil {
+			return "", nil, errors.New("malformed AI stream")
+		}
+		if len(chunk.Choices) > 0 {
 			delta := chunk.Choices[0].Delta
 			if delta.Content != "" {
+				if accumulatedText.Len()+len(delta.Content) > maxChatMessageSize {
+					return "", nil, errors.New("AI message too long")
+				}
 				accumulatedText.WriteString(delta.Content)
 				job.Broadcaster.Broadcast(&portv1.StreamChatResponse{
 					DeltaText: delta.Content,
@@ -585,6 +627,9 @@ func (s *Server) executeJobStreamChatPayload(
 
 			for _, tc := range delta.ToolCalls {
 				idx := tc.Index
+				if idx < 0 || idx >= 16 {
+					return "", nil, errors.New("invalid AI tool call index")
+				}
 				if _, exists := toolCallMap[idx]; !exists {
 					toolCallMap[idx] = &toolCallDelta{}
 				}
@@ -604,6 +649,9 @@ func (s *Server) executeJobStreamChatPayload(
 		return accumulatedText.String(), executedTools, fmt.Errorf("read AI response: %w", err)
 	}
 
+	if !complete {
+		return "", nil, errors.New("AI stream interrupted before completion")
+	}
 	for i := 0; i < len(toolCallMap); i++ {
 		if tc, ok := toolCallMap[i]; ok && tc.Function.Name != "" {
 			pendingToolCalls = append(pendingToolCalls, *tc)
@@ -625,6 +673,8 @@ func (s *Server) executeJobStreamChatPayload(
 			resultJSON := ""
 			if err := json.Unmarshal([]byte(tc.Function.Arguments), &args); err != nil || args == nil {
 				resultJSON = `{"error":"invalid tool arguments"}`
+			} else if !mcp.ChatToolAllowed(tc.Function.Name, job.AllowSearch) {
+				resultJSON = `{"error":"tool not enabled"}`
 			} else if resultJSON, err = s.mcpHandler.ExecuteTool(ctx, tc.Function.Name, args); err != nil {
 				resultJSON = fmt.Sprintf(`{"error": %q}`, err.Error())
 			}

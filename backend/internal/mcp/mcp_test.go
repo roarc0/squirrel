@@ -101,10 +101,10 @@ func TestMCPHandlerToolsList(t *testing.T) {
 
 func TestMCPToolsAreReadOnly(t *testing.T) {
 	handler := mcp.NewHandler(&dummyHandler{})
-	for _, tool := range handler.OpenAITools() {
+	for _, tool := range handler.OpenAITools(true) {
 		fn := tool["function"].(map[string]interface{})
 		name := fn["name"].(string)
-		for _, prefix := range []string{"create_", "update_", "delete_", "save_", "restore_", "import_", "sync_", "enrich_", "star_", "refresh_"} {
+		for _, prefix := range []string{"lookup_", "get_geo_radar", "get_market_context", "get_profile", "list_accounts", "list_holdings", "create_", "update_", "delete_", "save_", "restore_", "import_", "sync_", "enrich_", "star_", "refresh_"} {
 			if strings.HasPrefix(name, prefix) {
 				t.Fatalf("AI tool %q is not read-only", name)
 			}

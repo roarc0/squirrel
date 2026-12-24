@@ -66,8 +66,11 @@ func migrate(db *sql.DB) error {
 	return nil
 }
 
-// ClaimAdminData assigns all unclaimed per-user data (user_id=”) to the admin.
+// ClaimAdminData transfers local data to the configured admin in one transaction.
 func (s *Store) ClaimAdminData(ctx context.Context, googleID string) error {
+	if googleID == "" {
+		return fmt.Errorf("admin ID required")
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -82,9 +85,7 @@ func (s *Store) ClaimAdminData(ctx context.Context, googleID string) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE snapshots SET user_id=? WHERE user_id=''`, googleID); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM user_profiles WHERE user_id='' AND EXISTS (SELECT 1 FROM user_profiles WHERE user_id=?)`, googleID); err != nil {
-		return err
-	}
+	// A profile collision must roll back the transfer, preserving both sets of preferences.
 	if _, err := tx.ExecContext(ctx, `UPDATE user_profiles SET user_id=? WHERE user_id=''`, googleID); err != nil {
 		return err
 	}

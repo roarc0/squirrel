@@ -55,6 +55,41 @@ func (s *Store) SavePerformance(ctx context.Context, isin string, points []portf
 	}
 	defer tx.Rollback()
 
+	rows, err := tx.QueryContext(ctx, `SELECT date,change_bps FROM instrument_performance WHERE isin=?`, isin)
+	if err != nil {
+		return err
+	}
+	history := map[string]int64{}
+	for rows.Next() {
+		var date string
+		var value int64
+		if err := rows.Scan(&date, &value); err != nil {
+			rows.Close()
+			return err
+		}
+		history[date] = value
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	overlap := len(history) == 0
+	seen := map[string]bool{}
+	for _, p := range points {
+		if seen[p.Date] {
+			return fmt.Errorf("duplicate performance date %s", p.Date)
+		}
+		seen[p.Date] = true
+		if old, ok := history[p.Date]; ok {
+			if old != p.ChangeBPS {
+				return fmt.Errorf("incompatible performance history on %s", p.Date)
+			}
+			overlap = true
+		}
+	}
+	if !overlap {
+		return errors.New("cannot verify performance baseline without overlapping dates")
+	}
+
 	stmt, err := tx.PrepareContext(ctx, `INSERT INTO instrument_performance (isin, date, change_bps) VALUES (?, ?, ?) ON CONFLICT(isin, date) DO NOTHING`)
 	if err != nil {
 		return err

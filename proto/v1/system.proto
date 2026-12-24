@@ -14,6 +14,7 @@ message ExportBackupResponse {
 }
 
 message RestoreBackupRequest {
+  bool confirm_empty = 2;
   // JSON backup payload as produced by ExportBackup.
   bytes backup_data = 1;
 }
@@ -73,6 +74,8 @@ message ChatMessagePayload {
 
 // StreamChatRequest passes AI provider credentials, model selection, chat history, portfolio context, and max context window size.
 message StreamChatRequest {
+  bool resume_only = 9;
+  bool allow_web_search = 10;
   string provider = 1;
   string endpoint = 2;
   string model = 3;

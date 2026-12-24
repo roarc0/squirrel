@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Instrument } from '../api.ts';
-import { compactMoney, currencySymbol, instrumentLabels, localDateISO, relativeDate, setHideBalancesState } from './format.ts';
+import { editAge, compactMoney, currencySymbol, instrumentLabels, localDateISO, relativeDate, setHideBalancesState } from './format.ts';
 import { builtInPresets, computeInstrumentScore, defaultFilters, defaultRankFilters, isESG, matchesFilters, matchesRankFilters, parseSearchTerms, resolveInstrumentProvider } from './rankFilters.ts';
 import { chartGeometry, chartTickIndexes, chipColor, filterChartRange, matchesExactFilters, nearestChartIndex, pageBounds, performanceMood } from './visual.ts';
 
@@ -521,3 +521,12 @@ test('currencySymbol returns expected symbol or currency code', () => {
 
 
 
+
+test('edits due for review include unknown dates and future dates', () => {
+  const now = Date.parse('2026-01-08T00:00:00Z');
+  assert.deepEqual(editAge('2026-01-02T00:00:00Z', now), { label: 'Edited 6d ago', review: false });
+  assert.deepEqual(editAge('2026-01-01T00:00:00Z', now), { label: 'Edited 7d ago · Review', review: true });
+  for (const date of [undefined, 'invalid', '2027-01-01T00:00:00Z']) {
+    assert.deepEqual(editAge(date, now), { label: 'Edit date unknown · Review', review: true });
+  }
+});

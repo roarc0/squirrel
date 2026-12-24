@@ -96,7 +96,7 @@ func TestStoreRoundTrip(t *testing.T) {
 	if err != nil || len(holdings) != 2 || holdings[0].InstrumentID != instrument.ID || holdings[0].InstrumentType != portfolio.InstrumentTypeETF || holdings[0].AssetClass != "equity" || holdings[0].ActualBPS != 5500 || holdings[1].ActualBPS != 4500 {
 		t.Fatalf("unexpected holdings: err=%v holdings=%+v", err, holdings)
 	}
-	if err := s.SaveSnapshot(ctx, "2026-08-21", "testuser"); err != nil {
+	if err := s.SaveSnapshot(ctx, "2026-08-21", "testuser", 0); err != nil {
 		t.Fatal(err)
 	}
 	snapshots, err := s.ListSnapshots(ctx, "testuser")
@@ -115,7 +115,7 @@ func TestStoreRoundTrip(t *testing.T) {
 	if err != nil || len(snapshots) != 1 || snapshots[0].ObservedOn != "2026-08-22" || snapshots[0].CashMinor != 6_900_000 || snapshots[0].InvestedMinor != 1_100_000 || snapshots[0].PortfolioMinor != 2_100_000 || snapshots[0].TotalMinor != 9_000_000 {
 		t.Fatalf("unexpected corrected snapshot: err=%v snapshots=%+v", err, snapshots)
 	}
-	if err := s.DeleteSnapshot(ctx, corrected.ID, "testuser"); err != nil {
+	if err := s.DeleteSnapshot(ctx, corrected.ID, "testuser", false); err != nil {
 		t.Fatal(err)
 	}
 	if snapshots, err = s.ListSnapshots(ctx, "testuser"); err != nil || len(snapshots) != 0 {
@@ -310,7 +310,7 @@ func TestSnapshotUpdateDoesNotRevealOtherUsersEntries(t *testing.T) {
 	if err := s.SaveAccount(ctx, &account, "userB"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SaveSnapshot(ctx, "2026-08-26", "userB"); err != nil {
+	if err := s.SaveSnapshot(ctx, "2026-08-26", "userB", 0); err != nil {
 		t.Fatal(err)
 	}
 	var snapshotID int64
@@ -356,6 +356,11 @@ func TestMarketContextStore(t *testing.T) {
 		t.Fatalf("unexpected observations: err=%v obs=%+v", err, observations)
 	}
 
+	// Unreliable legacy indicators must stay on disk but out of the dashboard.
+	for _, code := range []string{"INFL_EXP_EUR_5Y5Y", "REAL_RATE_EUR_10Y", "VOLATILITY_VSTOXX", "RECESSION_SCORE"} {
+		mc.Metrics = append(mc.Metrics, ecb.Metric{Code: code, Value: 66})
+		mc.Observations = append(mc.Observations, ecb.Observation{Code: code, Value: 66})
+	}
 	// Test upsert update
 	mc.Metrics[0].Value = 3.0
 	mc.Observations[1].Value = 3.0
@@ -366,6 +371,14 @@ func TestMarketContextStore(t *testing.T) {
 	metrics, err = s.ListMarketMetrics(ctx)
 	if err != nil || len(metrics) != 1 || metrics[0].Value != 3.0 {
 		t.Fatalf("updated metrics failed: %+v", metrics)
+	}
+	observations, err = s.ListMarketObservations(ctx)
+	if err != nil || len(observations) != 2 {
+		t.Fatalf("unexpected observations %v %v", observations, err)
+	}
+	var stored int
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM market_metrics").Scan(&stored); err != nil || stored != 5 {
+		t.Fatalf("expected all five cached series, got %d: %v", stored, err)
 	}
 }
 
@@ -464,7 +477,7 @@ func TestUpdateSituationRollsBackWhenSnapshotFails(t *testing.T) {
 	if _, err := s.DB().Exec(`CREATE TRIGGER reject_test_snapshot BEFORE INSERT ON snapshots BEGIN SELECT RAISE(ABORT, 'snapshot rejected'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.UpdateSituation(ctx, "user1", map[int64]int64{account.ID: 20_000}, nil, nil, true, "2026-09-04"); err == nil {
+	if _, err := s.UpdateSituation(ctx, "user1", map[int64]int64{account.ID: 20_000}, nil, nil, true, "2026-09-04", 0); err == nil {
 		t.Fatal("snapshot failure should fail the update")
 	}
 	accounts, err := s.ListAccounts(ctx, "user1")
@@ -575,4 +588,3 @@ func TestGetInstrumentByIDAndISIN(t *testing.T) {
 		t.Fatalf("expected ErrNotFound for missing ISIN, got %v", err)
 	}
 }
-

@@ -24,11 +24,9 @@ import {
   IconStarFilled,
   IconFileCertificate,
   IconTrendingUp,
-  IconShieldCheck,
   IconBuildingBank,
   IconEye,
   IconDownload,
-  IconCopy,
 } from '@tabler/icons-react';
 
 import { listBtps, refreshBtps, toggleStarBtp, type BtpBond } from '../api';
@@ -39,7 +37,7 @@ import { SectionHeader } from '../components/SectionHeader';
 import { ViewShell } from '../components/ViewShell';
 import { BtpDetailModal } from './BtpDetailModal';
 import { exportToCSV } from '../utils/exportCsv';
-import { copyToClipboard } from '../utils/copyToClipboard';
+
 
 const BOND_TYPE_OPTIONS = [
   { value: '', label: 'All Bond Types' },
@@ -71,7 +69,6 @@ function tierColor(tier: string): string {
 
 export function BtpRankView() {
   const [btps, setBtps] = useState<BtpBond[]>([]);
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState('');
@@ -96,7 +93,6 @@ export function BtpRankView() {
   }, [search, bondType, viewTab, targetYear, sortKey, sortDir]);
 
   const fetchBtps = useCallback(async () => {
-    setLoading(true);
     setError('');
     try {
       const yearNum = Number(targetYear) || 0;
@@ -118,8 +114,7 @@ export function BtpRankView() {
     } catch (cause) {
       console.error('[BtpRankView] Error fetching BTPs:', cause);
       setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setLoading(false);
+
     }
   }, [search, bondType, viewTab, targetYear]);
 

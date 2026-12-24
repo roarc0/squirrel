@@ -7,9 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
-
-	"github.com/roarc0/squirrel/backend/internal/portfolio"
 )
 
 type UserProfile struct {
@@ -42,30 +39,29 @@ func (s *Store) GetProfile(ctx context.Context, userID string) (UserProfile, err
 	}
 	p.AISettingsJSON = stripAIAPIKey(p.AISettingsJSON)
 
-	starredInst, _ := s.ListStarredInstruments(ctx, userID)
-	p.StarredInstruments = starredInst
-	if p.StarredInstruments == nil {
-		p.StarredInstruments = []string{}
+	if err != nil {
+		return UserProfile{}, err
 	}
-
-	var starredBtps []string
-	if rows, qErr := s.db.QueryContext(ctx, `SELECT isin FROM btp_starred WHERE user_id = ? ORDER BY isin`, userID); qErr == nil {
-		defer rows.Close()
-		for rows.Next() {
-			var isin string
-			if rows.Scan(&isin) == nil {
-				starredBtps = append(starredBtps, isin)
-			}
+	p.StarredInstruments, err = s.ListStarredInstruments(ctx, userID)
+	if err != nil {
+		return UserProfile{}, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT isin FROM btp_starred WHERE user_id = ? ORDER BY isin`, userID)
+	if err != nil {
+		return UserProfile{}, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var isin string
+		if err := rows.Scan(&isin); err != nil {
+			return UserProfile{}, err
 		}
+		p.StarredBTPs = append(p.StarredBTPs, isin)
 	}
-	p.StarredBTPs = starredBtps
-	if p.StarredBTPs == nil {
-		p.StarredBTPs = []string{}
-	}
-
-	return p, err
+	return p, rows.Err()
 }
 
+// Favorite changes go through the dedicated star commands, never a stale profile.
 func (s *Store) SaveProfile(ctx context.Context, userID string, p UserProfile) error {
 	if err := normalizeProfile(&p); err != nil {
 		return err
@@ -90,34 +86,7 @@ func (s *Store) SaveProfile(ctx context.Context, userID string, p UserProfile) e
 		   user_description=excluded.user_description`,
 		userID, p.Theme, p.PreferredCurrency, p.MonthlyExpensesMinor, p.ReserveMonths, p.HideBalances, p.EmergencyGoalMinor, p.FireExpensesMinor, p.InstrumentColumnsJSON, p.ShowFireCalculator, p.EnableBtpRanks, p.ActiveTab, p.AISettingsJSON, p.DraftPortfoliosJSON, p.UserDescription,
 	)
-	if err != nil {
-		return err
-	}
-	if p.StarredInstruments != nil {
-		if _, err := s.db.ExecContext(ctx, `DELETE FROM instrument_starred WHERE user_id=?`, userID); err != nil {
-			return err
-		}
-		now := time.Now().UTC().Format(time.RFC3339)
-		for _, isin := range p.StarredInstruments {
-			isin = strings.ToUpper(strings.TrimSpace(isin))
-			if portfolio.ValidISIN(isin) {
-				_, _ = s.db.ExecContext(ctx, `INSERT INTO instrument_starred (user_id, isin, created_at) VALUES (?, ?, ?) ON CONFLICT(user_id, isin) DO NOTHING`, userID, isin, now)
-			}
-		}
-	}
-	if p.StarredBTPs != nil {
-		if _, err := s.db.ExecContext(ctx, `DELETE FROM btp_starred WHERE user_id=?`, userID); err != nil {
-			return err
-		}
-		now := time.Now().UTC().Format(time.RFC3339)
-		for _, isin := range p.StarredBTPs {
-			isin = strings.ToUpper(strings.TrimSpace(isin))
-			if len(isin) == 12 {
-				_, _ = s.db.ExecContext(ctx, `INSERT INTO btp_starred (user_id, isin, created_at) VALUES (?, ?, ?) ON CONFLICT(user_id, isin) DO NOTHING`, userID, isin, now)
-			}
-		}
-	}
-	return nil
+	return err
 }
 
 func normalizeProfile(p *UserProfile) error {

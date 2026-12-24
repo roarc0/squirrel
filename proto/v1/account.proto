@@ -58,8 +58,10 @@ message Account {
   int64 total_assets_minor = 17;
   // Total monthly PAC accumulation plan budget in minor units (cents, e.g. 30000 = €300.00/mo).
   int64 pac_amount_minor = 18;
-  // User strategic notes and context explaining the purpose of this account to the AI Assistant.
+  // Private user notes.
   string notes = 19;
+  // Server time of the last record edit, including metadata changes (RFC 3339).
+  string updated_at = 20;
 }
 
 message ListAccountsRequest {

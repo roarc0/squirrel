@@ -1,20 +1,17 @@
+import { notifications } from '@mantine/notifications';
 import { useEffect, useState } from 'react';
 import { watchContinuousRefresh, setContinuousRefresh, type RefreshTickData } from '../api';
 
-const STORAGE_KEY = 'squirrel.continuousRefresh';
-
-export function useContinuousRefresh() {
+export function useContinuousRefresh(userId?: string) {
   const [tick, setTick] = useState<RefreshTickData | null>(null);
 
   useEffect(() => {
+    setTick(null);
     const abortController = new AbortController();
 
     (async () => {
       while (!abortController.signal.aborted) {
         try {
-          if (localStorage.getItem(STORAGE_KEY) === 'true') {
-            await setContinuousRefresh(true);
-          }
           for await (const incoming of watchContinuousRefresh({ signal: abortController.signal })) {
             setTick(prev => ({
               ...incoming,
@@ -23,7 +20,7 @@ export function useContinuousRefresh() {
             }));
           }
         } catch {
-          // Reconnect after backend restarts; the browser preference resumes the worker.
+          // Reconnect to observe the server’s current state.
         }
         if (!abortController.signal.aborted) {
           await new Promise(resolve => setTimeout(resolve, 3000));
@@ -32,12 +29,16 @@ export function useContinuousRefresh() {
     })();
 
     return () => abortController.abort();
-  }, []);
+  }, [userId]);
 
   const toggle = async () => {
     const newEnabled = !(tick?.enabled ?? false);
-    localStorage.setItem(STORAGE_KEY, String(newEnabled));
-    await setContinuousRefresh(newEnabled);
+
+    try {
+      await setContinuousRefresh(newEnabled);
+    } catch (error) {
+      notifications.show({ color: 'red', message: error instanceof Error ? error.message : String(error) });
+    }
   };
 
   return { tick, toggle };

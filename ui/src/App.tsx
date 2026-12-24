@@ -1,69 +1,13 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { IconRefresh } from '@tabler/icons-react';
 import {
-  IconChartPie,
-  IconBuildingBank,
-  IconBriefcase,
-  IconFlask,
-  IconSearch,
-  IconActivity,
-  IconRobot,
-  IconExternalLink,
-  IconArrowsExchange,
-  IconRefresh,
-  IconPencil,
-  IconTrash,
-  IconStar,
-  IconStarFilled,
-  IconUser,
-  IconEye,
-  IconEyeOff,
-  IconPalette,
-  IconSettings,
-  IconTrendingUp,
-  IconTrendingDown,
-  IconFileCertificate,
-  IconBell,
-  IconBellRinging,
-  IconCheck,
-  IconSun,
-  IconMoon,
-  IconGlobe,
-} from '@tabler/icons-react';
-import {
-  ActionIcon,
-  Alert,
-  Avatar,
-  Badge,
-  Box,
   Burger,
   Button,
-  Card,
-  Checkbox,
-  Collapse,
-  Divider,
   Drawer,
-  Grid,
-  Group,
-  Loader,
-  Modal,
-  MultiSelect,
-  NumberInput,
-  Pagination,
   Paper,
-  Popover,
-  Progress,
-  ScrollArea,
-  SegmentedControl,
-  Select,
-  SimpleGrid,
   Stack,
-  Menu,
   Tabs,
   Text,
-  TextInput,
-  Title,
-  Tooltip,
-  UnstyledButton,
   MantineProvider,
 } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
@@ -77,59 +21,41 @@ import {
   listHoldings,
   listSnapshots,
   type Account,
-  type Diagnostic,
   type Instrument,
-  type InstrumentAlternative,
-  type InstrumentType,
   type Holding,
-  type RankedInstrument,
   type ReferenceRate,
   type Snapshot,
   type Summary,
   type TaxRate,
 } from './api';
 import { AppSkeleton } from './components/AppSkeleton';
-import { UpdateSituationModal } from './components/UpdateSituationModal';
-import { QuickSearchModal } from './components/QuickSearchModal';
-
-const OverviewView = lazy(() => import('./views/OverviewView').then(m => ({ default: m.OverviewView })));
-const AccountsView = lazy(() => import('./views/AccountsView').then(m => ({ default: m.AccountsView })));
-const InvestmentsView = lazy(() => import('./views/InvestmentsView').then(m => ({ default: m.InvestmentsView })));
-const InstrumentFinderView = lazy(() => import('./views/InstrumentFinderView').then(m => ({ default: m.InstrumentFinderView })));
-const InstrumentDetailView = lazy(() => import('./views/InstrumentDetailView').then(m => ({ default: m.InstrumentDetailView })));
-const DiagnosticsView = lazy(() => import('./views/DiagnosticsView').then(m => ({ default: m.DiagnosticsView })));
-const AIConsultantView = lazy(() => import('./views/AIConsultantView').then(m => ({ default: m.AIConsultantView })));
-const BtpRankView = lazy(() => import('./views/BtpRankView').then(m => ({ default: m.BtpRankView })));
-const MarketContextView = lazy(() => import('./views/MarketContextView').then(m => ({ default: m.MarketContextView })));
-const SettingsView = lazy(() => import('./views/SettingsView').then(m => ({ default: m.SettingsView })));
-
-type Data = { summary: Summary; accounts: Account[]; rates: ReferenceRate[]; taxRates: TaxRate[]; instruments: Instrument[]; holdings: Holding[]; snapshots: Snapshot[] };
-type Numeric = string | number;
-const normalizeTab = (tab: string | null) => tab === 'holdings' || tab === 'geo' ? 'investments' : tab === 'advisor' ? 'consultant' : tab === 'rates' ? 'market' : tab;
-import { money, investedMoney, setHideBalancesState } from './utils/format';
+import { parseRoute } from './utils/routes';
+import { setHideBalancesState } from './utils/format';
 import { activateSession, captureTokenFromURL, clearToken, fetchMe, isUnauthenticatedError, listSignedInUsers, rememberSession, removeSession, type AuthUser } from './auth';
 import { LoginView } from './views/LoginView';
 import { flushProfile, loadProfile, resetProfile, updateProfile, useProfile } from './hooks/useProfile';
 import { useContinuousRefresh } from './hooks/useContinuousRefresh';
-import { handleLinkClick } from './utils/navigation';
-import { Sidebar, type ThemeAccent, type ThemeScheme, ACCENT_HEX } from './components/Sidebar';
+import { Sidebar, type ThemeAccent, type ThemeScheme } from './components/Sidebar';
 import { resolveUserTheme, saveUserThemeLocally, buildMantineTheme, themeCssResolver } from './utils/userTheme';
-
 import { SquirrelIcon, SquirrelBrandLogo } from './components/SquirrelLogo';
-import { useBackendRows } from './hooks/useBackendRows';
-import { PerformanceResult } from './components/PerformanceResult';
-import { AllocationBar } from './components/AllocationBar';
 
-export { SquirrelIcon, SquirrelBrandLogo } from './components/SquirrelLogo';
-export { useBackendRows } from './hooks/useBackendRows';
-export { PerformanceResult } from './components/PerformanceResult';
-export { AllocationBar } from './components/AllocationBar';
+const UpdateSituationModal = lazy(() => import('./components/UpdateSituationModal').then(m => ({ default: m.UpdateSituationModal })));
+const QuickSearchModal = lazy(() => import('./components/QuickSearchModal').then(m => ({ default: m.QuickSearchModal })));
+const OverviewView = lazy(() => import('./views/OverviewView').then(m => ({ default: m.OverviewView })));
+const AccountsView = lazy(() => import('./views/AccountsView').then(m => ({ default: m.AccountsView })));
+const InvestmentsView = lazy(() => import('./views/investments/InvestmentsView').then(m => ({ default: m.InvestmentsView })));
+const InstrumentFinderView = lazy(() => import('./views/InstrumentFinderView').then(m => ({ default: m.InstrumentFinderView })));
+const InstrumentDetailView = lazy(() => import('./views/InstrumentDetailView').then(m => ({ default: m.InstrumentDetailView })));
+const AdvisorView = lazy(() => import('./views/advisor/AdvisorView').then(m => ({ default: m.AdvisorView })));
+const BtpRankView = lazy(() => import('./views/BtpRankView').then(m => ({ default: m.BtpRankView })));
+const MarketContextView = lazy(() => import('./views/market/MarketContextView').then(m => ({ default: m.MarketContextView })));
+const SettingsView = lazy(() => import('./views/SettingsView').then(m => ({ default: m.SettingsView })));
 
-export type ReloadOptions = {
+type Data = { summary: Summary; accounts: Account[]; rates: ReferenceRate[]; taxRates: TaxRate[]; instruments: Instrument[]; holdings: Holding[]; snapshots: Snapshot[] };
+const locationRoute = () => parseRoute(window.location.pathname, window.location.search);
+type ReloadOptions = {
   refreshInstruments?: boolean;
 };
-
-export type ReloadFn = (opts?: ReloadOptions) => Promise<void>;
 
 export default function App() {
   const [needsLogin, setNeedsLogin] = useState(false);
@@ -139,7 +65,9 @@ export default function App() {
   const dataRef = useRef<Data | undefined>(undefined);
   dataRef.current = data;
   const [error, setError] = useState('');
+  const loadId = useRef(0);
   const load = useCallback(async (opts?: ReloadOptions) => {
+    const request = ++loadId.current;
     captureTokenFromURL();
     try {
       const shouldFetchInstruments = !dataRef.current?.instruments?.length || Boolean(opts?.refreshInstruments);
@@ -154,6 +82,7 @@ export default function App() {
         fetchMe(),
         loadProfile(),
       ]);
+      if (request !== loadId.current) return;
       setData(prev => ({
         summary,
         accounts: accounts ?? [],
@@ -168,6 +97,7 @@ export default function App() {
       setCurrentUser(user);
       if (user) setSignedInUsers(rememberSession(user));
     } catch (cause) {
+      if (request !== loadId.current) return;
       if (isUnauthenticatedError(cause)) {
         setNeedsLogin(true);
         return;
@@ -181,41 +111,54 @@ export default function App() {
       });
     }
   }, []);
-  useEffect(() => void load(), [load]);
+  useEffect(() => {
+    void load();
+    const refresh = () => void load();
+    window.addEventListener('reserveChanged', refresh);
+    return () => window.removeEventListener('reserveChanged', refresh);
+  }, [load]);
 
   const switchAccount = async (googleID: string) => {
     if (googleID === currentUser?.google_id) return;
-    await flushProfile();
+    if (!await flushProfile()) return;
     if (!activateSession(googleID)) return;
+    loadId.current++;
+    dataRef.current = undefined;
     resetProfile();
     setCurrentUser(null);
     setData(undefined);
     setMobileNavOpened(false);
+    setQuickSearchOpened(false);
+    setUpdateMode(null);
     await load();
   };
 
   const addAccount = async () => {
-    await flushProfile();
+    if (!await flushProfile()) return;
     window.location.assign('/auth/login/google?select=1');
   };
 
   const signOut = async () => {
-    await flushProfile();
+    if (!await flushProfile() && !window.confirm('Profile edits could not be saved. Sign out and discard them?')) return;
     const remaining = currentUser ? removeSession(currentUser.google_id) : [];
     if (!currentUser) clearToken();
+    loadId.current++;
+    dataRef.current = undefined;
     resetProfile();
     setSignedInUsers(remaining);
     setCurrentUser(null);
     setData(undefined);
     setMobileNavOpened(false);
+    setQuickSearchOpened(false);
+    setUpdateMode(null);
     if (remaining.length > 0) await load();
     else setNeedsLogin(true);
   };
 
-  const [updateModalOpened, setUpdateModalOpened] = useState(false);
+  const [updateMode, setUpdateMode] = useState<'values' | 'snapshot' | null>(null);
   const [quickSearchOpened, setQuickSearchOpened] = useState(false);
   const [mobileNavOpened, setMobileNavOpened] = useState(false);
-  const { tick: refreshTick, toggle: handleToggleRefresh } = useContinuousRefresh();
+  const { tick: refreshTick, toggle: handleToggleRefresh } = useContinuousRefresh(currentUser?.google_id);
   useEffect(() => {
     if (refreshTick?.phase !== 'waiting' || refreshTick.hasError) return;
     let active = true;
@@ -223,7 +166,7 @@ export default function App() {
       if (active) setData(current => current ? { ...current, instruments: instruments ?? [] } : current);
     }).catch(() => {});
     return () => { active = false; };
-  }, [refreshTick]);
+  }, [refreshTick, currentUser?.google_id]);
   const isMobile = useMediaQuery('(max-width: 48em)');
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     return localStorage.getItem('squirrel.sidebarCollapsed') === 'true';
@@ -237,66 +180,16 @@ export default function App() {
     });
   };
 
-  const VALID_TABS = ['overview', 'accounts', 'investments', 'drafts', 'instruments', 'market', 'diagnostics', 'consultant', 'btp', 'settings'];
-
-  type RouteState = {
-    section: string;
-    subtab?: string;
-  };
-
-  const parseRoute = (path = window.location.pathname, search = window.location.search): RouteState => {
-    const segments = path.replace(/^\/+/, '').split('/').filter(Boolean);
-    const rawSection = segments[0] || '';
-    const rawSubsection = segments[1] || '';
-
-    // Backward compatibility alias redirects:
-    if (rawSection === 'diagnostics') {
-      return { section: 'overview', subtab: 'diagnostics' };
-    }
-    if (rawSection === 'drafts') {
-      return { section: 'investments', subtab: 'sandbox' };
-    }
-    if (rawSection === 'holdings') {
-      return { section: 'investments', subtab: 'holdings' };
-    }
-
-    const normSection = normalizeTab(rawSection);
-    if (normSection && VALID_TABS.includes(normSection)) {
-      return { section: normSection, subtab: rawSubsection || undefined };
-    }
-
-    const params = new URLSearchParams(search);
-    const rawTab = params.get('tab');
-    const urlTab = normalizeTab(rawTab);
-    if (urlTab && VALID_TABS.includes(urlTab)) {
-      return { section: urlTab, subtab: params.get('subtab') || undefined };
-    }
-    if (params.has('similarity')) {
-      return { section: 'instruments' };
-    }
-
-    try {
-      const saved = localStorage.getItem('squirrel.activeTab');
-      const normSaved = normalizeTab(saved);
-      if (normSaved && VALID_TABS.includes(normSaved)) {
-        return { section: normSaved };
-      }
-    } catch {}
-
-    return { section: 'overview' };
-  };
-
-  const [route, setRoute] = useState<RouteState>(parseRoute);
+  const [route, setRoute] = useState(locationRoute);
   const activeTab = route.section;
 
   const handleSidebarNavigate = (val: string | null) => {
-    const nextSection = val || 'overview';
-    setRoute({ section: nextSection, subtab: undefined });
-    updateProfile({ active_tab: nextSection });
+    const next = parseRoute(val || 'overview');
+    setRoute(next);
+    updateProfile({ active_tab: next.section });
     try {
-      localStorage.setItem('squirrel.activeTab', nextSection);
       const url = new URL(window.location.href);
-      url.pathname = `/${nextSection}`;
+      url.pathname = '/' + [next.section, next.subtab].filter(Boolean).join('/');
       url.searchParams.delete('tab');
       url.searchParams.delete('subtab');
       window.history.pushState({}, '', url.toString());
@@ -317,7 +210,7 @@ export default function App() {
 
   useEffect(() => {
     const handlePopState = () => {
-      setRoute(parseRoute());
+      setRoute(locationRoute());
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -328,9 +221,8 @@ export default function App() {
 
   useEffect(() => {
     const hasExplicitRoute = window.location.pathname.replace(/^\/+/, '') !== '' || new URLSearchParams(window.location.search).has('tab');
-    const restoredTab = normalizeTab(profile.active_tab);
-    if (!hasExplicitRoute && restoredTab && VALID_TABS.includes(restoredTab)) {
-      setRoute({ section: restoredTab });
+    if (!hasExplicitRoute && !new URLSearchParams(window.location.search).has('similarity')) {
+      setRoute(parseRoute(profile.active_tab));
     }
   }, [profile.active_tab]);
 
@@ -457,7 +349,7 @@ export default function App() {
       signedInUsers={signedInUsers}
       hideBalances={hideBalances}
       onToggleHideBalances={() => setHideBalances(v => !v)}
-      onOpenUpdate={() => { setMobileNavOpened(false); setUpdateModalOpened(true); }}
+      onOpenUpdate={() => { setMobileNavOpened(false); setUpdateMode('snapshot'); }}
       onOpenSearch={() => { setMobileNavOpened(false); setQuickSearchOpened(true); }}
       onAddAccount={() => void addAccount()}
       onSwitchAccount={googleID => void switchAccount(googleID)}
@@ -507,7 +399,7 @@ export default function App() {
           <Suspense fallback={<AppSkeleton />}>
             <Tabs value={activeTab} onChange={handleSidebarNavigate} keepMounted={false}>
             <Tabs.Panel value="overview" className="tab-content">
-              <Overview
+              <OverviewView
                 data={data}
                 reload={load}
                 onSwitchTab={handleSidebarNavigate}
@@ -516,40 +408,17 @@ export default function App() {
               />
             </Tabs.Panel>
             <Tabs.Panel value="accounts" className="tab-content">
-              <Accounts accounts={data.accounts} rates={data.rates} taxRates={data.taxRates} reload={load} />
+              <AccountsView onUpdateValues={() => setUpdateMode('values')} accounts={data.accounts} rates={data.rates} taxRates={data.taxRates} reload={load} />
             </Tabs.Panel>
             <Tabs.Panel value="investments" className="tab-content">
-              <Investments
+              <InvestmentsView
+                onUpdateValues={() => setUpdateMode('values')}
                 holdings={data.holdings}
                 accounts={data.accounts}
                 instruments={data.instruments}
                 taxRates={data.taxRates}
                 reload={load}
                 activeSubtab={(route.subtab as any) || 'holdings'}
-                onSubtabChange={(subtab) => handleSubtabChange('investments', subtab)}
-                onOpenDetail={isin => handleSubtabChange('instruments', isin)}
-              />
-            </Tabs.Panel>
-            <Tabs.Panel value="holdings" className="tab-content">
-              <Investments
-                holdings={data.holdings}
-                accounts={data.accounts}
-                instruments={data.instruments}
-                taxRates={data.taxRates}
-                reload={load}
-                activeSubtab="holdings"
-                onSubtabChange={(subtab) => handleSubtabChange('investments', subtab)}
-                onOpenDetail={isin => handleSubtabChange('instruments', isin)}
-              />
-            </Tabs.Panel>
-            <Tabs.Panel value="drafts" className="tab-content">
-              <Investments
-                holdings={data.holdings}
-                instruments={data.instruments}
-                accounts={data.accounts}
-                taxRates={data.taxRates}
-                reload={load}
-                activeSubtab="sandbox"
                 onSubtabChange={(subtab) => handleSubtabChange('investments', subtab)}
                 onOpenDetail={isin => handleSubtabChange('instruments', isin)}
               />
@@ -574,26 +443,8 @@ export default function App() {
               }
             </Tabs.Panel>
             <Tabs.Panel value="market" className="tab-content"><MarketContextView rates={data.rates} reload={load} /></Tabs.Panel>
-            <Tabs.Panel value="diagnostics" className="tab-content">
-              <Overview
-                data={data}
-                reload={load}
-                onSwitchTab={handleSidebarNavigate}
-                activeSubtab="diagnostics"
-                onSubtabChange={(subtab) => handleSubtabChange('overview', subtab)}
-              />
-            </Tabs.Panel>
             <Tabs.Panel value="consultant" className="tab-content">
-              <AIConsultantView
-                key={currentUser?.google_id || 'guest'}
-                summary={data.summary}
-                accounts={data.accounts}
-                holdings={data.holdings}
-                instruments={data.instruments}
-              />
-            </Tabs.Panel>
-            <Tabs.Panel value="advisor" className="tab-content">
-              <AIConsultantView
+              <AdvisorView
                 key={currentUser?.google_id || 'guest'}
                 summary={data.summary}
                 accounts={data.accounts}
@@ -606,6 +457,7 @@ export default function App() {
             </Tabs.Panel>
             <Tabs.Panel value="settings" className="tab-content">
               <SettingsView
+                baseCurrency={data.summary.base_currency}
                 key={currentUser?.google_id || 'guest'}
                 reload={load}
                 scheme={scheme}
@@ -616,27 +468,35 @@ export default function App() {
           </Tabs>
           </Suspense>
 
-          <UpdateSituationModal
-            opened={updateModalOpened}
-            onClose={() => setUpdateModalOpened(false)}
-            accounts={data.accounts}
-            holdings={data.holdings}
-            reload={load}
-          />
-          <QuickSearchModal
-            opened={quickSearchOpened}
-            onClose={() => setQuickSearchOpened(false)}
-            onSwitchTab={handleSidebarNavigate}
-            onToggleHideBalances={() => setHideBalances(v => !v)}
-            onOpenUpdateModal={() => setUpdateModalOpened(true)}
-            hideBalances={hideBalances}
-            instruments={data.instruments}
-            accounts={data.accounts}
-            scheme={scheme}
-            accent={accent}
-            onApplyTheme={applyTheme}
-            onOpenDetail={isin => handleSubtabChange('instruments', isin)}
-          />
+          {updateMode && (
+            <Suspense fallback={null}>
+              <UpdateSituationModal
+                initialSnapshot={updateMode === 'snapshot'}
+                snapshots={data.snapshots}
+                onClose={() => setUpdateMode(null)}
+                accounts={data.accounts}
+                holdings={data.holdings}
+                reload={load}
+              />
+            </Suspense>
+          )}
+          {quickSearchOpened && (
+            <Suspense fallback={null}>
+              <QuickSearchModal
+                opened={quickSearchOpened}
+                onClose={() => setQuickSearchOpened(false)}
+                onSwitchTab={handleSidebarNavigate}
+                onToggleHideBalances={() => setHideBalances(v => !v)}
+                onOpenUpdateModal={() => setUpdateMode('snapshot')}
+                hideBalances={hideBalances}
+                instruments={data.instruments}
+                scheme={scheme}
+                accent={accent}
+                onApplyTheme={applyTheme}
+                onOpenDetail={isin => handleSubtabChange('instruments', isin)}
+              />
+            </Suspense>
+          )}
         </main>
         <footer className="app-footer">
           <Text size="xs" c="dimmed">Squirrel · Stash, track & grow your wealth</Text>
@@ -646,68 +506,3 @@ export default function App() {
     </MantineProvider>
   );
 }
-
-function Overview({
-  data,
-  reload,
-  onSwitchTab,
-  activeSubtab,
-  onSubtabChange,
-}: {
-  data: Data;
-  reload: () => Promise<void>;
-  onSwitchTab: (tab: string) => void;
-  activeSubtab?: 'overview' | 'diagnostics';
-  onSubtabChange?: (subtab: 'overview' | 'diagnostics') => void;
-}) {
-  return (
-    <OverviewView
-      data={data}
-      reload={reload}
-      onSwitchTab={onSwitchTab}
-      activeSubtab={activeSubtab}
-      onSubtabChange={onSubtabChange}
-    />
-  );
-}
-
-function Accounts({ accounts, rates, taxRates, reload }: { accounts: Account[]; rates: ReferenceRate[]; taxRates: TaxRate[]; reload: () => Promise<void> }) {
-  return <AccountsView accounts={accounts} rates={rates} taxRates={taxRates} reload={reload} />;
-}
-
-function Investments({
-  holdings,
-  accounts,
-  instruments,
-  taxRates,
-  reload,
-  activeSubtab,
-  onSubtabChange,
-  onOpenDrafts,
-  onOpenDetail,
-}: {
-  holdings: Holding[];
-  accounts: Account[];
-  instruments: Instrument[];
-  taxRates: TaxRate[];
-  reload: () => Promise<void>;
-  activeSubtab?: 'holdings' | 'pac' | 'radar' | 'sandbox' | 'backtest';
-  onSubtabChange?: (subtab: 'holdings' | 'pac' | 'radar' | 'sandbox' | 'backtest') => void;
-  onOpenDrafts?: () => void;
-  onOpenDetail?: (isin: string) => void;
-}) {
-  return (
-    <InvestmentsView
-      holdings={holdings}
-      accounts={accounts}
-      instruments={instruments}
-      taxRates={taxRates}
-      reload={reload}
-      activeSubtab={activeSubtab}
-      onSubtabChange={onSubtabChange}
-      onOpenDrafts={onOpenDrafts}
-      onOpenDetail={onOpenDetail}
-    />
-  );
-}
-

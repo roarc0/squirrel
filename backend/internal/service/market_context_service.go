@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"connectrpc.com/connect"
@@ -31,15 +32,18 @@ func (s *Server) GetMarketContext(ctx context.Context, req *connect.Request[port
 		market.Metrics = storedMetrics
 		market.Observations = storedObs
 
-		// Fire-and-forget background refresh to update SQLite cache
-		go func() {
+		s.providerRequests.DoChan(fmt.Sprintf("market:%d", observationCount), func() (any, error) {
 			bgCtx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 			defer cancel()
 			fresh, err := s.ecb.FetchMarketContext(bgCtx, observationCount)
 			if err == nil {
-				_ = s.store.SaveMarketContext(bgCtx, fresh)
+				err = s.store.SaveMarketContext(bgCtx, fresh)
 			}
-		}()
+			if err != nil {
+				slog.Warn("market refresh failed", "error", err)
+			}
+			return nil, err
+		})
 	} else {
 		// Synchronous live fetch
 		liveMarket, err := s.ecb.FetchMarketContext(ctx, observationCount)
@@ -62,16 +66,16 @@ func (s *Server) GetMarketContext(ctx context.Context, req *connect.Request[port
 	metrics := make([]*portv1.MarketMetric, len(market.Metrics))
 	for i, metric := range market.Metrics {
 		metrics[i] = &portv1.MarketMetric{
-			Code:            metric.Code,
-			Label:           metric.Label,
-			Category:        metric.Category,
-			Value:           metric.Value,
-			Unit:            metric.Unit,
-			ObservedOn:      metric.ObservedOn,
-			SourceUrl:       metric.SourceURL,
-			Change_1Y:       metric.Change1Y,
+			Code:             metric.Code,
+			Label:            metric.Label,
+			Category:         metric.Category,
+			Value:            metric.Value,
+			Unit:             metric.Unit,
+			ObservedOn:       metric.ObservedOn,
+			SourceUrl:        metric.SourceURL,
+			Change_1Y:        metric.Change1Y,
 			Distance_52WHigh: metric.Distance52WHigh,
-			Sma_200:         metric.SMA200,
+			Sma_200:          metric.SMA200,
 		}
 	}
 	observations := make([]*portv1.MarketObservation, len(market.Observations))

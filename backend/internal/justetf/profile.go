@@ -23,7 +23,7 @@ import (
 var numberPattern = regexp.MustCompile(`[0-9]+(?:[,.][0-9]+)*`)
 var compositionCallbackPattern = regexp.MustCompile(`"u"\s*:\s*"([^"\n]*holdingsSection-(?:countries|sectors)-loadMore[^"\n]+)"`)
 
-func (c *Client) fetchProfile(ctx context.Context, client *http.Client, isin string) (portfolio.Instrument, error) {
+func (c *Client) fetchProfile(ctx context.Context, client *http.Client, isin string, previous portfolio.Instrument) (portfolio.Instrument, error) {
 	if err := c.waitForProfile(ctx); err != nil {
 		return portfolio.Instrument{}, err
 	}
@@ -49,9 +49,9 @@ func (c *Client) fetchProfile(ctx context.Context, client *http.Client, isin str
 	}
 
 	// Pull whatever fields are available without failing if secondary metrics are missing
-	ter, _ := percentBPS(value("tl_etf-basics_value_ter"))
-	if ter < 0 || ter > 1_000 {
-		ter = 0
+	ter, terErr := percentBPS(value("tl_etf-basics_value_ter"))
+	if terErr != nil || ter < 0 || ter > 1_000 {
+		ter = previous.TERBPS
 	}
 
 	size, _ := millions(value("etf-profile-header_fund-size-value-wrapper"))
@@ -69,6 +69,9 @@ func (c *Client) fetchProfile(ctx context.Context, client *http.Client, isin str
 
 	dist := distribution(value("tl_etf-basics_value_distribution-policy"))
 	if dist == "" {
+		dist = previous.Distribution
+	}
+	if dist == "" {
 		nameLower := strings.ToLower(name)
 		if strings.Contains(nameLower, "dis") || strings.Contains(nameLower, "dist") {
 			dist = portfolio.DistributionDistributing
@@ -79,6 +82,9 @@ func (c *Client) fetchProfile(ctx context.Context, client *http.Client, isin str
 
 	rep := replication(value("tl_etf-basics_value_replication") + " " + value("tl_etf-basics_value_replication-method"))
 	if rep == "" {
+		rep = previous.Replication
+	}
+	if rep == "" {
 		nameLower := strings.ToLower(name)
 		if strings.Contains(nameLower, "swap") || strings.Contains(nameLower, "synthetic") {
 			rep = portfolio.ReplicationSynthetic
@@ -88,17 +94,23 @@ func (c *Client) fetchProfile(ctx context.Context, client *http.Client, isin str
 	}
 
 	dom := countryCode(value("tl_etf-basics_value_domicile-country"))
+	if dom == "" {
+		dom = previous.Domicile
+	}
 	if dom == "" && len(isin) >= 2 {
 		dom = strings.ToUpper(isin[:2])
 	}
 
 	currency := currencyCode(value("tl_etf-basics_value_fund-currency"))
 	if len(currency) != 3 {
+		currency = previous.FundCurrency
+	}
+	if len(currency) != 3 {
 		currency = detectCurrencyFromName(name)
 	}
 
 	rawISIN := strings.ToUpper(value("etf-profile-header_isin-value"))
-	if rawISIN == "" || !portfolio.ValidISIN(rawISIN) {
+	if rawISIN == "" {
 		rawISIN = isin
 	}
 	if rawISIN != isin {
@@ -132,6 +144,20 @@ func (c *Client) fetchProfile(ctx context.Context, client *http.Client, isin str
 		SourceURL:       profileURL,
 		RefreshedAt:     now,
 	}
+	if etf.IndexName == "" {
+		etf.IndexName = previous.IndexName
+	}
+	if etf.InvestmentFocus == "" {
+		etf.InvestmentFocus = previous.InvestmentFocus
+	}
+	if value("tl_etf-basics_value_currency-hedge") == "" {
+		etf.CurrencyHedged = previous.CurrencyHedged
+	}
+	if tableValue(doc, "UCITS compliance") == "" && previous.UCITS {
+		etf.UCITS = true
+	}
+	etf.TrackingDifferenceBPS = previous.TrackingDifferenceBPS
+	etf.TrackingErrorBPS = previous.TrackingErrorBPS
 	portfolio.ClassifyInstrument(&etf)
 	countries, sectors := profileWeights(doc, "countries"), profileWeights(doc, "sectors")
 	for _, section := range []struct {
@@ -159,6 +185,12 @@ func (c *Client) fetchProfile(ctx context.Context, client *http.Client, isin str
 		etf.Composition = &portfolio.InstrumentComposition{Countries: countries, Sectors: sectors, SourceURL: profileURL}
 		if !asOf.IsZero() {
 			etf.Composition.AsOf = asOf.Format(time.DateOnly)
+		}
+	}
+	if prev := previous.Composition; prev != nil && etf.Composition != nil {
+		next := etf.Composition
+		if next.AsOf < prev.AsOf || len(prev.Countries) > 0 && len(next.Countries) == 0 || len(prev.Sectors) > 0 && len(next.Sectors) == 0 {
+			etf.Composition = prev
 		}
 	}
 	if err := portfolio.ValidateInstrument(etf); err != nil {

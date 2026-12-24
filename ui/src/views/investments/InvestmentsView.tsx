@@ -17,23 +17,24 @@ import {
   type Holding,
   type Instrument,
   type TaxRate,
-} from '../api';
-import { GeoRadarSection } from './GeoRadarView';
+} from '../../api';
+import { GeoRadarSection } from './GeoRadarSection';
 import { DraftPortfoliosView } from './DraftPortfoliosView';
-import { SubnavTabs } from '../components/SubnavTabs';
-import { useBackendRows } from '../hooks/useBackendRows';
-import { useConfirmDelete } from '../components/ConfirmDeleteModal';
-import { useQueryParamArray } from '../hooks/useQueryParam';
-import { ViewShell } from '../components/ViewShell';
-import { SectionHeader } from '../components/SectionHeader';
-import { HoldingModal } from '../components/HoldingModal';
-import { PACSubtab } from './investments/PACSubtab';
-import { HoldingsSubtab } from './investments/HoldingsSubtab';
-import { BacktestView } from './backtest/BacktestView';
+import { SubnavTabs } from '../../components/SubnavTabs';
+import { useBackendRows } from '../../hooks/useBackendRows';
+import { useConfirmDelete } from '../../components/ConfirmDeleteModal';
+import { useQueryParamArray } from '../../hooks/useQueryParam';
+import { ViewShell } from '../../components/ViewShell';
+import { SectionHeader } from '../../components/SectionHeader';
+import { HoldingModal } from './HoldingModal';
+import { PACSubtab } from './PACSubtab';
+import { HoldingsSubtab } from './HoldingsSubtab';
+import { BacktestView } from '../backtest/BacktestView';
 
 export type InvestmentsSubtab = 'holdings' | 'pac' | 'radar' | 'sandbox' | 'backtest';
 
 export function InvestmentsView({
+  onUpdateValues,
   holdings,
   accounts,
   instruments,
@@ -41,9 +42,9 @@ export function InvestmentsView({
   reload,
   activeSubtab = 'holdings',
   onSubtabChange,
-  onOpenDrafts,
   onOpenDetail,
 }: {
+  onUpdateValues: () => void;
   holdings: Holding[];
   accounts: Account[];
   instruments: Instrument[];
@@ -51,7 +52,6 @@ export function InvestmentsView({
   reload: (opts?: { refreshInstruments?: boolean }) => Promise<void>;
   activeSubtab?: InvestmentsSubtab;
   onSubtabChange?: (subtab: InvestmentsSubtab) => void;
-  onOpenDrafts?: () => void;
   onOpenDetail?: (isin: string) => void;
 }) {
   const [currentSubtab, setCurrentSubtab] = useState<InvestmentsSubtab>(activeSubtab);
@@ -102,7 +102,8 @@ export function InvestmentsView({
   const refreshInstrument = async (isin: string) => {
     setRefreshingISIN(isin);
     try {
-      await importInstruments([isin]);
+      const { failedIsins } = await importInstruments([isin]);
+      if (failedIsins.length) throw new Error(`Could not import ${isin}`);
       await reload({ refreshInstruments: true });
       notifications.show({ color: 'teal', message: `${isin} data refreshed` });
     } catch (cause) {
@@ -129,8 +130,7 @@ export function InvestmentsView({
 
   const queryLower = filterQuery.trim().toLowerCase();
   const displayedHoldings = visibleHoldings.filter(holding => {
-    if (holding.value_minor === 0) return false;
-    if (selectedAssetClass && holding.asset_class !== selectedAssetClass) return false;
+    if (selectedAssetClass && (holding.asset_class || 'other') !== selectedAssetClass) return false;
     if (queryLower) {
       const nameMatch = holding.instrument_name?.toLowerCase().includes(queryLower);
       const tickerMatch = holding.instrument_ticker?.toLowerCase().includes(queryLower);
@@ -208,12 +208,7 @@ export function InvestmentsView({
           </Paper>
         </Stack>
       ) : currentSubtab === 'sandbox' ? (
-        <DraftPortfoliosView
-          holdings={holdings}
-          instruments={instruments}
-          accounts={accounts}
-          reload={reload}
-        />
+        <DraftPortfoliosView />
       ) : currentSubtab === 'pac' ? (
         <PACSubtab
           activeAccounts={activeAccounts}
@@ -236,6 +231,7 @@ export function InvestmentsView({
         />
       ) : (
         <HoldingsSubtab
+          onUpdateValues={onUpdateValues}
           activeAccounts={activeAccounts}
           visibleAccounts={visibleAccounts}
           activeHoldings={activeHoldings}

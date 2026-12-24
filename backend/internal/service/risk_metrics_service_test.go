@@ -107,7 +107,7 @@ func TestInstrumentRiskMetricsAPI(t *testing.T) {
 		}
 	}
 	// Freshly saved observations are used on the next call; no derived cache.
-	if err := st.SavePerformance(ctx, isin, []portfolio.PerformancePoint{{Date: start.AddDate(0, 0, 401).Format(time.DateOnly), ChangeBPS: 4000}}); err != nil {
+	if err := st.SavePerformance(ctx, isin, []portfolio.PerformancePoint{points[400], {Date: start.AddDate(0, 0, 401).Format(time.DateOnly), ChangeBPS: 4000}}); err != nil {
 		t.Fatal(err)
 	}
 	if res := get(&portv1.GetInstrumentRiskMetricsRequest{Isin: isin}); res.PointCount != 402 || math.Abs(res.Metrics.TotalReturn-.4) > 1e-12 {

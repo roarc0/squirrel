@@ -11,7 +11,7 @@ import (
 	"github.com/roarc0/squirrel/backend/internal/portfolio"
 )
 
-func (s *Store) SaveSnapshot(ctx context.Context, observedOn string, userID string) error {
+func (s *Store) SaveSnapshot(ctx context.Context, observedOn string, userID string, replaceID int64) error {
 	if _, err := time.Parse(time.DateOnly, observedOn); err != nil {
 		return errors.New("snapshot date must use YYYY-MM-DD")
 	}
@@ -20,13 +20,13 @@ func (s *Store) SaveSnapshot(ctx context.Context, observedOn string, userID stri
 		return err
 	}
 	defer tx.Rollback()
-	if err := saveSnapshotTx(ctx, tx, observedOn, userID); err != nil {
+	if err := saveSnapshotTx(ctx, tx, observedOn, userID, replaceID); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-func saveSnapshotTx(ctx context.Context, tx *sql.Tx, observedOn string, userID string) error {
+func saveSnapshotTx(ctx context.Context, tx *sql.Tx, observedOn string, userID string, replaceID int64) error {
 	userFilter := ` AND user_id=?`
 	userArgs := []any{userID}
 
@@ -41,8 +41,11 @@ func saveSnapshotTx(ctx context.Context, tx *sql.Tx, observedOn string, userID s
 	now := time.Now().UTC().Format(time.RFC3339)
 	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO snapshots (user_id, observed_on, created_at) VALUES (?, ?, ?)
-		ON CONFLICT(observed_on, user_id) DO UPDATE SET created_at=excluded.created_at
-		RETURNING id`, userID, observedOn, now).Scan(&snapshotID); err != nil {
+		ON CONFLICT(observed_on, user_id) DO UPDATE SET created_at=excluded.created_at WHERE snapshots.id=?
+		RETURNING id`, userID, observedOn, now, replaceID).Scan(&snapshotID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return errors.New("snapshot already exists, reload and confirm replacement")
+		}
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM snapshot_entries WHERE snapshot_id=?`, snapshotID); err != nil {
@@ -108,6 +111,7 @@ func (s *Store) UpdateSnapshot(ctx context.Context, snapshot *portfolio.Snapshot
 	ownerArgs := []any{userID}
 
 	var conflicts, entries int
+	var cash, invested, value int64
 	queryConflict := `SELECT COUNT(*) FROM snapshots WHERE observed_on=? AND id<>?` + ownerClause
 	argsConflict := append([]any{snapshot.ObservedOn, snapshot.ID}, ownerArgs...)
 	if err := tx.QueryRowContext(ctx, queryConflict, argsConflict...).Scan(&conflicts); err != nil {
@@ -116,7 +120,7 @@ func (s *Store) UpdateSnapshot(ctx context.Context, snapshot *portfolio.Snapshot
 	if conflicts > 0 {
 		return errors.New("a snapshot already exists for that date")
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM snapshot_entries e JOIN snapshots s ON s.id=e.snapshot_id WHERE e.snapshot_id=? AND e.currency=? AND s.user_id=?`, snapshot.ID, snapshot.Currency, userID).Scan(&entries); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(SUM(CASE WHEN kind='cash' THEN value_minor ELSE 0 END),0),COALESCE(SUM(CASE WHEN kind='holding' THEN invested_minor ELSE 0 END),0),COALESCE(SUM(CASE WHEN kind='holding' THEN value_minor ELSE 0 END),0) FROM snapshot_entries e JOIN snapshots s ON s.id=e.snapshot_id WHERE e.snapshot_id=? AND e.currency=? AND s.user_id=?`, snapshot.ID, snapshot.Currency, userID).Scan(&entries, &cash, &invested, &value); err != nil {
 		return err
 	}
 	if entries == 0 {
@@ -128,6 +132,9 @@ func (s *Store) UpdateSnapshot(ctx context.Context, snapshot *portfolio.Snapshot
 	}
 	if changed, _ := result.RowsAffected(); changed == 0 {
 		return errors.New("snapshot not found")
+	}
+	if snapshot.CashMinor == cash && snapshot.InvestedMinor == invested && snapshot.PortfolioMinor == value {
+		return tx.Commit()
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM snapshot_entries WHERE snapshot_id=? AND currency=?`, snapshot.ID, snapshot.Currency); err != nil {
 		return err
@@ -141,8 +148,8 @@ func (s *Store) UpdateSnapshot(ctx context.Context, snapshot *portfolio.Snapshot
 	return tx.Commit()
 }
 
-func (s *Store) DeleteSnapshot(ctx context.Context, id int64, userID string) error {
-	result, err := s.db.ExecContext(ctx, `DELETE FROM snapshots WHERE id=? AND user_id=?`, id, userID)
+func (s *Store) DeleteSnapshot(ctx context.Context, id int64, userID string, allCurrencies bool) error {
+	result, err := s.db.ExecContext(ctx, `DELETE FROM snapshots WHERE id=? AND user_id=? AND (? OR (SELECT COUNT(DISTINCT currency) FROM snapshot_entries WHERE snapshot_id=?)<=1)`, id, userID, allCurrencies, id)
 	if err != nil {
 		return err
 	}
@@ -152,7 +159,7 @@ func (s *Store) DeleteSnapshot(ctx context.Context, id int64, userID string) err
 	return nil
 }
 
-func (s *Store) UpdateSituation(ctx context.Context, userID string, accountUpdates map[int64]int64, holdingValueUpdates map[int64]int64, holdingInvestedUpdates map[int64]*int64, saveSnapshot bool, observedOn string) (bool, error) {
+func (s *Store) UpdateSituation(ctx context.Context, userID string, accountUpdates map[int64]int64, holdingValueUpdates map[int64]int64, holdingInvestedUpdates map[int64]*int64, saveSnapshot bool, observedOn string, replaceID int64) (bool, error) {
 	if saveSnapshot {
 		if observedOn == "" {
 			observedOn = time.Now().Format(time.DateOnly)
@@ -213,7 +220,7 @@ func (s *Store) UpdateSituation(ctx context.Context, userID string, accountUpdat
 	}
 
 	if saveSnapshot {
-		if err := saveSnapshotTx(ctx, tx, observedOn, userID); err != nil {
+		if err := saveSnapshotTx(ctx, tx, observedOn, userID, replaceID); err != nil {
 			return false, fmt.Errorf("save snapshot: %w", err)
 		}
 	}

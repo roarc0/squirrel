@@ -145,6 +145,10 @@ func TestPerUserInstrumentStars(t *testing.T) {
 		t.Fatalf("User 2 star failed: %v", err)
 	}
 
+	if _, err := srv.UpdateProfile(ctxUser1, connect.NewRequest(&portv1.UpdateProfileRequest{Profile: &portv1.UserProfile{StarredInstruments: []string{inst2.ISIN}}})); err != nil {
+		t.Fatal(err)
+	}
+
 	// User 1 lists instruments: inst1 is starred, inst2 is NOT starred
 	res1, err := srv.ListInstruments(ctxUser1, connect.NewRequest(&portv1.ListInstrumentsRequest{}))
 	if err != nil {

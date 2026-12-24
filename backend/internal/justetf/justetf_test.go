@@ -154,11 +154,11 @@ func TestCatalogIncludesETCsAndNonUCITS(t *testing.T) {
 	defer server.Close()
 
 	client := &Client{baseURL: server.URL, timeout: time.Second}
-	instruments, total, err := client.Catalog(context.Background(), 10)
+	instruments, total, received, err := client.Catalog(context.Background(), 10)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if total != 3 || len(instruments) != 3 {
+	if received != 3 || total != 3 || len(instruments) != 3 {
 		t.Fatalf("unexpected catalog: total=%d len=%d", total, len(instruments))
 	}
 	etf, etc, incomplete := instruments[0], instruments[1], instruments[2]
@@ -218,3 +218,44 @@ func TestLookupWithMissingFundSizeAndTER(t *testing.T) {
 	}
 }
 
+func TestShortAndRepeatedCatalogPagesAndAmbiguousTicker(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /en/search.html", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `<script>{"fetchCallbackUrl":"/results","etfsParams":"query=test"}</script>`)
+	})
+	mux.HandleFunc("POST /results", func(w http.ResponseWriter, r *http.Request) {
+		a := `{"ticker":"TEST","isin":"IE00BK5BQT80","name":"First","fundCurrency":"EUR"}`
+		b := `{"ticker":"TEST","isin":"IE00B579F325","name":"Second","fundCurrency":"EUR"}`
+		if r.FormValue("length") == "10" {
+			fmt.Fprintf(w, `{"recordsFiltered":2,"data":[%s,%s]}`, a, b)
+			return
+		}
+		if r.FormValue("start") != "0" {
+			a = b
+		}
+		fmt.Fprintf(w, `{"recordsFiltered":20,"data":[%s]}`, a)
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	client := &Client{baseURL: server.URL, timeout: time.Second}
+	rows, available, received, err := client.Catalog(t.Context(), 20)
+	if err != nil || available != 20 || received != 2 || len(rows) != 2 {
+		t.Fatalf("catalog: %v %d %d %v", rows, available, received, err)
+	}
+	if _, err := client.ResolveISIN(t.Context(), "test"); !errors.Is(err, ErrInvalidQuery) {
+		t.Fatalf("ambiguous ticker: %v", err)
+	}
+}
+
+func TestPartialProfilePreservesKnownMetadata(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `<h1 data-testid="etf-profile-header_etf-name">Example</h1><span data-testid="tl_etf-basics_value_ter">0.00%</span>`)
+	}))
+	defer server.Close()
+	client := &Client{baseURL: server.URL, timeout: time.Second}
+	previous := portfolio.Instrument{ISIN: "IE00BK5BQT80", TERBPS: 12, Distribution: "distributing", Replication: "synthetic", FundCurrency: "EUR", IndexName: "Example Index"}
+	next, err := client.RefreshProfile(t.Context(), previous.ISIN, previous)
+	if err != nil || next.Distribution != previous.Distribution || next.Replication != previous.Replication || next.IndexName != previous.IndexName || next.TERBPS != 0 {
+		t.Fatalf("partial refresh: %+v %v", next, err)
+	}
+}

@@ -17,15 +17,15 @@ import {
   Text,
   TextInput,
   Textarea,
-  Title,
   Tooltip,
 } from '@mantine/core';
 import { listAccounts, createAccount, updateAccount, deleteAccount, type Account, type ReferenceRate, type TaxRate } from '../api';
 import { useBackendRows } from '../hooks/useBackendRows';
+import { LastEdit } from '../components/LastEdit';
 import { Chip } from '../components/Chip';
 import { Empty } from '../components/Empty';
 import { DataTable, TableAction, TableActions, type DataColumn } from '../components/DataTable';
-import { confirmDelete as legacyConfirmDelete, money, percent } from '../utils/format';
+import { money, percent } from '../utils/format';
 import { useConfirmDelete } from '../components/ConfirmDeleteModal';
 import { notifications } from '@mantine/notifications';
 import { IconNotes, IconPencil, IconPlayerPause, IconRefresh, IconRepeat, IconTrash } from '@tabler/icons-react';
@@ -42,7 +42,7 @@ type AccountDraft = { name: string; institution: string; type: Account['type']; 
 const blankTier = (): TierDraft => ({ upTo: '', kind: 'fixed', rate: 0, reference: '', spread: 0 });
 const blankAccount = (tax = 26): AccountDraft => ({ name: '', institution: '', type: 'bank', preferred: false, archived: false, currency: 'EUR', balance: 0, tax, fee: 0, pacAmount: '', notes: '', tiers: [blankTier()] });
 
-export function AccountsView({ accounts, rates, taxRates, reload }: { accounts: Account[]; rates: ReferenceRate[]; taxRates: TaxRate[]; reload: () => Promise<void> }) {
+export function AccountsView({ accounts, rates, taxRates, reload, onUpdateValues }: { onUpdateValues: () => void; accounts: Account[]; rates: ReferenceRate[]; taxRates: TaxRate[]; reload: () => Promise<void> }) {
   const [opened, setOpened] = useState(false);
   const [editing, setEditing] = useState<Account>();
   const { confirmDelete, modal: confirmDeleteModal } = useConfirmDelete();
@@ -71,6 +71,7 @@ export function AccountsView({ accounts, rates, taxRates, reload }: { accounts: 
             <Chip size="xs">{account.type}</Chip>
             {account.institution && <Text size="xs" c="dimmed">{account.institution}</Text>}
           </Group>
+          <LastEdit at={account.updated_at} />
           {account.notes && (
             <Group gap={4} align="center" wrap="nowrap">
               <IconNotes size={13} color="var(--mantine-color-dimmed)" style={{ flexShrink: 0 }} />
@@ -110,7 +111,12 @@ export function AccountsView({ accounts, rates, taxRates, reload }: { accounts: 
       <SectionHeader
         title="Accounts"
         subtitle="Marginal rate tiers, taxes, and recurring annual fees."
-        actions={<Button onClick={() => open()}>Add account</Button>}
+        actions={
+          <Group gap="xs">
+            <Button variant="light" onClick={onUpdateValues} disabled={!accounts.some(a => !a.archived)}>Update values</Button>
+            <Button onClick={() => open()}>Add account</Button>
+          </Group>
+        }
       />
       {accounts.length === 0 ? <Empty title="No accounts" text="Add the places where you hold cash." /> : <DataTable rows={table.rows} columns={columns} rowKey={account => account.id} minWidth={920} sort={table.sort} direction={table.direction} onSort={(key, direction) => void table.sortRows(key, direction)} stickyHeader rowStyle={account => account.archived ? { opacity: 0.48 } : undefined} />}
       <AccountModal key={editing?.id ?? 'new'} opened={opened} close={() => setOpened(false)} account={editing} rates={rates} taxRates={taxRates} saved={async () => { setOpened(false); await reload(); }} />

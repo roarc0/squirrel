@@ -8,9 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"connectrpc.com/connect"
 	"github.com/roarc0/squirrel/backend/internal/auth"
 	"github.com/roarc0/squirrel/backend/internal/config"
 	"github.com/roarc0/squirrel/backend/internal/store"
+	portv1 "github.com/roarc0/squirrel/proto/gen/go/v1"
 )
 
 func TestAIConfigAuthorizationAndCredentialDestination(t *testing.T) {
@@ -22,7 +24,24 @@ func TestAIConfigAuthorizationAndCredentialDestination(t *testing.T) {
 	secret := strings.Repeat("x", 32)
 	path := filepath.Join(t.TempDir(), "squirrel.yaml")
 	cfg := config.Config{Listen: "127.0.0.1:7340", BaseCurrency: "EUR", AIEndpoint: "https://original.invalid/v1", AIAPIKey: "test-key", Auth: config.AuthConfig{SessionSecret: secret, AdminGoogleID: "admin"}}
-	handler := NewWithConfig(data, cfg, path)
+	if err := data.SaveProfile(t.Context(), "", store.UserProfile{Theme: "local"}); err != nil {
+		t.Fatal(err)
+	}
+	handler := NewWithConfig(t.Context(), data, cfg, path)
+	if p, err := data.GetProfile(t.Context(), ""); err != nil || p.Theme != "local" {
+		t.Fatal("server startup transferred local profile")
+	}
+	srv := &Server{config: cfg, refresh: newRefreshState()}
+	if _, err := srv.SetContinuousRefresh(t.Context(), connect.NewRequest(&portv1.SetContinuousRefreshRequest{Enabled: true})); err == nil || srv.refresh.enabled.Load() {
+		t.Fatal("unauthorized continuous refresh")
+	}
+	for _, path := range []string{"/mcp", "/mcp/"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(`{"method":"tools/call","params":{"name":"web_search"}}`)))
+		if rec.Code != 401 {
+			t.Fatal("MCP custom tool missing authentication")
+		}
+	}
 	for _, tc := range []struct {
 		method, user string
 		want         int

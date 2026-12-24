@@ -18,6 +18,7 @@ import (
 	"connectrpc.com/cors"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/roarc0/squirrel/backend/internal/auth"
 	"github.com/roarc0/squirrel/backend/internal/btp"
@@ -32,19 +33,21 @@ import (
 )
 
 type Server struct {
-	store           *store.Store
-	config          config.Config
-	configMu        sync.RWMutex
-	configPath      string
-	baseCurrency    string
-	justETF         *justetf.Client
-	ecb             *ecb.Client
-	taxRates        []portfolio.TaxRate
-	mcpHandler      *mcp.Handler
-	refresh         *refreshState
-	chatJobsMu      sync.Mutex
-	chatJobs        *chatJobRegistry
-	activeDownloads *sync.Map
+	providerRequests singleflight.Group
+	store            *store.Store
+	config           config.Config
+	configMu         sync.RWMutex
+	profileMu        sync.Mutex
+	configPath       string
+	baseCurrency     string
+	justETF          *justetf.Client
+	ecb              *ecb.Client
+	taxRates         []portfolio.TaxRate
+	mcpHandler       *mcp.Handler
+	refresh          *refreshState
+	chatJobsMu       sync.Mutex
+	chatJobs         *chatJobRegistry
+	activeDownloads  *sync.Map
 }
 
 func (s *Server) getChatJobs() *chatJobRegistry {
@@ -73,13 +76,10 @@ func New(data *store.Store, baseCurrency string, taxRates []portfolio.TaxRate, p
 		TaxRates:     taxRates,
 		AIModels:     config.DefaultAIModels(),
 	}
-	return NewWithConfig(data, cfg, "", profileInterval...)
+	return NewWithConfig(context.Background(), data, cfg, "", profileInterval...)
 }
 
-func NewWithConfig(data *store.Store, cfg config.Config, configPath string, profileInterval ...time.Duration) http.Handler {
-	refreshCtx, refreshCancel := context.WithCancel(context.Background())
-	_ = refreshCancel // kept alive for the lifetime of the process
-
+func NewWithConfig(ctx context.Context, data *store.Store, cfg config.Config, configPath string, profileInterval ...time.Duration) http.Handler {
 	s := &Server{
 		store:           data,
 		config:          cfg,
@@ -93,7 +93,7 @@ func NewWithConfig(data *store.Store, cfg config.Config, configPath string, prof
 		activeDownloads: new(sync.Map),
 	}
 
-	go s.startContinuousRefresh(refreshCtx)
+	go s.startContinuousRefresh(ctx)
 
 	mux := http.NewServeMux()
 
@@ -110,17 +110,10 @@ func NewWithConfig(data *store.Store, cfg config.Config, configPath string, prof
 			redirectURL,
 			cfg.Auth.SessionSecret,
 			cfg.Auth.AdminGoogleID,
-			data,
 		)
 		mux.HandleFunc("GET /auth/login/google", authHandler.Login)
 		mux.HandleFunc("GET /auth/callback/google", authHandler.Callback)
 		mux.HandleFunc("GET /auth/me", authHandler.Me)
-
-		if cfg.Auth.AdminGoogleID != "" {
-			if err := data.ClaimAdminData(context.Background(), cfg.Auth.AdminGoogleID); err != nil {
-				slog.Warn("startup claim admin data failed", "error", err)
-			}
-		}
 	}
 
 	// Register Connect RPC Handlers
@@ -139,8 +132,20 @@ func NewWithConfig(data *store.Store, cfg config.Config, configPath string, prof
 	// Register Model Context Protocol (MCP) route
 	mcpHandler := mcp.NewHandler(mux)
 	s.mcpHandler = mcpHandler
-	mux.Handle("/mcp", mcpHandler)
-	mux.Handle("/mcp/", mcpHandler)
+	var externalMCP http.Handler = mcpHandler
+	if cfg.Auth.SessionSecret != "" {
+		interceptor := auth.NewInterceptor(cfg.Auth.SessionSecret)
+		externalMCP = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx, err := interceptor.Authenticate(r.Context(), r.Header)
+			if err != nil {
+				http.Error(w, "authentication required", http.StatusUnauthorized)
+				return
+			}
+			mcpHandler.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+	mux.Handle("/mcp", externalMCP)
+	mux.Handle("/mcp/", externalMCP)
 
 	// AI config REST endpoints authenticate with the same session as RPCs.
 	mux.HandleFunc("GET /api/config/ai", s.handleGetAIConfig)
@@ -151,8 +156,7 @@ func NewWithConfig(data *store.Store, cfg config.Config, configPath string, prof
 	mux.Handle("/", ui.Handler())
 
 	// CORS & Security headers & request logging middleware
-	reqLog := newRequestLogger()
-	handler := requestLoggingMiddleware(reqLog)(withCORS(securityHeaders(mux)))
+	handler := requestLoggingMiddleware(withCORS(securityHeaders(mux)))
 	return h2c.NewHandler(handler, &http2.Server{})
 }
 

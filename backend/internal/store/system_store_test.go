@@ -38,7 +38,7 @@ func TestExportAndRestoreBackup(t *testing.T) {
 		}
 	}
 	for _, observedOn := range []string{"2026-08-21", "2026-08-22"} {
-		if err := s1.SaveSnapshot(ctx, observedOn, "testuser"); err != nil {
+		if err := s1.SaveSnapshot(ctx, observedOn, "testuser", 0); err != nil {
 			t.Fatalf("SaveSnapshot: %v", err)
 		}
 	}
@@ -80,7 +80,7 @@ func TestExportAndRestoreBackup(t *testing.T) {
 	}
 	defer s2.Close()
 
-	if err := s2.RestoreBackup(ctx, "testuser", tarGzBytes, true); err != nil {
+	if err := s2.RestoreBackup(ctx, "testuser", tarGzBytes, true, false); err != nil {
 		t.Fatalf("RestoreBackup: %v", err)
 	}
 
@@ -126,7 +126,7 @@ func TestRestoreBackupWithoutAuth(t *testing.T) {
 	}
 	defer s.Close()
 	data := []byte(`{"version":1,"app":"squirrel","accounts":[{"name":"Local","account_type":"other","currency":"EUR"}],"snapshots":[],"profile":{"theme":"dark","reserve_months":7}}`)
-	if err := s.RestoreBackup(context.Background(), "", data, true); err != nil {
+	if err := s.RestoreBackup(context.Background(), "", data, true, false); err != nil {
 		t.Fatal(err)
 	}
 	accounts, err := s.ListAccounts(context.Background(), "")
@@ -150,11 +150,11 @@ func TestRestoreCannotCreateSharedInstrumentWithoutPermission(t *testing.T) {
 	if err := s.SaveAccount(ctx, &original, "user"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RestoreBackup(ctx, "user", []byte(`{}`), true); err == nil {
+	if err := s.RestoreBackup(ctx, "user", []byte(`{}`), true, false); err == nil {
 		t.Fatal("versionless backup erased user data")
 	}
-	data := []byte(`{"version":1,"app":"squirrel","accounts":[{"name":"Injected","account_type":"other","currency":"EUR","holdings":[{"instrument_isin":"IE00B4L5Y983","instrument_name":"Injected","instrument_type":"etf","fund_currency":"EUR","distribution":"accumulating","replication":"physical_full","pac_frequency":"monthly"}]}]}`)
-	if err := s.RestoreBackup(ctx, "user", data, false); err == nil {
+	data := []byte(`{"version":1,"app":"squirrel","accounts":[{"name":"Injected","account_type":"other","currency":"EUR","holdings":[{"instrument_isin":"IE00B4L5Y983","instrument_name":"Injected","instrument_type":"etf","fund_currency":"EUR","distribution":"accumulating","replication":"physical_full","pac_frequency":"monthly"}]}],"snapshots":[]}`)
+	if err := s.RestoreBackup(ctx, "user", data, false, false); err == nil {
 		t.Fatal("non-admin restore created a shared catalog instrument")
 	}
 	accounts, err := s.ListAccounts(ctx, "user")

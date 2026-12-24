@@ -78,3 +78,16 @@ func TestLiveFetchMarketContext(t *testing.T) {
 		t.Fatalf("Live market context fetch had warnings: %v", mc.Warnings)
 	}
 }
+
+func TestRecessionScoreRequiresAnExplicitObservation(t *testing.T) {
+	for _, html := range []string{"", `<p class="text-7xl font-bold red">66</p>`, `aria-label="Composite recession score: 101 out of 100"`} {
+		if _, err := parseRecessionScore(html); err == nil {
+			t.Errorf("accepted missing or invalid observation %q", html)
+		}
+	}
+	for _, html := range []string{`aria-label="Composite recession score: 0 out of 100"`, `aria-label="Composite recession score: 100 out of 100"`} {
+		if _, err := parseRecessionScore(html); err != nil {
+			t.Error(err)
+		}
+	}
+}

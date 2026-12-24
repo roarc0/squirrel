@@ -54,10 +54,23 @@ func (h *Handler) RegisterCustomTool(def ToolDefinition, fn CustomToolFunc) {
 	h.customHandlers[def.Name] = fn
 }
 
-// OpenAITools returns all registered MCP tools in OpenAI function definitions format.
-func (h *Handler) OpenAITools() []map[string]interface{} {
+// ChatToolAllowed applies to both advertised tools and model requests.
+func ChatToolAllowed(name string, allowSearch bool) bool {
+	switch name {
+	case "web_search", "search_instruments":
+		return allowSearch
+	case "rank_instruments", "get_instrument_alternatives", "get_summary", "list_snapshots", "list_reference_rates", "list_tax_rates":
+		return true
+	}
+	return false
+}
+
+func (h *Handler) OpenAITools(allowSearch bool) []map[string]interface{} {
 	var list []map[string]interface{}
 	for _, tool := range h.tools {
+		if !ChatToolAllowed(tool.Name, allowSearch) {
+			continue
+		}
 		list = append(list, map[string]interface{}{
 			"type": "function",
 			"function": map[string]interface{}{

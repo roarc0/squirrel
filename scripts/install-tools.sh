@@ -59,3 +59,6 @@ fi
 go version
 npm --version
 just --version
+command -v buf >/dev/null 2>&1 || fail 'Install Buf before running just bootstrap'
+buf --version
+python3 --version

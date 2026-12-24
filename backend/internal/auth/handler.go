@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -12,26 +11,19 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// DataClaimer assigns unclaimed data (user_id=”) to the admin on first login.
-type DataClaimer interface {
-	ClaimAdminData(ctx context.Context, googleID string) error
-}
-
 // Handler serves the Google OAuth login, callback, and me endpoints.
 type Handler struct {
 	oauth         *oauth2.Config
 	secret        string
 	adminGoogleID string
-	claimer       DataClaimer
 }
 
 // NewHandler creates a Handler. redirectURL must match the one registered in Google Cloud Console.
-func NewHandler(clientID, clientSecret, redirectURL, secret, adminGoogleID string, claimer DataClaimer) *Handler {
+func NewHandler(clientID, clientSecret, redirectURL, secret, adminGoogleID string) *Handler {
 	return &Handler{
 		oauth:         newGoogleOAuthConfig(clientID, clientSecret, redirectURL),
 		secret:        secret,
 		adminGoogleID: adminGoogleID,
-		claimer:       claimer,
 	}
 }
 
@@ -71,12 +63,6 @@ func (h *Handler) Callback(w http.ResponseWriter, r *http.Request) {
 		slog.ErrorContext(r.Context(), "google oauth exchange failed", "error", err)
 		http.Error(w, "oauth exchange failed", http.StatusInternalServerError)
 		return
-	}
-
-	if h.adminGoogleID != "" && info.Sub == h.adminGoogleID {
-		if err := h.claimer.ClaimAdminData(r.Context(), info.Sub); err != nil {
-			slog.WarnContext(r.Context(), "claim admin data failed", "error", err)
-		}
 	}
 
 	token, err := SignSession(h.secret, info.Sub, info.Email, info.Picture)
