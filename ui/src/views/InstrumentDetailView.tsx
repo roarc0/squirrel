@@ -20,7 +20,7 @@ import {
   Tooltip,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { useElementSize } from '@mantine/hooks';
+import { LineChart } from '../components/LineChart';
 import {
   IconArrowLeft,
   IconArrowRight,
@@ -35,7 +35,6 @@ import {
 } from '@tabler/icons-react';
 import { lookupInstrument, starInstrument, getInstrumentAlternatives, instrumentClient, type Instrument, type InstrumentAlternative } from '../api';
 import { setInstrumentStarredInProfile } from '../hooks/useProfile';
-import { chartGeometry, nearestChartIndex } from '../utils/visual';
 import { Chip, ISINBadge, ReplicationChip, TickerBadge } from '../components/Chip';
 import { InstrumentRiskMetrics } from '../components/InstrumentRiskMetrics';
 import { instrumentLabels, label, relativeDate } from '../utils/format';
@@ -96,10 +95,6 @@ function formatReturn(points: PerfPoint[], key: PeriodKey): string {
 function PerformanceChart({ points, isin, fetchedAt }: { points: PerfPoint[]; isin: string; fetchedAt: string }) {
   const [period, setPeriod] = useState<PeriodKey>('max');
   const [customDate, setCustomDate] = useState('');
-  const [hovered, setHovered] = useState<number | undefined>();
-  const { ref: containerRef, width: containerWidth } = useElementSize();
-  const chartWidth = Math.max(400, Math.round(containerWidth || 760));
-
   // Resolve the cutoff: custom date overrides period
   const cutoff = useMemo(() => {
     if (customDate) {
@@ -112,30 +107,11 @@ function PerformanceChart({ points, isin, fetchedAt }: { points: PerfPoint[]; is
   const startIdx = useMemo(() => findStartIndex(points, cutoff), [points, cutoff]);
   const slice = useMemo(() => points.slice(startIdx), [points, startIdx]);
   const values = useMemo(() => normalizeFrom(points, startIdx), [points, startIdx]);
-  const geo = useMemo(() => chartGeometry(values, values, false, chartWidth), [values, chartWidth]);
-
-  const zeroY = useMemo(() => {
-    if (geo.high === geo.low) return 220;
-    return Math.min(220, Math.max(24, 24 + ((geo.high - 0) / (geo.high - geo.low)) * 196));
-  }, [geo]);
-
-  const polyline = useMemo(() => geo.points.map(p => `${p.x},${p.y}`).join(' '), [geo]);
-  const area = useMemo(() => geo.points.length > 1
-    ? `${geo.points[0].x},${zeroY} ${polyline} ${geo.points[geo.points.length - 1].x},${zeroY}`
-    : '', [geo, zeroY, polyline]);
-
-  const labelIdxs = useMemo(() => slice.length > 0
-    ? [0, Math.floor((slice.length - 1) / 2), slice.length - 1].filter((v, i, a) => a.indexOf(v) === i)
-    : [], [slice]);
-
-  const hoverIdx = hovered === undefined ? undefined : Math.min(hovered, slice.length - 1);
-  const hoverX = hoverIdx !== undefined ? geo.points[hoverIdx]?.x ?? 0 : 0;
-
   const minDate = points.length > 0 ? points[0].date : '';
   const maxDate = points.length > 0 ? points[points.length - 1].date : '';
 
   return (
-    <Stack gap="sm" ref={containerRef}>
+    <Stack gap="sm">
       {/* Period buttons with return % underneath */}
       <Group gap={6} align="flex-end" wrap="wrap">
         {PERIODS.map(p => {
@@ -200,71 +176,9 @@ function PerformanceChart({ points, isin, fetchedAt }: { points: PerfPoint[]; is
       {slice.length === 0 ? (
         <Text c="dimmed" size="sm" ta="center" py="xl">No data for this period</Text>
       ) : (
-        <svg
-          viewBox={`0 0 ${chartWidth} 240`}
-          style={{ width: '100%', height: 240, display: 'block', cursor: 'crosshair', overflow: 'visible' }}
-          onPointerMove={e => {
-            const b = e.currentTarget.getBoundingClientRect();
-            setHovered(nearestChartIndex(((e.clientX - b.left) / b.width) * chartWidth, slice.length, chartWidth));
-          }}
-          onPointerLeave={() => setHovered(undefined)}
-        >
-          <defs>
-            <linearGradient id="perf-grad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--mantine-color-teal-5)" stopOpacity="0.25" />
-              <stop offset="100%" stopColor="var(--mantine-color-teal-5)" stopOpacity="0.02" />
-            </linearGradient>
-          </defs>
-          {/* Grid + y labels */}
-          {[0, 1, 2, 3].map(i => {
-            const ratio = i / 3;
-            const y = 20 + ratio * 180;
-            const val = geo.high - ratio * (geo.high - geo.low);
-            return (
-              <g key={i}>
-                <line x1="60" x2={chartWidth - 8} y1={y} y2={y} stroke="currentColor" opacity="0.07" />
-                <text x="54" y={y + 4} textAnchor="end" fontSize="10" fill="currentColor" opacity="0.5">
-                  {val >= 0 ? '+' : ''}{val.toFixed(1)}%
-                </text>
-              </g>
-            );
-          })}
-          {/* Zero baseline */}
-          {zeroY >= 20 && zeroY <= 200 && (
-            <line x1="60" x2={chartWidth - 8} y1={zeroY} y2={zeroY} stroke="currentColor" opacity="0.18" strokeDasharray="3 3" />
-          )}
-          {/* Gradient fill + line */}
-          {area && <polygon points={area} fill="url(#perf-grad)" />}
-          {polyline && (
-            <polyline points={polyline} fill="none" stroke="var(--mantine-color-teal-5)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-          )}
-          {/* Date axis */}
-          {labelIdxs.map(idx => (
-            <text key={idx} x={geo.points[idx].x} y="228"
-              textAnchor={idx === 0 ? 'start' : idx === slice.length - 1 ? 'end' : 'middle'}
-              fontSize="10" fill="currentColor" opacity="0.4">
-              {new Date(`${slice[idx].date}T00:00:00`).toLocaleDateString(undefined, { year: 'numeric', month: 'short' })}
-            </text>
-          ))}
-          {/* Hover */}
-          {hoverIdx !== undefined && geo.points[hoverIdx] && (
-            <>
-              <line x1={hoverX} x2={hoverX} y1="20" y2="200" stroke="currentColor" strokeDasharray="4 4" opacity="0.3" />
-              <circle cx={geo.points[hoverIdx].x} cy={geo.points[hoverIdx].y} r="3.5"
-                fill="var(--mantine-color-body)" stroke="var(--mantine-color-teal-5)" strokeWidth="2" />
-              <g transform={`translate(${hoverX > chartWidth - 170 ? hoverX - 152 : hoverX + 10} 24)`} style={{ pointerEvents: 'none' }}>
-                <rect width="142" height="48" rx="5" fill="var(--mantine-color-body)" stroke="currentColor" strokeOpacity="0.15" />
-                <text x="9" y="18" fontSize="10" fontWeight="700" fill="currentColor">
-                  {new Date(`${slice[hoverIdx].date}T00:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' })}
-                </text>
-                <text x="9" y="36" fontSize="13"
-                  fill={values[hoverIdx] >= 0 ? 'var(--mantine-color-teal-5)' : 'var(--mantine-color-red-5)'}>
-                  {values[hoverIdx] >= 0 ? '+' : ''}{values[hoverIdx].toFixed(2)}%
-                </text>
-              </g>
-            </>
-          )}
-        </svg>
+        <LineChart title={isin+' performance'} labels={slice.map(p=>p.date)}
+          lines={[{name:'Return',color:'var(--mantine-color-teal-5)',values,fill:true}]}
+          format={v=>(v>0?'+':'')+v.toFixed(2)+'%'}/>
       )}
       {slice.length > 0 && (
         <InstrumentRiskMetrics

@@ -10,7 +10,7 @@ import { createInterface } from 'node:readline';
 import test from 'node:test';
 import { chromium } from 'playwright';
 
-async function portfolioOnPhone(t) {
+async function portfolioOnPhone(t, hasTouch = false) {
   const dir = await mkdtemp(join(tmpdir(), 'squirrel-browser-'));
   const config = join(dir, 'config.yaml');
   await writeFile(config, 'listen: 127.0.0.1:0\ndatabase: demo.db\n');
@@ -41,7 +41,7 @@ async function portfolioOnPhone(t) {
   assert.equal(missing.status, 404);
   assert.equal(missing.headers.get('cache-control')?.includes('immutable') ?? false, false);
   browser = await chromium.launch();
-  page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page = await browser.newPage({ hasTouch, viewport: { width: 390, height: 844 } });
   await page.context().tracing.start({ screenshots:true, snapshots:true });
   page.setDefaultTimeout(6000);
   page.setDefaultNavigationTimeout(15000);
@@ -1548,7 +1548,7 @@ test('Accounts updates cash across currencies, with explicit zeros and checks on
 });
 
 test('strategy comparison replays a PAC, Sandbox and one ETF on the same budget and history', {timeout:45000}, async t => {
-  const {page,origin,errors,open,database} = await portfolioOnPhone(t);
+  const {page,origin,errors,open,database} = await portfolioOnPhone(t,true);
   const post = async (method,data={}) => {
     const response = await page.request.post(origin+'/v1.'+method,{data});
     assert.ok(response.ok(),method);
@@ -1606,8 +1606,22 @@ test('strategy comparison replays a PAC, Sandbox and one ETF on the same budget 
   assert.equal(await outcomes.getByRole('columnheader').count(),4);
   assert.equal(await page.getByText('Combined PACs',{exact:true}).count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
-  await page.getByText('Lead vs A',{exact:true}).click();
   const chart = page.getByRole('img',{name:/Strategy comparison/});
+  await chart.tap();
+  await page.getByRole('tooltip').getByText(/Deposits ·/).waitFor();
+  await chart.press('Escape');
+  await page.getByRole('tooltip').waitFor({state:'hidden'});
+  await chart.scrollIntoViewIfNeeded();
+  const bounds = await chart.boundingBox();
+  await page.mouse.move(bounds.x+95,bounds.y+85);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x+bounds.width-75,bounds.y+85,{steps:5});
+  await page.mouse.up();
+  await button('Reset zoom').waitFor();
+  assert.match(await chart.getAttribute('aria-label'), /Strategy comparison, 20(1[0-9]|2[0-3])-/);
+  await chart.dblclick();
+  await button('Reset zoom').waitFor({state:'hidden'});
+  await page.getByText('Lead vs A',{exact:true}).click();
   await chart.press('ArrowRight');
   await page.getByText(/B vs A · .*%/).first().waitFor();
   await page.getByText('157 starts',{exact:true}).waitFor();
