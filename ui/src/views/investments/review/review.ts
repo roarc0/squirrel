@@ -6,7 +6,7 @@ import { checkAge, minor, missingCostBasis, money } from '../../../utils/format.
 import { investedBasis, shownReturn } from '../../../utils/snapshot.ts';
 
 type Input = number | string;
-export type ReviewScope = { accountIds: number[]; holdingIds: number[]; label: string };
+export type ReviewScope = { accountIds: number[]; holdingIds: number[]; label: string; quick?: boolean };
 export type PositionAction = 'stop_pac' | 'close' | 'remove';
 
 export type PositionDraft = {
@@ -20,6 +20,8 @@ export type PositionDraft = {
   returnEdit?: { input: Input; basis: Input };
   action?: PositionAction;
   activity?: ActivityDraft[];
+  confirmValue?: boolean;
+  confirmInvested?: boolean;
   confirmed?: boolean;
 };
 
@@ -86,7 +88,8 @@ export function previewPosition(draft: PositionDraft, ledger?: Entry[]) {
     (!original && !validAmount(draft.tax, 10000)));
   const pct = returnInput ?? (draft.value === '' ? '' : shownReturn({ invested_minor: invested, value_minor: value }));
   const activity = draft.activity && ledger ? reviewActivity(draft.isin ?? '', value, draft.activity, ledger) : undefined;
-  return { draft, value, invested, pct, changed, invalid, invalidReturn, activity };
+  const checking = !!(draft.confirmed || draft.confirmValue || draft.confirmInvested);
+  return { draft, value, invested, pct, changed, invalid, invalidReturn, activity, checking };
 }
 
 export const actionLabels = { stop_pac: 'Stop PAC', close: 'Close position', remove: 'Remove entry' };
@@ -111,11 +114,11 @@ export function reviewPortfolio(drafts: AccountDraft[]) {
     let before = account.balance_minor;
     let after = cash;
     for (const p of positions) {
-      const { original, name, action, confirmed } = p.draft;
+      const { original, name, action } = p.draft;
       if (p.invalid) invalid = true;
       if (p.changed || action || p.draft.activity?.length) edits++;
+      else if (p.checking) confirmations++;
       if (p.draft.activity?.length && (action === 'remove' || !p.activity || p.activity.invalid)) invalid = true;
-      if (confirmed) confirmations++;
       if (!original || action) {
         operations.push(`${account.name} · ${account.currency} · ${action ? actionLabels[action] : 'Add position'} · ${name}`);
       }
@@ -137,7 +140,7 @@ export function reviewPortfolio(drafts: AccountDraft[]) {
 }
 
 // Filter only the editor. Totals and writes always use the complete review.
-export function focusReview(all: ReturnType<typeof reviewPortfolio>['groups'], focus: ReviewScope | 'all' | 'review', now = Date.now()) {
+export function focusReview(all: ReturnType<typeof reviewPortfolio>['groups'], focus: ReviewScope | 'all' | 'review' | 'pending', now = Date.now()) {
   let cashDue = 0;
   let positionsDue = 0;
   let pendingOutside = false;
@@ -145,17 +148,17 @@ export function focusReview(all: ReturnType<typeof reviewPortfolio>['groups'], f
     const { account, balance, confirmed } = group.draft;
     const due = checkAge(account, now).review;
     if (due) cashDue++;
-    const selected = focus === 'all' || (focus === 'review' ? due : focus.accountIds.includes(account.id));
+    const selected = focus === 'all' || (focus === 'review' ? due : typeof focus === 'object' && focus.accountIds.includes(account.id));
     const showCash = selected || group.cashChanged || !!confirmed || !validAmount(balance);
     if (!selected && showCash) pendingOutside = true;
     const positions = group.positions.filter(p => {
-      const { original, action, confirmed } = p.draft;
+      const { original, action } = p.draft;
       const needsReview = original && checkAge(original, now).review;
       if (needsReview) positionsDue++;
       const inFocus = focus === 'all' || (focus === 'review' ? needsReview
-        : selected && original && focus.holdingIds.includes(original.id));
+        : typeof focus === 'object' && selected && original && focus.holdingIds.includes(original.id));
       if (inFocus) return true;
-      if (!p.changed && !p.invalid && !action && !confirmed && !p.draft.activity?.length) return false;
+      if (!p.changed && !p.invalid && !action && !p.checking && !p.draft.activity?.length) return false;
       pendingOutside = true;
       return true;
     });
@@ -178,7 +181,7 @@ export function reviewUpdates(review: ReturnType<typeof reviewPortfolio>) {
       accountUpdates.push({ accountId, balanceMinor: BigInt(cash), confirmUnchanged: draft.confirmed,
         expectedBalanceMinor: BigInt(draft.account.balance_minor), expectedCurrency: currency });
     }
-    for (const { draft: p, value, invested, changed, activity: reviewed } of positions) {
+    for (const { draft: p, value, invested, changed, checking, activity: reviewed } of positions) {
       const h = p.original;
       const instrumentId = BigInt(p.instrumentId);
       for (const entry of reviewed?.entries ?? []) {
@@ -191,9 +194,11 @@ export function reviewUpdates(review: ReturnType<typeof reviewPortfolio>) {
         actions.push({ accountId, instrumentId, currency, holdingId: BigInt(h.id), kind: p.action,
           valueMinor: BigInt(h.value_minor), investedMinor: BigInt(h.invested_minor),
           pacBps: BigInt(h.pac_bps ?? 0), updatedAt: h.updated_at ?? '' });
-      } else if (changed || p.confirmed) {
+      } else if (changed || checking) {
         holdingUpdates.push({ holdingId: BigInt(h.id), valueMinor: BigInt(value),
-          investedMinor: !p.confirmed && invested === h.invested_minor ? undefined : BigInt(invested),
+          investedMinor: !p.confirmed && !p.confirmInvested && invested === h.invested_minor ? undefined : BigInt(invested),
+          confirmValue: !!p.confirmValue && value === h.value_minor,
+          confirmInvested: !!p.confirmInvested && invested === h.invested_minor,
           confirmUnchanged: p.confirmed, expectedCurrency: currency,
           expectedAccountId: accountId, expectedInstrumentId: instrumentId,
           expectedValueMinor: BigInt(h.value_minor), expectedInvestedMinor: BigInt(h.invested_minor) });
