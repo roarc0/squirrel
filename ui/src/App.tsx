@@ -482,7 +482,7 @@ export default function App() {
               />
             </Tabs.Panel>
             <Tabs.Panel value="btp" className="tab-content">
-              <BtpRankView key={currentUser?.google_id || 'guest'} />
+              <BtpRankView canRefresh={!currentUser || currentUser.is_admin} key={currentUser?.google_id || 'guest'} />
             </Tabs.Panel>
             <Tabs.Panel value="settings" className="tab-content">
               <SettingsView

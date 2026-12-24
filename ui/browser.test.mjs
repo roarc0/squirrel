@@ -1452,6 +1452,65 @@ test('quick entry reviews saved movement conflicts in place and refuses a stale 
   assert.deepEqual(errors,[]);
 });
 
+test('BTP Rank filters and drags locally, refreshes details and preserves the previous list on failure', async t => {
+  const { page, open, errors } = await portfolioOnPhone(t);
+  const stamp = new Date(Date.now() - 60000).toISOString();
+  const bond = { name: 'BTP Example 3%', isin: 'IT0000000001', bondType: 'Fixed', coupon: 3, price: 99.915,
+    snapshotAt: stamp, scrapedAt: stamp, expiryDate: `01/01/${new Date().getFullYear()+6}`, maturityYears: 6, durationMod: 5, ytmNet: 3,
+    analyticsAvailable: true, isTraded: true, tierRank: 'A', score: 75 };
+  let lists = 0;
+  await page.route('**/v1.BtpService/ListBtps', route => {
+    lists++;
+    return route.fulfill({ json: { lastUpdated: stamp, btps: [bond,
+      { ...bond, name: 'BTP Longer', isin: 'IT0000000002', durationMod: 10, ytmNet: 4, isStarred: true },
+      { ...bond, name: 'BTP Italia', isin: 'IT0000000003', analyticsAvailable: false },
+    ] } });
+  });
+  await page.route('**/v1.BtpService/RefreshBtps', route => route.fulfill({ json: {} }));
+  await open('/btp', 'Bond catalog · 3');
+  const slider = page.getByRole('slider', { name: 'Target modified duration' });
+  await slider.press('ArrowRight');
+  assert.equal(await slider.getAttribute('aria-valuenow'), '5.1');
+  await page.getByRole('button', { name: /1 BTP Example/ }).click();
+  await page.getByRole('dialog').getByText('99.915', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  const rect = await slider.boundingBox();
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(380, rect.y + rect.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await page.getByRole('button', { name: /1 BTP Longer/ }).waitFor();
+  const chart = page.getByRole('img', {name: /Net yield by modified duration/});
+  await chart.click();
+  assert.equal(await slider.getAttribute('aria-valuenow'), '5');
+  await page.getByText('Maturity year', { exact: true }).click();
+  const maturity = page.getByRole('slider', { name: 'Target maturity year' });
+  await maturity.press('ArrowRight');
+  await page.getByText('2 matches', { exact: true }).waitFor();
+  await page.getByText('Starred (1)', { exact: true }).click();
+  await page.getByText('Bond catalog · 1').waitFor();
+  await page.getByRole('button', { name: 'Remove from starred' }).click();
+  await page.getByText('No bonds match these filters.').waitFor();
+  await page.getByText('All BTPs (3)').click();
+  await page.getByLabel('Search bonds').fill('Example');
+  await page.getByText('Bond catalog · 1').waitFor();
+  assert.equal(lists, 1);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV' }).click();
+  const csv = await readFile(await (await download).path(), 'utf8');
+  assert.match(csv, /99\.915/);
+  assert.match(csv, /Rank for maturity/);
+  assert.doesNotMatch(csv, /BTP Longer/);
+  bond.price = 98.125;
+  await page.getByRole('button', { name: 'Refresh BTPs' }).click();
+  await page.getByText('98.125', {exact:true}).waitFor();
+  await page.route('**/v1.BtpService/RefreshBtps', route => route.fulfill({status: 503, json:{code:'unavailable',message:'Incomplete snapshot'}}));
+  await page.getByRole('button', { name: 'Refresh BTPs' }).click();
+  await page.getByText(/Incomplete snapshot/).waitFor();
+  await page.getByText('98.125', {exact:true}).waitFor();
+  assert.deepEqual(errors, []);
+});
+
 test('Accounts updates cash across currencies, with explicit zeros and checks only on supplied rows', async t => {
   const {page, origin, errors, open} = await portfolioOnPhone(t);
   const post = async (path, data = {}) => {

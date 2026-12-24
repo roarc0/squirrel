@@ -38,22 +38,9 @@ func (s *Service) ListBtps(ctx context.Context, req *connect.Request[portv1.List
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
-	// Recompute old cached analytics under the current rules, using the quote date.
+	now := time.Now()
 	for i := range btps {
-		observed, err := time.ParseInLocation(time.DateTime, btps[i].ScrapedAt, time.Local)
-		if err != nil {
-			observed, err = time.Parse(time.RFC3339, btps[i].ScrapedAt)
-		}
-		if err != nil {
-			btps[i].CalculateMetrics(0.125, time.Now())
-			btps[i].AnalyticsAvailable = false
-			btps[i].AnalyticsNote = "Analytics unavailable: quote date is missing or invalid."
-		} else {
-			btps[i].CalculateMetrics(0.125, observed)
-		}
-		if expiry, err := time.Parse("02/01/2006", btps[i].ExpiryDate); err != nil || !expiry.After(time.Now()) {
-			btps[i].CalculateMetrics(0.125, time.Now())
-		}
+		btps[i].calculateAtSnapshot(0.125, now)
 	}
 	btps = ComputeAdvancedScores(btps, ScoringConfig{TargetMaturityYear: int(req.Msg.GetTargetMaturityYear())})
 
@@ -98,6 +85,8 @@ func (s *Service) ListBtps(ctx context.Context, req *connect.Request[portv1.List
 			TierRank:           b.TierRank,
 			IsTraded:           b.IsTraded,
 			ScrapedAt:          b.ScrapedAt,
+			SnapshotAt:         b.SnapshotAt,
+			PeriodCoupon:       b.PeriodCoupon,
 			IsStarred:          b.IsStarred,
 			AnalyticsAvailable: b.AnalyticsAvailable,
 			AnalyticsNote:      b.AnalyticsNote,
@@ -136,7 +125,7 @@ func (s *Service) RefreshBtps(ctx context.Context, req *connect.Request[portv1.R
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
-	_, lastUpdated, _ := s.store.GetBtps(ctx, "")
+	lastUpdated := btps[0].ScrapedAt
 	slog.InfoContext(ctx, "RefreshBtps completed successfully", "count", len(btps), "lastUpdated", lastUpdated)
 
 	return connect.NewResponse(&portv1.RefreshBtpsResponse{

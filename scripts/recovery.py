@@ -43,8 +43,8 @@ def verify(db):
     if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)] or db.execute("PRAGMA foreign_key_check").fetchone():
         raise ValueError("integrity or foreign key failure")
     latest = db.execute("SELECT version_id, is_applied FROM goose_db_version ORDER BY id DESC LIMIT 1").fetchone()
-    if latest not in ((15, 1), (16, 1), (17, 1)):
-        raise ValueError("expected Goose version 15, 16 or 17")
+    if latest not in ((15, 1), (16, 1), (17, 1), (18, 1)):
+        raise ValueError("expected Goose version 15, 16, 17 or 18")
     version = latest[0]
     actual = schema(db)
     with closing(sqlite3.connect(":memory:")) as reference:

@@ -1,17 +1,16 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   ActionIcon,
   Badge,
   Box,
   Button,
-  Card,
+  Alert,
+  Anchor,
   Group,
-  NumberInput,
   Pagination,
   Paper,
   SegmentedControl,
   Select,
-  SimpleGrid,
   Stack,
   Text,
   TextInput,
@@ -22,9 +21,6 @@ import {
   IconSearch,
   IconStar,
   IconStarFilled,
-  IconFileCertificate,
-  IconTrendingUp,
-  IconBuildingBank,
   IconEye,
   IconDownload,
 } from '@tabler/icons-react';
@@ -35,20 +31,37 @@ import { Chip, ISINBadge } from '../components/Chip';
 import { DataTable, type DataColumn } from '../components/DataTable';
 import { SectionHeader } from '../components/SectionHeader';
 import { ViewShell } from '../components/ViewShell';
+import { BtpTimeline } from './BtpTimeline';
+import { annualCoupon, matchesForTarget, position, priceLabel, ranked, recentSnapshot, timestamp, type Target } from './btpRank';
 import { BtpDetailModal } from './BtpDetailModal';
 import { exportToCSV } from '../utils/exportCsv';
 
 
 const BOND_TYPE_OPTIONS = [
-  { value: '', label: 'All Bond Types' },
+  { value: '', label: 'All types' },
   { value: 'Fixed', label: 'Fixed (BTP TF Vanilla)' },
   { value: 'ZeroCoupon', label: 'Zero Coupon (CTZ / Strip)' },
+  { value: 'Più', label: 'BTP Più' },
   { value: 'Valore', label: 'BTP Valore (Step-Up Retail)' },
   { value: 'Italia', label: 'BTP Italia (Inflation Retail)' },
   { value: 'Inflation', label: 'BTP€i (Institutional Inflation)' },
   { value: 'Floating', label: 'Floating (CCT / Variabile)' },
   { value: 'Futura', label: 'BTP Futura' },
 ];
+
+function sortValue(b: BtpBond, key: string) {
+  switch (key) {
+    case 'bond': return b.name;
+    case 'type': return b.bond_type;
+    case 'expiry': return b.expiry_date.split('/').reverse().join('');
+    case 'coupon': return annualCoupon(b);
+    case 'price': return b.price || undefined;
+    case 'duration': return b.analytics_available ? b.duration_mod : undefined;
+    case 'total_return': return b.analytics_available ? b.total_return_net : undefined;
+    case 'ytm_net': return b.analytics_available ? b.ytm_net : undefined;
+    case 'score': return ranked(b) ? b.score : undefined;
+  }
+}
 
 function tierColor(tier: string): string {
   switch (tier) {
@@ -67,21 +80,23 @@ function tierColor(tier: string): string {
   }
 }
 
-export function BtpRankView() {
+export function BtpRankView({ canRefresh }: { canRefresh: boolean }) {
   const [btps, setBtps] = useState<BtpBond[]>([]);
-  const [refreshing, setRefreshing] = useState(false);
+  const [refreshing, setRefreshing] = useState(true);
+  const loading = useRef(false);
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState('');
 
-  const [selectedBtp, setSelectedBtp] = useState<BtpBond | null>(null);
+  const [selectedIsin, setSelectedIsin] = useState('');
+  const openBond = (b: BtpBond) => setSelectedIsin(b.isin);
 
   // Filters & Sorting
   const [search, setSearch] = useState('');
   const [bondType, setBondType] = useState<string>('');
   const [viewTab, setViewTab] = useState<'all' | 'starred'>('all');
-  const [targetYear, setTargetYear] = useState<number | string>('');
+  const [target, setTarget] = useState<Target>({ axis: 'duration', value: 5 });
 
-  const [sortKey, setSortKey] = useState<string>('score');
+  const [sortKey, setSortKey] = useState<string>('');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
   const [page, setPage] = useState(1);
@@ -90,65 +105,34 @@ export function BtpRankView() {
   // Reset pagination on filter or sort change
   useEffect(() => {
     setPage(1);
-  }, [search, bondType, viewTab, targetYear, sortKey, sortDir]);
+  }, [search, bondType, viewTab, target, sortKey, sortDir]);
 
-  const fetchBtps = useCallback(async () => {
-    setError('');
-    try {
-      const yearNum = Number(targetYear) || 0;
-      let res = await listBtps({
-        query: search,
-        bondType: bondType || undefined,
-        starredOnly: viewTab === 'starred',
-        targetMaturityYear: yearNum,
-      });
-
-      if (res.btps.length === 0 && !search && !bondType && viewTab === 'all' && !yearNum) {
-        console.log('[BtpRankView] Initial BTP cache empty; triggering auto-refresh...');
-        await refreshBtps(0);
-        res = await listBtps({});
-      }
-
-      setBtps(res.btps);
-      setLastUpdated(res.lastUpdated);
-    } catch (cause) {
-      console.error('[BtpRankView] Error fetching BTPs:', cause);
-      setError(cause instanceof Error ? cause.message : String(cause));
-
-    }
-  }, [search, bondType, viewTab, targetYear]);
-
-  useEffect(() => {
-    void fetchBtps();
-  }, [fetchBtps]);
-
-  const handleRefresh = async () => {
+  async function load(refresh: boolean) {
+    if (loading.current) return;
+    loading.current = true;
     setRefreshing(true);
     setError('');
     try {
-      const yearNum = Number(targetYear) || 0;
-      console.log('[BtpRankView] Triggering manual refreshBtps (yearNum:', yearNum, ')');
-      const result = await refreshBtps(yearNum);
-      console.log('[BtpRankView] refreshBtps complete:', result);
-
-      const res = await listBtps({
-        query: search,
-        bondType: bondType || undefined,
-        starredOnly: viewTab === 'starred',
-        targetMaturityYear: yearNum,
-      });
+      if (refresh) await refreshBtps();
+      let res = await listBtps();
+      if (!refresh && canRefresh && !res.btps.some(b => b.snapshot_at)) {
+        setBtps(res.btps);
+        setLastUpdated(res.lastUpdated);
+        await refreshBtps();
+        res = await listBtps();
+      }
       setBtps(res.btps);
       setLastUpdated(res.lastUpdated);
-      if (res.btps.length === 0) {
-        setError('No BTPs loaded. Server returned 0 items.');
-      }
+      setPage(1);
     } catch (cause) {
-      console.error('[BtpRankView] Refresh error:', cause);
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
+      loading.current = false;
       setRefreshing(false);
     }
-  };
+  }
+
+  useEffect(() => { void load(false); }, []);
 
   const handleToggleStar = async (isin: string, currentStarred: boolean) => {
     try {
@@ -162,59 +146,30 @@ export function BtpRankView() {
     }
   };
 
-  const sortedBtps = useMemo(() => {
-    return [...btps].sort((a, b) => {
-      if (['duration', 'ytm_net', 'total_return', 'score'].includes(sortKey) && a.analytics_available !== b.analytics_available) return a.analytics_available ? -1 : 1;
-      let aVal: any = a[sortKey as keyof BtpBond];
-      let bVal: any = b[sortKey as keyof BtpBond];
-
-      if (sortKey === 'bond') {
-        aVal = a.name;
-        bVal = b.name;
-      } else if (sortKey === 'type') {
-        aVal = a.bond_type;
-        bVal = b.bond_type;
-      } else if (sortKey === 'expiry') {
-        aVal = a.maturity_years;
-        bVal = b.maturity_years;
-      } else if (sortKey === 'duration') {
-        aVal = a.duration_mod;
-        bVal = b.duration_mod;
-      } else if (sortKey === 'total_return') {
-        aVal = a.total_return_net;
-        bVal = b.total_return_net;
-      }
-
-      if (typeof aVal === 'string') {
-        const cmp = aVal.localeCompare(bVal as string);
-        return sortDir === 'asc' ? cmp : -cmp;
-      }
-      const numA = Number(aVal || 0);
-      const numB = Number(bVal || 0);
-      return sortDir === 'asc' ? numA - numB : numB - numA;
-    });
-  }, [btps, sortKey, sortDir]);
+  const filtered = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return btps.filter(b => (!bondType || b.bond_type === bondType) && (viewTab === 'all' || b.is_starred) &&
+      (!query || b.isin.toLowerCase().includes(query) || b.name.toLowerCase().includes(query)));
+  }, [btps, search, bondType, viewTab]);
+  const comparable = filtered.filter(ranked);
+  const snapshot = btps.find(b => b.snapshot_at)?.snapshot_at ?? '';
+  const now = Date.now();
+  const stale = !recentSnapshot(snapshot, now);
+  const matches = matchesForTarget(comparable, target, now);
+  const maxDuration = Math.ceil(Math.max(10, ...btps.map(b => b.duration_mod)) / 5) * 5;
+  const maxYear = Math.max(new Date().getFullYear() + 10, ...btps.map(b => position(b, 'maturity')).filter(Number.isFinite));
+  const sortedBtps = sortKey ? filtered.toSorted((a, b) => {
+    const left = sortValue(a, sortKey), right = sortValue(b, sortKey);
+    if (left == null || right == null) return Number(left == null) - Number(right == null);
+    const cmp = typeof left === 'string' ? left.localeCompare(String(right)) : left - Number(right);
+    return sortDir === 'asc' ? cmp : -cmp;
+  }) : [...matches, ...filtered.filter(b => !matches.includes(b))];
 
   const totalPages = Math.ceil(sortedBtps.length / pageSize) || 1;
-  const startIndex = (page - 1) * pageSize;
-  const paginatedBtps = useMemo(() => {
-    return sortedBtps.slice(startIndex, startIndex + pageSize);
-  }, [sortedBtps, startIndex, pageSize]);
-
-  const starredCount = useMemo(
-    () => btps.filter(b => b.is_starred).length,
-    [btps]
-  );
-
-  const topYield = useMemo(() => {
-    const eligible = btps.filter(b => b.analytics_available);
-    return eligible.length ? Math.max(...eligible.map(b => b.ytm_net)) : null;
-  }, [btps]);
-
-  const topScored = useMemo(() => {
-    if (btps.length === 0) return null;
-    return btps.filter(b => b.analytics_available && b.score > 0).sort((a, b) => b.score - a.score)[0] ?? null;
-  }, [btps]);
+  const currentPage = Math.min(page, totalPages);
+  const startIndex = (currentPage - 1) * pageSize;
+  const paginatedBtps = sortedBtps.slice(startIndex, startIndex + pageSize);
+  const starredCount = btps.filter(b => b.is_starred).length;
 
   const columns: DataColumn<BtpBond>[] = [
     {
@@ -226,7 +181,7 @@ export function BtpRankView() {
           withArrow
         >
           <ActionIcon
-            variant="subtle"
+            variant="subtle" disabled={refreshing}
             color={btp.is_starred ? 'yellow' : 'gray'}
             aria-label={btp.is_starred ? 'Remove from starred' : 'Star this BTP'}
             onClick={() => void handleToggleStar(btp.isin, btp.is_starred)}
@@ -245,12 +200,13 @@ export function BtpRankView() {
       label: 'Bond & ISIN',
       sortable: true,
       render: btp => (
-        <Stack gap={2} style={{ cursor: 'pointer' }} onClick={() => setSelectedBtp(btp)}>
-          <Text fw={700} size="sm" c="blue" style={{ textDecoration: 'underline' }}>
+        <Stack gap={2}>
+          <Anchor component="button" ta="left" fw={700} size="sm" onClick={() => openBond(btp)}>
             {btp.name}
-          </Text>
+          </Anchor>
           <Group gap={6} align="center">
             <ISINBadge isin={btp.isin} />
+            {matches.includes(btp) && <Badge size="xs" color="teal">Match #{matches.indexOf(btp) + 1}</Badge>}
             {btp.is_starred && (
               <Badge size="xs" color="yellow" variant="light">
                 Starred
@@ -268,20 +224,21 @@ export function BtpRankView() {
     },
     {
       key: 'price',
-      label: 'Price',
+      label: 'Price / 100',
       sortable: true,
       align: 'right',
       render: btp => (
-        <Text fw={650}>€{btp.price > 0 ? btp.price.toFixed(2) : '—'}</Text>
+        <Stack gap={0}><Text fw={650}>{priceLabel(btp)}</Text>
+          {btp.price > 0 && !btp.snapshot_at && <Text size="xs" c="dimmed">Undated</Text>}</Stack>
       ),
     },
     {
       key: 'coupon',
-      label: 'Coupon',
+      label: 'Annual coupon',
       sortable: true,
       align: 'right',
       render: btp => (
-        <Text size="sm">{btp.coupon > 0 ? `${btp.coupon.toFixed(2)}%` : '0%'}</Text>
+        <Text size="sm">{annualCoupon(btp) == null ? '—' : `${btp.coupon}%`}</Text>
       ),
     },
     {
@@ -309,7 +266,7 @@ export function BtpRankView() {
         <Stack gap={1} align="flex-end">
           <Text size="sm">{btp.duration_mod.toFixed(2)}</Text>
           <Text size="xs" c="dimmed">
-            {btp.rate_hike_impact.toFixed(1)}% / +1% rate
+            {btp.rate_hike_impact.toFixed(1)}% / +1 pp
           </Text>
         </Stack>
       ),
@@ -352,10 +309,10 @@ export function BtpRankView() {
     },
     {
       key: 'score',
-      label: 'Score & Tier',
+      label: 'Market score',
       sortable: true,
       align: 'right',
-      render: btp => !btp.analytics_available ? <Text size="xs" c="dimmed" title={btp.analytics_note}>Unavailable</Text> : (
+      render: btp => !ranked(btp) ? <Text size="xs" c="dimmed">Unranked</Text> : (
         <Group gap={6} justify="end" align="center">
           <Badge color={tierColor(btp.tier_rank)} variant="filled" size="md">
             Tier {btp.tier_rank}
@@ -372,7 +329,7 @@ export function BtpRankView() {
       align: 'right',
       render: btp => (
         <Tooltip label="Inspect bond details" withArrow>
-          <ActionIcon aria-label="Inspect bond details" color="blue" variant="light" onClick={() => setSelectedBtp(btp)}>
+          <ActionIcon aria-label="Inspect bond details" color="blue" variant="light" onClick={() => openBond(btp)}>
             <IconEye size={16} />
           </ActionIcon>
         </Tooltip>
@@ -381,19 +338,14 @@ export function BtpRankView() {
   ];
 
   return (
-    <ViewShell error={error}>
+    <ViewShell error={error} onCloseError={() => setError('')}>
       <SectionHeader
         title="BTP Rank"
-        subtitle="Bond quotes, estimated fixed-coupon yields and comparative rankings. Open a bond for calculation assumptions."
-        badge={
-          <Badge color="blue" variant="light" leftSection={<IconFileCertificate size={12} />}>
-            BTP Analytics Plugin
-          </Badge>
-        }
+        subtitle={btps.length ? `${btps.length} listings · ${btps.filter(b => b.price > 0).length} priced · ${btps.filter(b => b.snapshot_at).length} dated · ${btps.filter(ranked).length} ranked` : 'Italian government bonds on MOT'}
         actions={
           <Group gap="xs">
             <Button
-              leftSection={<IconDownload size={16} />}
+              disabled={!sortedBtps.length} leftSection={<IconDownload size={16} />}
               variant="light"
               color="gray"
               onClick={() =>
@@ -401,14 +353,22 @@ export function BtpRankView() {
                   { key: 'isin', label: 'ISIN' },
                   { key: 'name', label: 'Bond Name' },
                   { key: 'bond_type', label: 'Type' },
-                  { key: 'price', label: 'Price (€)' },
-                  { key: 'coupon', label: 'Coupon %' },
+                  { key: 'price', label: 'Price per 100', getValue: b => b.price || '' },
+                  { key: 'snapshot_at', label: 'Price snapshot' },
+                  { key: 'scraped_at', label: 'Fetched' },
+                  { key: 'period_coupon', label: 'MOT period coupon %' },
+                  { key: 'match', label: `Rank for ${target.axis} ${target.value}`, getValue: b => matches.indexOf(b) + 1 || '' },
+                  { key: 'coupon', label: 'Annual coupon %', getValue: annualCoupon },
                   { key: 'expiry_date', label: 'Maturity Date' },
                   { key: 'maturity_years', label: 'Maturity (Years)' },
                   { key: 'duration_mod', label: 'Mod Duration', getValue: b => b.analytics_available ? b.duration_mod : '' },
+                  { key: 'duration_mac', label: 'Macaulay duration', getValue: b => b.analytics_available ? b.duration_mac : '' },
+                  { key: 'rate_hike_impact', label: 'Price change % for +1 pp', getValue: b => b.analytics_available ? b.rate_hike_impact : '' },
+                  { key: 'ytm_gross', label: 'Gross YTM %', getValue: b => b.analytics_available ? b.ytm_gross : '' },
+                  { key: 'total_return_gross', label: 'Total Gross Return %', getValue: b => b.analytics_available ? b.total_return_gross : '' },
                   { key: 'ytm_net', label: 'Net YTM %', getValue: b => b.analytics_available ? b.ytm_net : '' },
                   { key: 'total_return_net', label: 'Total Net Return %', getValue: b => b.analytics_available ? b.total_return_net : '' },
-                  { key: 'score', label: 'Score', getValue: b => b.analytics_available ? b.score : '' },
+                  { key: 'score', label: 'Market score v2', getValue: b => ranked(b) ? b.score : '' },
                   { key: 'tier_rank', label: 'Tier' },
                   { key: 'analytics_note', label: 'Calculation assumptions / availability' },
                 ])
@@ -416,144 +376,114 @@ export function BtpRankView() {
             >
               Export CSV
             </Button>
-            <Button
+            {canRefresh && <Button
               leftSection={<IconRefresh size={16} />}
               color="blue"
               loading={refreshing}
-              onClick={() => void handleRefresh()}
+              onClick={() => void load(true)}
             >
-              Refresh BTPs
-            </Button>
+              {refreshing ? 'Loading BTPs…' : 'Refresh BTPs'}
+            </Button>}
           </Group>
         }
       />
 
-      <SimpleGrid cols={{ base: 1, sm: 3 }}>
-        <Card className="metric" p="md" radius="lg">
-          <Group justify="space-between" align="start">
-            <Box>
-              <Text size="xs" c="dimmed">Total Tracked BTPs</Text>
-              <Text size="xl" fw={800}>{btps.length}</Text>
-            </Box>
-            <IconBuildingBank size={24} color="var(--mantine-color-blue-6)" />
-          </Group>
-          {lastUpdated && (
-            <Text size="xs" c="dimmed" mt={4}>Last scraped: {lastUpdated}</Text>
-          )}
-        </Card>
+      {lastUpdated && <Group gap={4} mt={-16}>
+        <Text size="xs" c="dimmed"><Anchor size="xs" href="https://www.rendimenti.it/btp" target="_blank" rel="noreferrer">Price snapshot</Anchor> {timestamp(snapshot)}.</Text>
+        <Text size="xs" c="dimmed"><Anchor size="xs" href="https://www.borsaitaliana.it/borsa/obbligazioni/mot/btp/lista.html?lang=it" target="_blank" rel="noreferrer">MOT listings</Anchor> fetched {timestamp(lastUpdated)}. Individual trades may be older.</Text>
+      </Group>}
+      {btps.length > 0 && stale && <Alert color="orange">Prices are undated or over 96 hours old. Suggestions are paused until a recent snapshot is available.</Alert>}
+      {!btps.length && <Text c="dimmed">{refreshing ? 'Loading bond listings and prices…' : canRefresh ? 'Refresh BTPs to load the catalog.' : 'An administrator needs to refresh the catalog.'}</Text>}
+      {btps.length > 0 && <>
+        <Paper p="xs" radius="lg" withBorder>
+          <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+            <Group gap="xs" wrap="nowrap" style={{ flex: '1 1 300px' }}>
+              <TextInput
+                aria-label="Search bonds" placeholder="Name or ISIN"
+                leftSection={<IconSearch size={16} />}
+                value={search}
+                onChange={e => setSearch(e.currentTarget.value)}
+                w={{ base: '50%', sm: 240 }}
+              />
+              <Select
+                aria-label="Bond type" data={BOND_TYPE_OPTIONS}
+                value={bondType}
+                onChange={val => setBondType(val ?? '')}
+                w={{ base: '45%', sm: 220 }}
+                placeholder="Bond Type"
+              />
+            </Group>
 
-        <Card className="metric" p="md" radius="lg">
-          <Group justify="space-between" align="start">
-            <Box>
-              <Text size="xs" c="dimmed">Top Net Yield (YTM)</Text>
-              <Text size="xl" fw={800} c="teal">{topYield === null ? '—' : `${topYield.toFixed(2)}%`}</Text>
-            </Box>
-            <IconTrendingUp size={24} color="var(--mantine-color-teal-6)" />
+            <SegmentedControl
+              value={viewTab}
+              onChange={val => setViewTab(val as 'all' | 'starred')}
+              data={[
+                { label: `All BTPs (${btps.length})`, value: 'all' },
+                { label: `Starred (${starredCount})`, value: 'starred' },
+              ]}
+            />
           </Group>
-          <Text size="xs" c="dimmed" mt={4}>Estimated returns · 12.5% tax · fees excluded</Text>
-        </Card>
+        </Paper>
 
-        <Card className="metric" p="md" radius="lg">
-          <Group justify="space-between" align="start" wrap="nowrap">
-            <Box style={{ flex: 1, minWidth: 0 }}>
-              <Text size="xs" c="dimmed">Top Rated BTP</Text>
-              <Text size="md" fw={750} truncate>
-                {topScored ? topScored.name : '—'}
+        <BtpTimeline bonds={comparable} matches={matches} target={target} stale={stale}
+          maxDuration={maxDuration} maxYear={maxYear} onOpen={openBond}
+          onChange={next => { setTarget(next); setSortKey(''); }} />
+
+        <Box>
+          <Group justify="space-between" mb="xs">
+            <Text fw={700}>Bond catalog · {filtered.length}</Text>
+            {sortKey ? <Button size="xs" variant="subtle" onClick={() => setSortKey('')}>Show matches first</Button>
+              : <Text size="xs" c="dimmed">Matches first, then market score</Text>}
+          </Group>
+          <details style={{ marginBottom: 12 }}>
+            <summary style={{ cursor: 'pointer', fontSize: 'var(--mantine-font-size-sm)' }}>How ranking works</summary>
+            <Text size="sm" c="dimmed" mt="xs">Matches use the highest estimated annual net yield at the snapshot price within half a year of the duration target or in the selected maturity year. Ties favor closer duration, then ISIN. Only dated fixed and zero-coupon bonds with positive net yield, positive duration and more than 0.1 years left qualify.</Text>
+            <Text size="sm" c="dimmed" mt={4}>The price snapshot records when the provider read the market. Check the bid, ask and last trade on MOT, especially for strips. No trade volume or spread adjustment is included.</Text>
+            <Text size="sm" c="dimmed" mt={4}>Market score v2 compares the whole catalog independently of your target. Weights out of 90 are net yield 40, yield above the fitted curve 25, duration 10, maturity and type 10, and price relative to par 5. The result is scaled to 100. Missing curve data gets neutral points. This score does not measure trading volume or credit quality.</Text>
+          </details>
+          {!filtered.length && <Text c="dimmed">No bonds match these filters.</Text>}
+          <DataTable
+            rows={paginatedBtps}
+            columns={columns}
+            rowKey={b => b.isin}
+            minWidth={1100}
+            compact
+            stickyHeader
+            sort={sortKey}
+            direction={sortDir}
+            onSort={(key, dir) => {
+              setSortKey(key);
+              setSortDir(dir);
+            }}
+          />
+          <Group justify="space-between" mt="md" align="center">
+            <Group gap="xs">
+              <Text size="sm" c="dimmed">Rows per page</Text>
+              <Select
+                size="xs"
+                w={82}
+                aria-label="Rows per page"
+                value={String(pageSize)}
+                data={['10', '20', '50', '100']}
+                onChange={val => {
+                  setPageSize(Number(val ?? 20));
+                  setPage(1);
+                }}
+              />
+              <Text size="sm" c="dimmed">
+                Showing {sortedBtps.length > 0 ? startIndex + 1 : 0}–{Math.min(startIndex + pageSize, sortedBtps.length)} of {sortedBtps.length} BTPs
               </Text>
-            </Box>
-            {topScored && (
-              <Badge color={tierColor(topScored.tier_rank)} size="lg" variant="filled" style={{ flexShrink: 0 }}>
-                {topScored.tier_rank} · {topScored.score.toFixed(1)}
-              </Badge>
+            </Group>
+            {totalPages > 1 && (
+              <Pagination size="sm" total={totalPages} value={currentPage} onChange={setPage} />
             )}
           </Group>
-          {topScored && (
-            <Text size="xs" c="dimmed" mt={4}>Net YTM: {topScored.ytm_net.toFixed(2)}%</Text>
-          )}
-        </Card>
-      </SimpleGrid>
+        </Box>
 
-      <Paper p="md" radius="lg" withBorder mt="sm">
-        <Group justify="space-between" align="center" wrap="wrap" gap="md">
-          <Group gap="sm" wrap="wrap" style={{ flex: 1 }}>
-            <TextInput
-              placeholder="Search by ISIN or Name..."
-              leftSection={<IconSearch size={16} />}
-              value={search}
-              onChange={e => setSearch(e.currentTarget.value)}
-              w={240}
-            />
-            <Select
-              data={BOND_TYPE_OPTIONS}
-              value={bondType}
-              onChange={val => setBondType(val ?? '')}
-              w={220}
-              placeholder="Bond Type"
-            />
-            <NumberInput
-              placeholder="Target Year (e.g. 2030)"
-              value={targetYear}
-              onChange={setTargetYear}
-              min={2026}
-              max={2075}
-              w={180}
-            />
-          </Group>
-
-          <SegmentedControl
-            value={viewTab}
-            onChange={val => setViewTab(val as 'all' | 'starred')}
-            data={[
-              { label: `All BTPs (${btps.length})`, value: 'all' },
-              { label: `Starred (${starredCount})`, value: 'starred' },
-            ]}
-          />
-        </Group>
-      </Paper>
-
-      <Box mt="md">
-        <DataTable
-          rows={paginatedBtps}
-          columns={columns}
-          rowKey={b => b.isin}
-          minWidth={1100}
-          compact
-          stickyHeader
-          sort={sortKey}
-          direction={sortDir}
-          onSort={(key, dir) => {
-            setSortKey(key);
-            setSortDir(dir);
-          }}
-        />
-        <Group justify="space-between" mt="md" align="center">
-          <Group gap="xs">
-            <Text size="sm" c="dimmed">Rows per page</Text>
-            <Select
-              size="xs"
-              w={82}
-              aria-label="Rows per page"
-              value={String(pageSize)}
-              data={['10', '20', '50', '100']}
-              onChange={val => {
-                setPageSize(Number(val ?? 20));
-                setPage(1);
-              }}
-            />
-            <Text size="sm" c="dimmed">
-              Showing {sortedBtps.length > 0 ? startIndex + 1 : 0}–{Math.min(startIndex + pageSize, sortedBtps.length)} of {sortedBtps.length} BTPs
-            </Text>
-          </Group>
-          {totalPages > 1 && (
-            <Pagination size="sm" total={totalPages} value={page} onChange={setPage} />
-          )}
-        </Group>
-      </Box>
-
+      </>}
       <BtpDetailModal
-        btp={selectedBtp}
-        opened={Boolean(selectedBtp)}
-        onClose={() => setSelectedBtp(null)}
+        btp={btps.find(b => b.isin === selectedIsin) ?? null}
+        onClose={() => setSelectedIsin('')}
       />
     </ViewShell>
   );
