@@ -25,7 +25,8 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] Rehearse migration 17 and rollback on a private copy. Verify old records and test backup v3 round trips.
 - [x] Check [iShares](https://www.ishares.com/uk/individual/en/compliance/terms-and-conditions) and [Vanguard](https://www.vanguard.co.uk/professional/terms-and-conditions) for broader holdings coverage. Treat the availability of a download separately from permission for automated ingestion.
 - [ ] Source licensed dated issuer holdings with validated security identifiers before automating further coverage. Preserve unknown weights and handle omissions.
-- [ ] Extend the activity ledger to reviewed statement imports and linked transfers. Require explicit reconciliation before combining transfers across accounts.
+- [x] Add [Quick entry](README.md#quick-entry) for manual values, signed gains, bank totals and local statement imports. Reconcile daily movements with the account ledger before saving.
+- [ ] Link transfers between accounts. Require explicit reconciliation before combining them.
 - [ ] Make archived positions inspectable separately from active totals.
 
 ## Next decisions

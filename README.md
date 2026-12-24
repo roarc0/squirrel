@@ -40,6 +40,25 @@ Choose a custom range, calendar month or calendar year. Both closing values are 
 
 Compare a EUR period to a justETF total-return series using the same opening amount and dated cash flows. A missing price on a required date or an uncovered withdrawal prevents comparison. Historical activity stays attached to the account when positions are removed. Archive an account with activity to preserve its currency and history.
 
+## Quick entry
+
+Select **Quick entry** beside an account in Investments, or inside **Update values**. It shows the whole account, even when the holding list is filtered. Enter only the amounts you checked. Enter advances to the next field. Tap a saved amount to confirm it unchanged. An empty field leaves the previous check date alone. An explicit zero keeps the holding visible.
+
+Turn on **Include gain / loss** if your bank shows the unrealized result in the account currency. For example, a value of 200 and a loss of −12.45 give invested capital of 212.45. Leave gain blank to keep the current basis. Enter the bank’s total investment value, excluding cash, to check your figures. A mismatch blocks the review until you correct the figures or clear the optional total.
+
+**Paste values** and **Activity** also accept small UTF-8 CSV or tab-separated files. Paste only the columns shown below, up to 500 data rows and 100 KB per file. Use tabs or semicolons with decimal commas. Write 1234 or 1.234,00 instead of an ambiguous 1.234.
+
+| Format | Columns | Example row |
+| --- | --- | --- |
+| Values | `ISIN;Value` | `IE00BK5BQT80;1234,56` |
+| Values with gain, header required | `ISIN;Value;Gain` | `IE00BK5BQT80;200;-12,45` |
+| Cash in a values file | `ISIN;Value` | `CASH;450,00` |
+| Activity | `ISIN;Date;Type;Amount` | `IE00BK5BQT80;2025-01-31;buy;200` |
+
+Use positive daily totals for `buy`, `sell`, `dividend` and `fee`. Identical recorded movements are skipped. Conflicting or repeated totals need a manual check. Only existing positions in the chosen account match. Add missing holdings separately. Squirrel parses the file in the browser and sends only the reviewed edits when you save.
+
+**Review** brings the pending rows into the shared editor. You can reopen Quick entry to add another account or movements before saving. Recording closes for Performance and saving a full snapshot are separate choices.
+
 ## Reviewing balances
 
 Open **Update values** on Accounts or Investments to edit cash, market values and invested capital across active accounts. A price change keeps the invested amount. Entering a different return recalculates it. Review totals by account and currency. A missing cost basis makes the gain or loss incomplete.
