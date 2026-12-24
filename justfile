@@ -18,8 +18,11 @@ assets:
 	cd proto && buf build -o ../backend/internal/mcp/proto_image.binpb
 	cd ui && npm run build
 
-run config: assets
-	CGO_ENABLED=0 go run ./backend/cmd/squirrel -config {{quote(config)}}
+alias run := air
+
+air config="squirrel.yaml":
+	@test -f {{quote(config)}} || { echo "Missing config. Use just dev for a disposable database." >&2; exit 1; }
+	CGO_ENABLED=0 go run github.com/air-verse/air@v1.67.4 -- -config {{quote(config)}}
 
 dev: assets
 	#!/usr/bin/env bash

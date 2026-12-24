@@ -28,7 +28,7 @@ just dev
 
 Bootstrap installs the locked UI tree and pinned local Go generators, then regenerates clients and the MCP descriptor. After changing a proto, run `just generate`. Verification builds the embedded assets before tests and runs Buf lint, Go vet, race tests, a production compile and the recovery rehearsal. CI also checks generated files for drift.
 
-Development uses a temporary database at <http://127.0.0.1:7341>. Changes disappear when the process exits. For UI hot reload run `npm --prefix ui run dev` in another terminal. Its RPC proxy targets port 7341. Air requires a separate `tmp/air.yaml` with a disposable database and listener. Avoid a watcher in a checkout running personal data.
+Development uses a temporary database at <http://127.0.0.1:7341>. Changes disappear when the process exits. For UI hot reload run `npm --prefix ui run dev` in another terminal. Its RPC proxy targets port 7341. For a configured instance, run `just air` (alias `just run`) in the folder you edit. It uses `squirrel.yaml` by default. Pass a different config as the first argument to watch a disposable instance. Air rebuilds the embedded UI and restarts the server. Reload the browser tab after the build succeeds.
 
 Run the phone journey against an isolated binary and database with the following commands.
 

@@ -17,6 +17,8 @@ class Recovery(unittest.TestCase):
                     for path in sorted(MIGRATIONS.glob("*.sql")):
                         sql = path.read_text().split("-- +goose Down")[0]
                         if legacy:
+                            # SQLite can put adjacent constraints on one line after ALTER TABLE.
+                            sql = sql.replace(",\n    ", ", ")
                             sql = sql.replace(" CHECK (pac_amount_minor >= 0)", "")
                             sql = sql.replace(" CHECK (pac_bps BETWEEN 0 AND 10000)", ", pac_amount_minor INTEGER NOT NULL DEFAULT 0")
                         db.executescript(sql)

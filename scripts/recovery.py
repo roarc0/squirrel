@@ -25,7 +25,9 @@ def schema(db):
         if kind == "table":
             columns = sorted(row[1:] for row in db.execute("SELECT * FROM pragma_table_info(?)", (name,)))
             keys = sorted(row[1:] for row in db.execute("SELECT * FROM pragma_foreign_key_list(?)", (name,)))
-            checks = sorted(re.findall(r"check\s*\(([^\n]+)", sql.lower()))
+            checks = sorted(re.findall(r"\bcheck\s*\(((?:[^()]|\([^()]*\))*)\)", sql.lower()))
+            if len(checks) != len(re.findall(r"\bcheck\s*\(", sql.lower())):
+                raise ValueError(f"unrecognized CHECK in {name}")
             unique = sorted(tuple(c[0] for c in db.execute("SELECT name FROM pragma_index_info(?)", (idx,)))
                             for idx, in db.execute("SELECT name FROM pragma_index_list(?) WHERE origin='u'", (name,)))
             result[name] = (columns, keys, checks, unique)

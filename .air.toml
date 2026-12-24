@@ -5,15 +5,15 @@ root = "."
 tmp_dir = "tmp"
 
 [build]
-cmd = "go build -trimpath -o ./tmp/main ./backend/cmd/squirrel"
+cmd = "just assets && go build -trimpath -o ./tmp/main ./backend/cmd/squirrel"
 bin = "tmp/main"
+# Bare Air needs a disposable config. The just recipe supplies the final -config flag.
 args_bin = ["-config", "tmp/air.yaml"]
-pre_cmd = ["npm --prefix ui run build"]
 include_ext = ["go", "ts", "tsx", "css", "html"]
 exclude_dir = ["tmp", "bin", "ui/dist", "ui/node_modules", "data", ".git", ".gemini"]
 include_dir = ["backend", "ui/src", "proto"]
 delay = 500
-stop_on_error = false
+stop_on_error = true
 
 [log]
 time = true
