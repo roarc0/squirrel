@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReviewScope } from './views/investments/review/review';
 import { IconRefresh } from '@tabler/icons-react';
 import {
   Burger,
@@ -159,7 +160,7 @@ export default function App() {
     else setNeedsLogin(true);
   };
 
-  const [updateMode, setUpdateMode] = useState<'values' | 'snapshot' | null>(null);
+  const [updateMode, setUpdateMode] = useState<'values' | 'snapshot' | ReviewScope | null>(null);
   const [quickSearchOpened, setQuickSearchOpened] = useState(false);
   const [mobileNavOpened, setMobileNavOpened] = useState(false);
   const { tick: refreshTick, toggle: handleToggleRefresh } = useContinuousRefresh(currentUser?.google_id);
@@ -425,7 +426,7 @@ export default function App() {
                 tabs={[{ value: 'holdings', label: 'Holdings & PAC' }, { value: 'radar', label: 'Geo & FX Radar' }]} />
               {route.subtab === 'radar' ? <RadarView /> : <InvestmentsView
                 snapshots={data.snapshots}
-                onUpdateValues={() => setUpdateMode('values')}
+                onUpdateValues={scope => setUpdateMode(scope ?? 'values')}
                 holdings={data.holdings}
                 accounts={data.accounts}
                 instruments={data.instruments}
@@ -485,6 +486,7 @@ export default function App() {
                 instruments={data.instruments}
                 defaultTaxBps={data.taxRates[0]?.rate_bps ?? 2600}
                 initialSnapshot={updateMode === 'snapshot'}
+                initialScope={typeof updateMode === 'object' ? updateMode : undefined}
                 snapshots={data.snapshots}
                 onClose={() => setUpdateMode(null)}
                 accounts={data.accounts}

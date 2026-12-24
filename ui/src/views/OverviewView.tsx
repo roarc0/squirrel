@@ -23,7 +23,7 @@ import { useBackendRows } from '../hooks/useBackendRows';
 import { Empty } from '../components/Empty';
 import { DataTable, TableAction, TableActions, type DataColumn } from '../components/DataTable';
 import { IconAlertTriangle, IconChartPie, IconPencil, IconTrash } from '@tabler/icons-react';
-import { label, localDateISO, money } from '../utils/format';
+import { label, localDateISO, missingCostBasis, money } from '../utils/format';
 import { useConfirmDelete } from '../components/ConfirmDeleteModal';
 import { useProfile } from '../hooks/useProfile';
 import { ViewShell } from '../components/ViewShell';
@@ -229,8 +229,11 @@ export function OverviewView({
               const instMap = new Map<number, Instrument>(data.instruments.map(i => [i.id, i]));
               const cashRatio = item.total_minor > 0 ? ((item.balance_minor / item.total_minor) * 100).toFixed(1) : '0';
 
+              const holdings = data.holdings.filter(h => (h.currency ?? 'EUR') === item.currency);
+              const incomplete = holdings.some(h => missingCostBasis(h.value_minor, h.invested_minor));
+              const hasBasis = !incomplete && item.invested_minor > 0;
               const investedChange = item.portfolio_minor - item.invested_minor;
-              const investedPct = item.invested_minor > 0 ? ((investedChange / item.invested_minor) * 100).toFixed(1) : '0.0';
+              const investedPct = hasBasis ? ((investedChange / item.invested_minor) * 100).toFixed(1) : '0.0';
 
               return (
                 <Stack key={item.currency} gap="md" mb="xl">
@@ -240,7 +243,7 @@ export function OverviewView({
                       <div>
                         <h2 className="section-card-title">Summary</h2>
                         <p className="section-card-meta">
-                          {data.accounts.filter(a => !a.archived && a.currency === item.currency).length} active accounts · {data.holdings.filter(h => (h.currency ?? 'EUR') === item.currency).length} investment positions · Currency {item.currency}
+                          {data.accounts.filter(a => !a.archived && a.currency === item.currency).length} active accounts · {holdings.length} investment positions · Currency {item.currency}
                         </p>
                       </div>
                       <Badge color="teal" variant="light" size="md">{item.currency}</Badge>
@@ -256,16 +259,16 @@ export function OverviewView({
                       <StatTile
                         label="Investment Profit"
                         value={
-                          item.invested_minor > 0
+                          hasBasis
                             ? `${investedChange >= 0 ? '+' : ''}${money(investedChange, item.currency)}`
                             : '—'
                         }
-                        positive={item.invested_minor > 0 && investedChange >= 0}
-                        negative={item.invested_minor > 0 && investedChange < 0}
+                        positive={hasBasis && investedChange >= 0}
+                        negative={hasBasis && investedChange < 0}
                         hint={
-                          item.invested_minor > 0
+                          hasBasis
                             ? `Return of ${investedChange >= 0 ? '+' : ''}${investedPct}% on ${money(item.invested_minor, item.currency)} capital paid in.`
-                            : 'No investment purchase cost basis recorded.'
+                            : incomplete ? 'Missing cost basis. Review the invested amounts in Investments.' : 'No cost basis recorded.'
                         }
                       />
 

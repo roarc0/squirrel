@@ -209,6 +209,17 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   assert.equal(await zeroRows.count(), 1);
   await page.getByText('1 position hidden by filters').click();
   await page.getByText('Recently checked · USD test · Example Zero ETF').waitFor();
+  await page.getByRole('button', {name:'Update selection'}).click();
+  await dialog.getByLabel('Value for Example Zero ETF in EUR test').waitFor();
+  assert.equal(await dialog.getByLabel('Cash balance for USD test').count(), 0);
+  await dialog.getByRole('button', {name:'Needs review (2)'}).click();
+  await dialog.getByLabel('Cash balance for USD test').fill('140');
+  assert.equal(await dialog.getByLabel('Cash balance for EUR test').count(), 0);
+  await dialog.getByRole('button', {name:'Selection', exact:true}).click();
+  await dialog.getByText(/Pending changes outside this filter/).waitFor();
+  assert.match(await dialog.getByLabel('Cash balance for USD test').inputValue(), /^140/);
+  await dialog.getByRole('button', {name:'Cancel'}).click();
+  await dialog.waitFor({state:'hidden'});
   await page.getByRole('button', {name:'Clear filters'}).click();
   assert.equal(await zeroRows.count(), 2);
   await page.getByText('Save another snapshot to see the trend.').waitFor();
@@ -226,6 +237,20 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await page.getByLabel('History range').selectOption('1m');
   await page.getByText('Only one snapshot in this range.').waitFor();
   await page.getByLabel('History range').selectOption('max');
+  await page.getByRole('button', {name:/Compare snapshots/}).click();
+  await page.getByText('Largest changes in value').waitFor();
+  await page.getByText('$125.00 → $0.00', {exact:true}).waitFor();
+  await page.getByRole('button', {name:/Compare snapshots/}).click();
+  await page.getByText('Gain / loss', {exact:true}).first().click();
+  assert.match(await chart.getAttribute('aria-label'), /Unrealized gain/);
+  await page.getByText('Weight', {exact:true}).click();
+  await chart.press('ArrowLeft');
+  assert.match(await chart.getAttribute('aria-label'), /IE00BK5BQT80 100.0%/);
+  await page.getByRole('combobox', {name:'History instrument'}).fill('Example');
+  await page.getByRole('option', {name:/Example Zero ETF/}).click();
+  await chart.press('ArrowLeft');
+  assert.match(await chart.getAttribute('aria-label'), /Portfolio weight 100.0%/);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   const editShare = page.getByRole('button', {name:'Edit PAC share for Example Zero ETF in EUR test'});
   await editShare.click();
   const share = page.getByLabel('PAC share for Example Zero ETF in EUR test', {exact:true});
@@ -376,5 +401,26 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await dialog.getByRole('button', {name:'Update values', exact:true}).click();
   await dialog.getByText(/holding changed or unavailable/).waitFor();
   assert.deepEqual(amounts((await readPositions()).find(h => h.id === added.id)), [7000, 5000, 0]);
+
+  // One incomplete row must never turn its entire value into profit.
+  await page.route('**/v1.HoldingService/ListHoldings', async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const eurHolding = data.holdings.find(h => h.currency === 'EUR');
+    data.holdings.push({...eurHolding, id:'9999', instrumentId:'9999', instrumentName:'Missing basis fund',
+      instrumentIsin:'IE00B4L5Y983', valueMinor:'5000', investedMinor:'0'});
+    await route.fulfill({response, json:data});
+  });
+  await open('/investments', 'Investments');
+  await page.getByRole('button', {name:'Review missing cost basis in EUR'}).click();
+  await dialog.getByLabel('Invested for Missing basis fund in EUR test').waitFor();
+  assert.equal(await eurInvested.count(), 0);
+  await dialog.getByRole('button', {name:'Show all'}).click();
+  await eurInvested.waitFor();
+  await dialog.getByRole('button', {name:'Cancel'}).click();
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(await page.getByText(/140.0%/).count(), 0);
+  await open('/overview', 'Overview');
+  await page.getByText(/Missing cost basis. Review the invested amounts/).waitFor();
   assert.deepEqual(errors, []);
 });

@@ -55,12 +55,12 @@ export function filterChartRange<T extends { observed_on: string }>(items: T[], 
   return items.filter(item => Date.parse(toIso(item.observed_on)) >= cutoffTime);
 }
 
-export function chartGeometry(values: number[], scaleValues = values, floorAtZero = true, width = 760, { dates, height = 260 }: { dates?: number[]; height?: number } = {}) {
+export function chartGeometry(values: number[], scaleValues = values, floorAtZero = true, width = 760, { dates, height = 260, max }: { dates?: number[]; height?: number; max?: number } = {}) {
   const minimum = Math.min(...scaleValues);
   const maximum = Math.max(...scaleValues);
   const padding = Math.max((maximum - minimum) * 0.08, Math.abs(maximum) * 0.01, 1);
   const low = floorAtZero ? Math.max(0, minimum - padding) : minimum - padding;
-  const high = maximum + padding;
+  const high = Math.min(max ?? Infinity, maximum + padding);
   const plotWidth = width - 94;
   const span = dates && dates[dates.length - 1] - dates[0];
   const fraction = (i: number) => {

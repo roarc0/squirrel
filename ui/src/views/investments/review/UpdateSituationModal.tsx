@@ -8,10 +8,11 @@ import { localDateISO, money } from '../../../utils/format';
 import { confirmReplacement } from '../../../utils/snapshot';
 import { InstrumentSelect } from '../InstrumentSelect';
 import { PositionRow } from './PositionRow';
-import { newPosition, reviewPortfolio, reviewUpdates, startReview, validAmount, type AccountDraft } from './review';
+import { focusReview, newPosition, reviewPortfolio, reviewUpdates, startReview, validAmount, type AccountDraft, type ReviewScope } from './review';
 
 type Props = {
   initialSnapshot: boolean;
+  initialScope?: ReviewScope;
   onClose: () => void;
   accounts: Account[];
   holdings: Holding[];
@@ -21,8 +22,9 @@ type Props = {
   reload: () => Promise<void>;
 };
 
-export function UpdateSituationModal({ initialSnapshot, onClose, accounts, holdings, instruments, defaultTaxBps, snapshots, reload }: Props) {
+export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, accounts, holdings, instruments, defaultTaxBps, snapshots, reload }: Props) {
   const [drafts, setDrafts] = useState(() => startReview(accounts, holdings));
+  const [focus, setFocus] = useState<ReviewScope | 'all' | 'review'>(initialScope ?? 'all');
   const [picker, setPicker] = useState<number>();
   const [reviewed, setReviewed] = useState(false);
   const [saveSnapshot, setSaveSnapshot] = useState(initialSnapshot);
@@ -31,6 +33,8 @@ export function UpdateSituationModal({ initialSnapshot, onClose, accounts, holdi
   const [error, setError] = useState('');
   const review = reviewPortfolio(drafts);
   const { groups, totals, edits, confirmations, operations, invalid } = review;
+  const { groups: visible, cashDue, positionsDue, pendingOutside } = focusReview(groups, focus);
+  const due = cashDue + positionsDue;
   const ready = !invalid && groups.length > 0 && (saveSnapshot ? !!observedOn : edits + confirmations > 0)
     && (!operations.length || reviewed);
 
@@ -64,11 +68,31 @@ export function UpdateSituationModal({ initialSnapshot, onClose, accounts, holdi
     <Modal opened onClose={onClose} title={<Text fw={700} size="lg">{initialSnapshot ? 'Portfolio Snapshot' : 'Update values'}</Text>}
       size="lg" closeOnClickOutside={!edits && !confirmations && !saving} closeOnEscape={!saving} withCloseButton={!saving}>
       <Stack gap="sm" inert={saving}>
-        <Text size="sm" c="dimmed">
-          Check each account against your bank. Edit invested capital directly or enter the return to calculate it.
-          Confirm unchanged positions only after checking both amounts.
-        </Text>
-        {groups.map(({ draft, positions, cashChanged, before, after }) => {
+        <Stack gap={5}>
+          <Text size="sm" c="dimmed">
+            Check cash, values and invested amounts against your bank. Enter the return to calculate invested capital.
+          </Text>
+          {(initialScope || due > 0) && (
+            <Group gap={5} role="group" aria-label="Update focus">
+              {initialScope && <Button size="compact-xs" variant={typeof focus === 'object' ? 'light' : 'default'}
+                aria-pressed={typeof focus === 'object'} onClick={() => setFocus(initialScope)}>Selection</Button>}
+              <Button size="compact-xs" variant={focus === 'all' ? 'light' : 'default'}
+                aria-pressed={focus === 'all'} onClick={() => setFocus('all')}>Show all</Button>
+              {due > 0 && <Button size="compact-xs" color="orange" variant={focus === 'review' ? 'light' : 'default'}
+                aria-pressed={focus === 'review'} onClick={() => setFocus('review')}>Needs review ({due})</Button>}
+            </Group>
+          )}
+          {due > 0 && <Text size="xs" c="dimmed">
+            Due across all accounts · {cashDue} cash {cashDue === 1 ? 'balance' : 'balances'} · {positionsDue} {positionsDue === 1 ? 'position' : 'positions'}
+          </Text>}
+          {focus !== 'all' && <Text size="xs" aria-live="polite">
+            {typeof focus === 'object' && <strong>{focus.label} · </strong>}
+            {pendingOutside && 'Pending changes outside this filter stay visible. '}
+            Totals and snapshots include all active accounts.
+          </Text>}
+        </Stack>
+        {!visible.length && groups.length > 0 && <Text size="sm">No entries in this selection. Choose Show all to see every account.</Text>}
+        {visible.map(({ draft, positions, cashChanged, before, after, showCash }) => {
           const { account, balance, confirmed } = draft;
           const { id, name, currency } = account;
           const fmt = (n: number) => money(n, currency);
@@ -80,24 +104,23 @@ export function UpdateSituationModal({ initialSnapshot, onClose, accounts, holdi
                 <Box style={{ flex: '1 1 125px' }}>
                   <Text fw={650} size="sm">{name} · {currency}</Text>
                   {account.institution && <Text size="xs" c="dimmed">{account.institution}</Text>}
-                  <LastCheck account={account} />
-                  {!cashChanged && validAmount(balance) && <Checkbox size="xs" mt={4} label="Confirm unchanged"
+                  {showCash && <LastCheck account={account} />}
+                  {showCash && !cashChanged && validAmount(balance) && <Checkbox size="xs" mt={4} label="Confirm unchanged"
                     aria-label={`Confirm unchanged cash in ${name}`} checked={!!confirmed}
                     onChange={e => update(draft, { confirmed: e.currentTarget.checked })} />}
                 </Box>
-                <NumberInput size="xs" disabled={confirmed} label="Cash balance" aria-label={`Cash balance for ${name}`}
+                {showCash && <NumberInput size="xs" disabled={confirmed} label="Cash balance" aria-label={`Cash balance for ${name}`}
                   style={{ flex: '0 1 150px' }} min={0} decimalScale={2} fixedDecimalScale hideControls
                   value={balance} error={!validAmount(balance) && 'Enter a balance or zero'}
                   description={cashChanged && `Was ${fmt(account.balance_minor)}`}
-                  onChange={balance => update(draft, { balance })} />
+                  onChange={balance => update(draft, { balance })} />}
               </Group>
-              {positions.map((position, index) => (
+              {positions.map(position => (
                 <Box key={position.draft.instrumentId}>
                   <Divider my="sm" />
                   <PositionRow account={account} position={position} onChange={next => {
-                    const rows = [...draft.positions];
-                    if (next) rows[index] = next;
-                    else rows.splice(index, 1);
+                    const rows = next ? draft.positions.map(p => p === position.draft ? next : p)
+                      : draft.positions.filter(p => p !== position.draft);
                     update(draft, { positions: rows });
                   }} />
                 </Box>

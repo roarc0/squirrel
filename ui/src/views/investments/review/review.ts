@@ -1,8 +1,9 @@
 import type { Account, Holding, Instrument } from '../../../api';
-import { minor } from '../../../utils/format.ts';
+import { checkAge, minor, missingCostBasis } from '../../../utils/format.ts';
 import { investedBasis, shownReturn } from '../../../utils/snapshot.ts';
 
 type Input = number | string;
+export type ReviewScope = { accountIds: number[]; holdingIds: number[]; label: string };
 export type PositionAction = 'stop_pac' | 'close' | 'remove';
 
 export type PositionDraft = {
@@ -111,7 +112,7 @@ export function reviewPortfolio(drafts: AccountDraft[]) {
       after += p.value;
       total.invested += p.invested;
       total.value += p.value;
-      total.missingBasis ||= p.value > 0 && p.invested === 0;
+      total.missingBasis ||= missingCostBasis(p.value, p.invested);
     }
     total.before += before;
     total.after += after;
@@ -119,6 +120,34 @@ export function reviewPortfolio(drafts: AccountDraft[]) {
     return { draft, cash, cashChanged, before, after, positions };
   });
   return { groups, totals, edits, confirmations, operations, invalid };
+}
+
+// Filter only the editor. Totals and writes always use the complete review.
+export function focusReview(all: ReturnType<typeof reviewPortfolio>['groups'], focus: ReviewScope | 'all' | 'review', now = Date.now()) {
+  let cashDue = 0;
+  let positionsDue = 0;
+  let pendingOutside = false;
+  const groups = all.map(group => {
+    const { account, balance, confirmed } = group.draft;
+    const due = checkAge(account, now).review;
+    if (due) cashDue++;
+    const selected = focus === 'all' || (focus === 'review' ? due : focus.accountIds.includes(account.id));
+    const showCash = selected || group.cashChanged || !!confirmed || !validAmount(balance);
+    if (!selected && showCash) pendingOutside = true;
+    const positions = group.positions.filter(p => {
+      const { original, action, confirmed } = p.draft;
+      const needsReview = original && checkAge(original, now).review;
+      if (needsReview) positionsDue++;
+      const inFocus = focus === 'all' || (focus === 'review' ? needsReview
+        : selected && original && focus.holdingIds.includes(original.id));
+      if (inFocus) return true;
+      if (!p.changed && !p.invalid && !action && !confirmed) return false;
+      pendingOutside = true;
+      return true;
+    });
+    return { ...group, positions, showCash };
+  }).filter(group => group.showCash || group.positions.length);
+  return { groups, cashDue, positionsDue, pendingOutside };
 }
 
 export function reviewUpdates(review: ReturnType<typeof reviewPortfolio>) {

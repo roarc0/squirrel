@@ -6,13 +6,19 @@ Local portfolio and cash-yield dashboard. The React/TypeScript UI is embedded in
 
 Investments groups all positions by active account. **Account %** measures the position against all investments in that account. **PAC share** controls its slice of the monthly budget. Click the pencil to edit either a budget or a share. A budget with no shares stays unallocated. Shares without a budget remain visible. New holdings start at zero PAC share.
 
-**Investment history** compares the recorded value and invested capital across all accounts in one currency. Cash is excluded. Pick a date range and move over the chart or use the arrow keys to inspect a snapshot. Account and asset filters apply to current positions. Changes in invested capital can include sales and corrections, so they cannot establish contributions or a time-weighted return.
+The summary groups current holdings by currency. Select the orange check count to update overdue positions. **Missing cost basis** opens positive positions with zero invested capital. Until those amounts are available, the summary shows only known invested capital and leaves the combined gain blank.
+
+**Investment history** covers all accounts in one currency and excludes cash. Choose **Value**, **Gain / loss** or **Weight**. Search by name or ISIN to follow a single fund across accounts. The weight chart keeps the four largest positions from the last detailed snapshot with positive value in the range and groups the rest under **Others**. Hover or use the arrow keys to inspect dates. A gap means the data needed for that point was unavailable.
+
+**Compare snapshots** starts with the latest two dates in the range. Choose another pair to compare market value, invested capital and unrealized gain. Portfolio comparisons show up to five of the largest changes in recorded value. An entry can appear or disappear after a correction. Changes can also include purchases and sales, so they cannot establish contributions or a time-weighted return. Dates with only aggregate corrections have no reliable instrument breakdown.
 
 Use **Show details** for the weight across all active accounts in the same currency, fund size, costs and taxes. Search and asset filters narrow the rows while the totals still cover the selected accounts. Use **Geo & FX Radar** beside **Holdings & PAC** to inspect your exposure. **Tools** contains Market Context, BTP Rank (when enabled in Settings), Backtest and Sandbox. Existing links into Investments still open the corresponding pages.
 
 ## Reviewing balances
 
 Open **Update values** on Accounts or Investments to edit cash, market values and invested capital across active accounts. A price change keeps the invested amount. Entering a different return recalculates it. Review totals by account and currency. A missing cost basis makes the gain or loss incomplete.
+
+Filter Investments and choose **Update selection** to open those rows and their accounts’ cash balances. In the editor, **Needs review** includes overdue cash balances and positions across all active accounts. **Show all** restores the full list. Pending edits stay visible when you change focus. Totals and dated snapshots always cover every active account.
 
 Use **Add position** to search the catalog by ISIN, ticker or name. Enter both amounts, including explicit zeros, and check the suggested tax rate. New positions have no PAC allocation. The **…** menu on an existing position offers three actions.
 

@@ -17,9 +17,9 @@ The numbered findings below describe the original baseline. The [work list](../t
 | Research | [Provider fixtures](../backend/internal/justetf/justetf_test.go) cover pagination, ambiguous matches and partial profiles. [Persistence tests](../backend/internal/service/refresh_persistence_test.go) cover imports, conflicting histories, failed writes and restart. Missing facts for newly discovered funds can still use legacy inference where the schema requires a value. |
 | Agent and UI | [Fake model](../backend/internal/service/chat_stream_test.go) covers denied search, interruption, replay and expired jobs. [Route tests](../ui/src/utils/routes.test.ts) keep old paths working. TypeScript rejects unused declarations. |
 
-The initial changes keep migrations 1–15, RPC paths, historical data, the legacy REST entry point and old links. Holdings and PAC shares now share one list. Snapshot history compares market value to invested capital. Defer bank-specific schedules until reconciliation.
+The initial changes keep migrations 1–15, RPC paths, historical data, the legacy REST entry point and old links. Holdings and PAC shares now share one list. Snapshot history compares market value to invested capital.
 
-Squirrel records manually maintained cash, investments and dated snapshots. justETF supplies shared product research and historical returns. It cannot tell us what the bank bought, how much was invested or how the bank now handles recurring contributions (PACs). Keep those sources separate.
+Squirrel records manually maintained cash, investments and dated snapshots. justETF supplies shared product research and historical returns. It cannot tell us what the bank bought, how much was invested or how a bank handles recurring contributions (PACs). Keep those sources separate.
 
 [Delivery order](#delivery-order) · [Database and rollback](#a-recovery-and-database-decisions) · [Agent workflow](#c-make-each-development-session-leave-a-better-starting-point) · [Dependency rehearsal](#d-dependency-rehearsal) · [Investment workspace](#investment-workspace-after-cleanup)
 
@@ -82,7 +82,7 @@ Keep each change reviewable and reversible. Each row describes a separate change
 | E · Portfolio | Align terminology, weights, reserve and per-user stars (8–9). Add a forward migration only for a demonstrated invariant. | Both schema variants support the same valid operations. Totals reconcile by user, account and currency. No unexplained history changes. |
 | F · Providers | Fix justETF identity and progress first, then queue selection and history freshness (10–12). | Recorded fixtures pass offline. Repeating a sync preserves verified data. A failed provider cannot change holdings or erase history. |
 | G · Agent and UI | Finish AI privacy and streaming, simplify routes, remove checked leftovers and split features as touched (13–15). | Fake-model tests and browser flows pass with isolated users, old URLs, a narrow viewport and keyboard navigation. |
-| H · Product | Confirm the bank rules, then prototype the consolidated investment workspace. | Reconcile one redacted bank example and test the core tasks below before replacing existing views. |
+| H · Product | Consolidate investments, contributions and history. | Test the core tasks below with multiple accounts and currencies, including partial historical data. |
 
 ### A. Recovery and database decisions
 
@@ -137,9 +137,9 @@ For justETF, add small sanitized fixtures for short and repeated pages, ambiguou
 
 See [the next investment workflow](../todo.md#next-investment-workflow). Investments, Accounts and snapshots share a review for cash, cost basis, additions, PAC stops, closures and removals. [Transaction tests](../backend/internal/service/snapshot_service_test.go) cover conflicts and rollback. Keep zero positions visible even without recurring contributions. Never infer ownership from a nonzero balance or from justETF. Only the owner decides which records to remove.
 
-First collect a redacted old/new bank example. Confirm whether orders use amounts, percentages or units, how often they execute, fees, minimums, rounding, missed purchases, cash treatment, valuation currency and effective dates. Include a paused plan and an asset held in two accounts. If the new plan can exist independently of a holding, model that explicitly and preserve historical rules. Avoid designing a transaction ledger until the statement and desired calculations require it.
+Cash interest rates belong to account settings. Changing a rate leaves recurring contribution schedules unchanged.
 
-Prototype one Investments page with a persistent account and currency scope. Show invested amount, current value, gain and next contribution above one history chart. Label snapshot value history separately from investment performance. Put current weight, next PAC amount and share on each holding row. Include planned positions with zero current value. Use a drawer for edits and a compact summary for unallocated cash and coverage. Move exposure, drafts and backtests into optional deeper analysis and preserve old links.
+The [dashboard](../ui/src/views/investments/InvestmentSummary.tsx) reflects selected accounts. [Snapshot comparison](../ui/src/views/investments/InvestmentHistory.tsx) uses all recorded accounts in one currency. The UI requests historical ISIN detail explicitly. Agent tools retain their summary-only snapshot access. Never infer buys, sales or returns from valuation changes.
 
 Test whether someone can identify what they own, see the next purchase, explain a change, adjust a contribution and save a snapshot without losing context. Check phone layout, keyboard access, hidden balances, stale data and empty history. No combined currency total without an explicit dated conversion.
 

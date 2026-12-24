@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Box, Button, Card, Group, MultiSelect, SimpleGrid, Text, TextInput } from '@mantine/core';
+import { Badge, Box, Button, Group, MultiSelect, SimpleGrid, Text, TextInput } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
 import { notifications } from '@mantine/notifications';
 import {
@@ -12,11 +12,11 @@ import {
   type Instrument,
   type TaxRate,
 } from '../../api';
-import { SnapshotChart } from '../../components/SnapshotChart';
-import { AllocationBar } from '../../components/AllocationBar';
+import { InvestmentHistory } from './InvestmentHistory';
+import { InvestmentSummary } from './InvestmentSummary';
+import type { ReviewScope } from './review/review';
 import { Empty } from '../../components/Empty';
-import { PerformanceResult } from '../../components/PerformanceResult';
-import { money, label, percent } from '../../utils/format';
+import { label } from '../../utils/format';
 import { useBackendRows } from '../../hooks/useBackendRows';
 import { useConfirmDelete } from '../../components/ConfirmDeleteModal';
 import { useQueryParamArray } from '../../hooks/useQueryParam';
@@ -37,7 +37,7 @@ export function InvestmentsView({
   reload,
   onOpenDetail,
 }: {
-  onUpdateValues: () => void;
+  onUpdateValues: (scope?: ReviewScope) => void;
   snapshots: Snapshot[];
   holdings: Holding[];
   accounts: Account[];
@@ -109,38 +109,24 @@ export function InvestmentsView({
   }).filter(group => group.positions.length || group.plan.budget);
   const displayedGroups = groups.filter(group => group.rows.length || !filtering);
 
-  const totals = new Map<string, {
-    value: number; invested: number; count: number; weightedTERNum: number; classes: Map<string, number>;
-    budget: number; allocated: number; monthly: boolean; planTERNum: number;
-  }>();
-  for (const { account, positions, plan } of groups) {
-    const summary = totals.get(account.currency) ?? {
-      value: 0, invested: 0, count: 0, weightedTERNum: 0, classes: new Map<string, number>(),
-      budget: 0, allocated: 0, monthly: true, planTERNum: 0,
-    };
-    summary.budget += plan.budget;
-    summary.allocated += plan.allocated;
-    summary.monthly &&= plan.remaining !== undefined;
-    summary.planTERNum += plan.allocated * plan.weightedTER;
-    for (const h of positions) {
-      const assetClass = h.asset_class || 'other';
-      summary.value += h.value_minor;
-      summary.invested += h.invested_minor;
-      summary.count++;
-      summary.weightedTERNum += h.value_minor * (h.ter_bps ?? 0);
-      summary.classes.set(assetClass, (summary.classes.get(assetClass) ?? 0) + h.value_minor);
-    }
-    totals.set(account.currency, summary);
-  }
-
-  const summaryCount = totals.size + (snapshots.length ? 1 : 0);
+  const currencies = [...new Set(groups.map(g => g.account.currency))];
+  const scoped = accountIDs.length > 0 || filtering;
+  const updateSelection = () => {
+    if (!scoped) return onUpdateValues();
+    onUpdateValues({
+      accountIds: filtering ? displayedGroups.map(g => g.account.id) : visibleAccounts.map(a => a.id),
+      holdingIds: shown.map(h => h.id),
+      label: filtering ? 'Filtered investments' : 'Selected accounts',
+    });
+  };
+  const summaryCount = currencies.length + (snapshots.length ? 1 : 0);
   return (
     <ViewShell error={error || table.sortError} onCloseError={() => setError('')}>
       <SectionHeader
         title="Investments"
         subtitle={`${shown.length} of ${activeHoldings.length} positions in active accounts${zeroCount ? ` · ${zeroCount} with zero value` : ''}`}
         actions={<>
-          <Button variant="light" onClick={onUpdateValues} disabled={!activeAccounts.length}>Update values</Button>
+          <Button variant="light" onClick={updateSelection} disabled={!activeAccounts.length || (filtering && !shown.length)}>{scoped ? 'Update selection' : 'Update values'}</Button>
           <Button disabled={!ready} onClick={() => open()}>Add investment</Button>
         </>}
       />
@@ -159,43 +145,13 @@ export function InvestmentsView({
       </Group>
       {summaryCount > 0 && (
         <SimpleGrid cols={{ base: 1, md: Math.min(summaryCount, 2) }}>
-          {[...totals].map(([currency, summary]) => (
-            <Card key={currency} withBorder className="section-card" p="md" radius="md">
-              <Group justify="space-between" align="start">
-                <Box>
-                  <Text size="xs" c="dimmed">{accountIDs.length ? 'Selected accounts' : 'All active accounts'} · {currency}</Text>
-                  <Text size="1.75rem" fw={750}>{money(summary.value, currency)}</Text>
-                </Box>
-                <Text size="sm" c="dimmed">{summary.count} {summary.count === 1 ? 'investment' : 'investments'}</Text>
-              </Group>
-              <Group justify="space-between" align="center" mt={5}>
-                <Text size="xs" c="dimmed">Invested {money(summary.invested, currency)}</Text>
-                <PerformanceResult value={summary.value} invested={summary.invested} currency={currency} />
-              </Group>
-              <Group justify="space-between" align="center" mt="sm">
-                <Text size="xs" c="dimmed">Weighted TER <Text span fw={700} c="dimmed">{summary.value > 0 ? `${(summary.weightedTERNum / summary.value / 100).toFixed(2)}%` : '—'}</Text></Text>
-                <Text size="xs" c="dimmed">Annual fees <Text span fw={700} c="orange">{money(Math.round(summary.weightedTERNum / 10000), currency)}</Text></Text>
-              </Group>
-              <Group justify="space-between" mt="xs" gap={4}>
-                <Text size="xs" c="dimmed">Monthly PAC</Text>
-                <Text size="xs" fw={600}>{summary.monthly
-                  ? `${money(summary.allocated, currency)} of ${money(summary.budget, currency)} assigned`
-                  : 'Mixed schedules'}</Text>
-              </Group>
-              {details && summary.monthly && summary.allocated > 0 && (
-                <Text size="xs" c="dimmed">PAC weighted TER {percent(summary.planTERNum / summary.allocated)}</Text>
-              )}
-              {summary.value > 0 && <AllocationBar
-                currency={currency}
-                total={summary.value}
-                segments={[...summary.classes].map(([assetClass, value]) => ({ label: label(assetClass), value, key: assetClass }))}
-                selectedKey={selectedAssetClass}
-                onSelectKey={setSelectedAssetClass}
-              />}
-            </Card>
+          {currencies.map(currency => (
+            <InvestmentSummary key={currency} currency={currency} groups={groups.filter(g => g.account.currency === currency)}
+              selected={accountIDs.length > 0} details={details} assetClass={selectedAssetClass}
+              onSelectClass={setSelectedAssetClass} onReview={onUpdateValues} />
           ))}
-          {snapshots.length > 0 && <Box style={{ gridColumn: totals.size % 2 ? undefined : '1 / -1', minWidth: 0 }}>
-            <SnapshotChart snapshots={snapshots} investments />
+          {snapshots.length > 0 && <Box style={{ gridColumn: currencies.length % 2 ? undefined : '1 / -1', minWidth: 0 }}>
+            <InvestmentHistory snapshots={snapshots} />
           </Box>}
         </SimpleGrid>
       )}

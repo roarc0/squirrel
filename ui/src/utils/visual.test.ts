@@ -25,6 +25,7 @@ test('chart geometry stays finite for a flat series', () => {
   const geometry = chartGeometry([100, 100]);
   assert.ok(geometry.points.every(point => Number.isFinite(point.x) && Number.isFinite(point.y)));
   assert.ok(geometry.high > geometry.low);
+  assert.equal(chartGeometry([100, 100], undefined, true, 200, { max: 100 }).high, 100);
   assert.equal(chartGeometry([100]).points[0].x, 407);
   assert.ok(chartGeometry([-1, 1], undefined, false).low < 0);
 });

@@ -1,6 +1,6 @@
 # Squirrel work list
 
-Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.md) for the development loop. The September [finance review](docs/finance-review-plan.md) is historical. The [product plan](docs/financial-product-plan.md) contains ideas to revisit after reconciliation.
+Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.md) for the development loop. The September [finance review](docs/finance-review-plan.md) is historical. The [product plan](docs/financial-product-plan.md) contains longer-term ideas.
 
 ## Next investment workflow
 
@@ -13,12 +13,13 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] Extend the [review](ui/src/views/investments/review/) to direct cost basis edits, additions and removals. Distinguish stopping a PAC, closing a position and deleting an erroneous entry. Show a before/after review by account and currency. Cancel must leave the database unchanged.
 - [x] Extend the [atomic amount and snapshot update](backend/internal/service/snapshot_service_test.go) to changes in the set of positions. Keep historical entries and shared instrument metadata unchanged when a position is removed. Test rollback, [concurrent edits](ui/browser.test.mjs), a zero-value position with no PAC and the same ISIN in multiple accounts.
 - [x] Show which positions the account, search, asset class and review filters exclude.
+- [x] Open a filtered set of investments or just overdue cash and positions in the [review](ui/src/views/investments/review/review.test.ts). Preserve pending edits and full snapshot totals across filters.
+- [x] Flag incomplete cost basis across Investments, Overview and historical gains. Link the warning to the affected rows.
 - [ ] Make archived positions inspectable separately from active totals.
 
 ## Next decisions
 
 - Migration 16 and rollback were rehearsed on private copies. Preserve the legacy PAC amount column and existing identifiers. Stop on any nonzero legacy amounts.
-- Obtain a redacted old/new bank example before changing contribution schedules. Reconcile the bank's fees, timing, rounding, missed orders and cash handling.
 - Check external use before retiring REST reclassification. Measure the Vite entry chunk on a cold load. Verify provider parsing against a small opt-in live sample.
 
 ## P0 — Security and data integrity
@@ -55,7 +56,8 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 
 ## P2 — Doable features
 
-- [ ] **Show “what changed” between snapshots.** Add per-currency deltas, biggest movers, data age, and an optional short note; reuse the existing snapshot data rather than adding transaction tracking.
+- [x] **Compare snapshots** by currency and ISIN. Show the largest value changes, distinguish missing data from zero and keep aggregate corrections separate. See [history tests](ui/src/views/investments/history.test.ts).
+- [ ] Consider an optional short note on snapshots. Preserve existing dates and include notes in backup round trips.
 - [ ] **Add preview-first CSV import.** Support accounts and holdings with column mapping, validation, duplicate detection, and an all-or-nothing commit; reuse existing domain validators and backup before import.
 - [ ] **Offer an optional consolidated base-currency view.** Enable it only for multi-currency portfolios, display the FX rate/timestamp, and always retain original-currency totals.
 - [ ] **Surface reference rates only in context.** Hide the standalone noise by default and show the rate, spread, effective yield, source, and freshness beside accounts that actually use a linked tier.

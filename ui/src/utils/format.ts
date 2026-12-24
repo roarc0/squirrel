@@ -55,6 +55,8 @@ export const compactMoney = (value: number, currency: string) => {
   }
 };
 
+export const missingCostBasis = (value: number, invested: number) => value > 0 && invested === 0;
+
 export const investedMoney = (invested: number, current: number, currency: string) =>
   invested > 0 || current === 0 ? money(invested, currency) : '—';
 
