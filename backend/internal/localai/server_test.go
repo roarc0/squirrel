@@ -134,3 +134,92 @@ func TestLlamaServerContext(t *testing.T) {
 		}
 	}
 }
+
+// Run the test binary as a tiny stand-in for llama-server, including its process identity.
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[0] == "llama-server" && os.Args[1] == "-m" {
+		if os.Args[12] == "broken" {
+			os.Exit(42)
+		}
+		http.ListenAndServe("127.0.0.1:"+os.Args[4], http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprintf(w, `{"model_path":%q,"model_alias":%q,"n_ctx":%s}`, os.Args[2], os.Args[12], os.Args[8])
+		}))
+		os.Exit(1)
+	}
+	os.Exit(m.Run())
+}
+
+func TestFailedSwitchRestoresReadyModel(t *testing.T) {
+	bin, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	t.Chdir(root)
+	t.Setenv("PATH", root+":"+os.Getenv("PATH"))
+	if err := os.Symlink(bin, "llama-server"); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := Server{"working", "working.gguf", ln.Addr().(*net.TCPAddr).Port, 8192}
+	ln.Close()
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	broken := Server{"broken", "broken.gguf", s.Port, 4096}
+	for _, model := range []Server{s, broken} {
+		if err := os.WriteFile(model.path(), []byte("GGUF"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer s.Apply(t.Context(), "stop")
+	if err := s.Apply(t.Context(), "reload"); err != nil {
+		t.Fatal(err)
+	}
+	chat, err := HoldModel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := current()
+	err = broken.Apply(t.Context(), "reload")
+	chat.Close()
+	if err == nil || current() != before {
+		t.Fatal("switch interrupted a chat")
+	}
+	if err := broken.Apply(t.Context(), "reload"); err == nil || !strings.Contains(err.Error(), "Restored working") {
+		t.Fatalf("expected rollback: %v", err)
+	}
+	if got, ready := Status(t.Context()); !ready || got != s {
+		t.Fatalf("lost working server: %+v", got)
+	}
+}
+
+func TestRetryKeepsDownloadedBytes(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	t.Setenv("PATH", root+":"+os.Getenv("PATH"))
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("curl", []byte(`#!/bin/sh
+while [ "$1" != "--output" ]; do shift; done
+if [ -s "$2" ]; then
+  echo resumed > result
+  exit 0
+fi
+printf GGUF > "$2"
+exit 18
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	s := Server{Filename: config.DefaultLocalModel().Filename}
+	if err := s.setup(t.Context()); err == nil || !strings.Contains(err.Error(), "SHA-256") {
+		t.Fatalf("expected checksum failure after resume, got %v", err)
+	}
+	if _, err := os.Stat("result"); err != nil {
+		t.Fatal("partial download not resumed")
+	}
+}

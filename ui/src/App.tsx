@@ -67,7 +67,7 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [signedInUsers, setSignedInUsers] = useState<AuthUser[]>(listSignedInUsers);
   const [data, setData] = useState<Data>();
-  const ai = useAIConfig(Boolean(data) && !needsLogin);
+  const { config: ai, refresh: refreshAI } = useAIConfig(Boolean(data) && !needsLogin);
   const dataRef = useRef<Data | undefined>(undefined);
   dataRef.current = data;
   const [error, setError] = useState('');
@@ -460,6 +460,7 @@ export default function App() {
             <Tabs.Panel value="agent" className="tab-content">
               <AgentView
                 config={ai}
+                refreshAI={refreshAI}
                 key={currentUser?.google_id || 'guest'}
                 summary={data.summary}
                 snapshots={data.snapshots}

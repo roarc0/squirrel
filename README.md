@@ -130,7 +130,7 @@ Set `ai_enabled: true` in `squirrel.yaml` and use `just run` to start the local 
 
 - `just ai-start` waits for the selected model at `http://127.0.0.1:7342/v1` with 32,768 tokens by default. Both setup and start accept a config path, defaulting to `squirrel.yaml` when present. Existing installations keep a complete Qwen3 8B until Gemma is installed. Set `ai_model: gemma-4-12b-it` to request the upgrade or `ai_model: qwen3-8b` to keep Qwen.
 - `just ai-status` checks the managed process and the loaded model. The Agent menu dot turns green when the selected local model is ready, red when offline, amber during startup or a settings mismatch, and gray when the status is unknown or another provider is selected.
-- Air watches the project YAML. Reloads reuse a healthy model. Changing the model, port or context restarts this checkout’s server and interrupts active chats. Use **AI Settings** to download other models or change the selection for your profile. Saved choices take precedence over YAML defaults.
+- Air watches the project YAML. Reloads reuse a healthy model when it matches YAML. In **Agent → Settings**, choose an installed model and select **Switch model**. An active local chat blocks a switch. If loading fails, Squirrel tries to restore the previous model. Chat and the menu follow the verified model and context on the selected local endpoint. To keep the model on startup, reopen settings and use **Connection and server defaults → Save to Config File**.
 - `just ai-stop` releases the model. The server survives app restarts. If the port is occupied by another process, choose a free loopback port in `ai_endpoint` and use the same endpoint in Agent settings.
 
 ## Agent privacy

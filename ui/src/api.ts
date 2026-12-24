@@ -744,6 +744,7 @@ export type AIConfigResponse = {
   context_size: number;
   has_api_key: boolean;
   local_ready: boolean;
+  local_context_size?: number;
   local_preparing?: boolean;
   local_endpoint?: string;
   local_model?: string;

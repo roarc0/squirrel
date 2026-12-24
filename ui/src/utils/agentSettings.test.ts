@@ -17,12 +17,12 @@ test('fresh and legacy local sessions use YAML settings, preserving custom choic
   assert.deepEqual(agentSettings(JSON.stringify(custom), cfg), {...custom, apiKey: ''});
 });
 
-test('only the selected local model on the expected endpoint can show green', () => {
+test('only a ready local model on the expected endpoint can show green', () => {
   assert.equal(agentStatus('', cfg).color, 'green');
-  for (const patch of [{local_preparing:true}, {local_ready:false}, {local_model:'other'}, {local_endpoint:'http://localhost:9090/v1'}, {provider:'custom'}]) {
+  for (const patch of [{local_preparing:true}, {local_ready:false}, {local_model:''}, {local_endpoint:'http://localhost:9090/v1'}, {provider:'custom'}]) {
     assert.notEqual(agentStatus('', {...cfg, ...patch}).color, 'green');
   }
-  assert.notEqual(agentStatus(JSON.stringify({model:'other'}), cfg).color, 'green');
+  assert.equal(agentStatus('', {...cfg, local_model:'other'}).label, 'Local agent ready · other');
 });
 
 test('offline is red only when the local agent is selected', () => {
@@ -31,4 +31,14 @@ test('offline is red only when the local agent is selected', () => {
   assert.equal(agentStatus('', { ...offline, local_preparing: true }).color, 'orange');
   assert.equal(agentStatus('', { ...offline, provider: 'custom' }).color, 'gray');
   assert.equal(agentStatus('').color, 'gray');
+});
+
+test('chat follows the verified local model and context on the same endpoint', () => {
+  const saved = JSON.stringify({provider:'local', model:'old', endpoint:'http://localhost:7342/v1/', contextSize:4096});
+  const live = {...cfg, local_context_size:32768};
+  assert.equal(agentSettings(saved,live).model, live.local_model);
+  assert.equal(agentSettings(saved,live).contextSize, 32768);
+  assert.equal(agentStatus(saved,live).color,'green');
+  assert.equal(agentSettings(saved,{...live,local_ready:false}).model,'old');
+  assert.equal(agentSettings(saved,{...live,local_endpoint:'http://127.0.0.1:9000/v1'}).model,'old');
 });

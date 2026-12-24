@@ -121,14 +121,26 @@ func (s Server) ready(ctx context.Context) bool {
 	return props.Context == s.Context && props.Model == s.Model && props.Path == s.path()
 }
 
-// Preparing reports an active download or reload without sending a chat request.
-func Preparing() bool {
+// HoldModel keeps a chat on one model across all its tool calls, including CLI reloads.
+func HoldModel() (*os.File, error) {
 	lock, err := os.Open(dir + "/llama-server.lock")
 	if err != nil {
-		return false
+		return nil, err
 	}
-	defer lock.Close()
-	return errors.Is(syscall.Flock(int(lock.Fd()), syscall.LOCK_SH|syscall.LOCK_NB), syscall.EWOULDBLOCK)
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); err != nil {
+		lock.Close()
+		return nil, err
+	}
+	return lock, nil
+}
+
+// Preparing reports an active download or reload without sending a chat request.
+func Preparing() bool {
+	lock, err := HoldModel()
+	if err == nil {
+		lock.Close()
+	}
+	return errors.Is(err, syscall.EWOULDBLOCK)
 }
 
 func Status(ctx context.Context) (Server, bool) {
@@ -179,7 +191,7 @@ func (s Server) Apply(ctx context.Context, action string) error {
 			return err
 		}
 		if action != "start" {
-			return errors.New("another local AI operation is in progress")
+			return errors.New("a chat or local AI operation is in progress, retry when it finishes")
 		}
 		select {
 		case <-ctx.Done():
@@ -229,12 +241,25 @@ func (s Server) Apply(ctx context.Context, action string) error {
 	if err != nil || string(magic[:]) != "GGUF" {
 		return fmt.Errorf("invalid GGUF file %s", s.Filename)
 	}
+	restore := p.PID > 0 && p.Server != s && p.ready(ctx)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := p.stop(); err != nil {
 		return err
 	}
+	err = s.launch(ctx)
+	if err == nil || !restore {
+		return err
+	}
+	// A disconnected client must not cancel recovery of a previously healthy server.
+	if recovery := p.Server.launch(context.WithoutCancel(ctx)); recovery != nil {
+		return fmt.Errorf("%w. Could not restore %s: %v", err, p.Model, recovery)
+	}
+	return fmt.Errorf("%w. Restored %s", err, p.Model)
+}
+
+func (s Server) launch(ctx context.Context) error {
 	cmd := exec.Command("llama-server", s.args()...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
@@ -242,10 +267,12 @@ func (s Server) Apply(ctx context.Context, action string) error {
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
-	p = process{s, cmd.Process.Pid}
+	p := process{s, cmd.Process.Pid}
 	state, _ := json.Marshal(p)
 	if err := os.WriteFile(stateFile, state, 0600); err != nil {
 		cmd.Process.Kill()
+		<-done
+		os.Remove(stateFile)
 		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -257,6 +284,7 @@ func (s Server) Apply(ctx context.Context, action string) error {
 			return fmt.Errorf("llama-server exited before loading %s (%v), check the GGUF and llama.cpp version", s.Model, err)
 		case <-ctx.Done():
 			cmd.Process.Kill()
+			<-done
 			os.Remove(stateFile)
 			return fmt.Errorf("waiting for %s: %w", s.Model, ctx.Err())
 		case <-time.After(300 * time.Millisecond):

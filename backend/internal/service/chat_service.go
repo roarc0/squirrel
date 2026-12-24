@@ -291,7 +291,13 @@ func (s *Server) runBackgroundChat(job *activeChatJob, msg *portv1.StreamChatReq
 	}
 
 	var actualCtx int
-	if (msg.Provider == "local" || msg.Provider == "") && (endpoint == config.LocalEndpoint || managed && endpoint == cfgEndpoint) {
+	if msg.Provider == "local" || msg.Provider == "" && (endpoint == config.LocalEndpoint || managed && endpoint == cfgEndpoint) {
+		lock, err := localai.HoldModel()
+		if err != nil {
+			job.Broadcaster.Broadcast(&portv1.StreamChatResponse{ErrorMessage: "Local model unavailable. Wait for startup or run just ai-start.", Done: true})
+			return
+		}
+		defer lock.Close()
 		server, ready := localai.Status(ctx)
 		if !ready || server.Model != model || server.Endpoint() != strings.Replace(endpoint, "://localhost:", "://127.0.0.1:", 1) {
 			job.Broadcaster.Broadcast(&portv1.StreamChatResponse{ErrorMessage: "Local model is not ready. Run just ai-start or load the selected model in AI Settings.", Done: true})
