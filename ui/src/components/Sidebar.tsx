@@ -5,16 +5,11 @@ import {
   Avatar,
   Badge,
   Box,
-  Button,
-  Card,
   Divider,
   Group,
   Indicator,
   Kbd,
   Menu,
-  Popover,
-  ScrollArea,
-  SegmentedControl,
   Stack,
   Text,
   Tooltip,
@@ -22,80 +17,27 @@ import {
 } from '@mantine/core';
 import {
   IconActivity,
-  IconBell,
   IconBook,
-  IconBellRinging,
   IconBriefcase,
   IconBuildingBank,
   IconChartPie,
-  IconCheck,
   IconChevronRight,
   IconCompass,
-  IconEye,
-  IconEyeOff,
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
-  IconLogout,
-  IconMoon,
   IconRobot,
   IconSearch,
   IconSettings,
-  IconSun,
   IconUser,
-  IconUserPlus,
   IconTools,
 } from '@tabler/icons-react';
 import type { AuthUser } from '../auth';
 import type { Diagnostic, RefreshTickData } from '../api';
 import { handleLinkClick } from '../utils/navigation';
-import {
-  type ThemeAccent,
-  type ThemeScheme,
-  ACCENT_HEX,
-  ACCENT_LABELS,
-  ACCENTS,
-} from '../utils/userTheme';
-
-export {
-  type ThemeAccent,
-  type ThemeScheme,
-  ACCENT_HEX,
-  ACCENT_LABELS,
-  ACCENTS,
-};
-
-function NotificationBadge({ count, offsetBg = '#ffffff' }: { count: number; offsetBg?: string }) {
-  if (count <= 0) return null;
-  const isMultiDigit = count > 9;
-  return (
-    <Box
-      style={{
-        position: 'absolute',
-        top: -2,
-        right: -2,
-        width: isMultiDigit ? 'auto' : 13,
-        minWidth: 13,
-        height: 13,
-        padding: isMultiDigit ? '0 3.5px' : 0,
-        borderRadius: 999,
-        background: 'var(--mantine-color-orange-6)',
-        color: '#ffffff',
-        fontSize: 8.5,
-        fontWeight: 800,
-        fontFamily: 'system-ui, -apple-system, sans-serif',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        lineHeight: 1,
-        boxShadow: `0 0 0 1.5px ${offsetBg}`,
-        pointerEvents: 'none',
-        zIndex: 2,
-      }}
-    >
-      {count}
-    </Box>
-  );
-}
+import type { ThemeAccent, ThemeScheme } from '../utils/userTheme';
+import { UserMenu, formatUserName } from './sidebar/UserMenu';
+import { DiagnosticsBell } from './sidebar/DiagnosticsBell';
+import './sidebar/sidebar.css';
 
 export interface SidebarProps {
   collapsed: boolean;
@@ -105,7 +47,6 @@ export interface SidebarProps {
   onNavigate: (tab: string) => void;
   onIntent: (tab: string) => void;
   agentStatus: { color: string; label: string };
-  diagnosticsCount: number;
   diagnostics: Diagnostic[];
   accountsCount: number;
   currentUser: AuthUser | null;
@@ -127,46 +68,26 @@ export interface SidebarProps {
   onToggleRefresh?: () => void;
 }
 
-export function formatUserName(user: AuthUser | null) {
-  if (!user) return 'Personal Portfolio';
-  const emailPart = user.email.split('@')[0] ?? '';
-  const namePart = emailPart.replace(/[0-9]+$/, '');
-  if (!namePart) return emailPart;
-  return namePart
-    .split(/[._-]/)
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
-}
-
-export function Sidebar({
-  collapsed,
-  mobile = false,
-  onToggleCollapse,
-  activeTab,
-  onNavigate,
-  onIntent,
-  agentStatus,
-  diagnosticsCount,
-  diagnostics,
-  accountsCount,
-  currentUser,
-  signedInUsers,
-  hideBalances,
-  onToggleHideBalances,
-  onOpenSearch,
-  onOpenResources,
-  onAddAccount,
-  onSwitchAccount,
-  onSignOut,
-  scheme,
-  accent,
-  onApplyTheme,
-  enableBtp,
-  squirrelIcon,
-  squirrelBrandLogo,
-  refreshTick,
-  onToggleRefresh,
-}: SidebarProps) {
+export function Sidebar(props: SidebarProps) {
+  const {
+    collapsed,
+    mobile = false,
+    onToggleCollapse,
+    activeTab,
+    onNavigate,
+    onIntent,
+    agentStatus,
+    diagnostics,
+    accountsCount,
+    currentUser,
+    onOpenSearch,
+    onOpenResources,
+    enableBtp,
+    squirrelIcon,
+    squirrelBrandLogo,
+    refreshTick,
+    onToggleRefresh,
+  } = props;
   const userName = formatUserName(currentUser);
   const userSubtitle = currentUser?.is_admin
     ? 'Admin'
@@ -197,190 +118,6 @@ export function Sidebar({
     ), status: agentStatus.label, href: '/agent', badge: 'AI', badgeColor: 'teal' },
   ];
 
-  const renderDiagnosticsPopover = (trigger: React.ReactNode) => (
-    <Popover width={360} position={collapsed ? 'right-start' : 'bottom-end'} shadow="md" radius="lg" withArrow>
-      <Popover.Target>{trigger}</Popover.Target>
-      <Popover.Dropdown p="sm">
-        <Group justify="space-between" align="center" pb="xs" mb="xs" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
-          <Group gap="xs">
-            <IconBellRinging size={18} color="var(--mantine-color-teal-6)" />
-            <Text fw={750} size="sm">Diagnostics & Warnings</Text>
-          </Group>
-          <Badge color={diagnosticsCount > 0 ? 'orange' : 'teal'} variant="light" size="sm">
-            {diagnosticsCount} {diagnosticsCount === 1 ? 'issue' : 'issues'}
-          </Badge>
-        </Group>
-
-        {diagnosticsCount === 0 ? (
-          <Stack align="center" gap="xs" py="md">
-            <IconCheck size={28} color="var(--mantine-color-teal-6)" />
-            <Text size="sm" fw={600} c="teal">All systems optimal!</Text>
-            <Text size="xs" c="dimmed" ta="center">No diagnostic warnings or allocation issues detected across your portfolio.</Text>
-          </Stack>
-        ) : (
-          <ScrollArea.Autosize mah={360} offsetScrollbars>
-            <Stack gap="xs">
-              {diagnostics.map(diag => (
-                <Card key={diag.id} withBorder radius="md" p="xs" style={{ background: 'var(--mantine-color-body)' }}>
-                  <Group justify="space-between" align="center" mb={4}>
-                    <Badge color={diag.severity === 'warning' ? 'orange' : diag.severity === 'alert' ? 'red' : 'blue'} variant="light" size="xs">
-                      {diag.category.toUpperCase()}
-                    </Badge>
-                    <Text size="10px" c="dimmed" tt="uppercase" fw={700}>{diag.severity}</Text>
-                  </Group>
-                  <Text fw={700} size="xs" mb={2}>{diag.title}</Text>
-                  <Text size="xs" c="dimmed" lh={1.35} mb="xs">{diag.message}</Text>
-                  <Button
-                    size="compact-xs"
-                    variant="light"
-                    color="teal"
-                    onClick={() => onNavigate(diag.category === 'cash' ? 'settings' : 'investments')}
-                  >
-                    Resolve →
-                  </Button>
-                </Card>
-              ))}
-            </Stack>
-          </ScrollArea.Autosize>
-        )}
-        {diagnosticsCount > 0 && (
-          <Box pt="xs" mt="xs" style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
-            <Button
-              fullWidth
-              size="xs"
-              variant="light"
-              color="orange"
-              onClick={() => onNavigate('diagnostics')}
-            >
-              Open all in Overview Diagnostics ({diagnosticsCount}) →
-            </Button>
-          </Box>
-        )}
-      </Popover.Dropdown>
-    </Popover>
-  );
-
-  const renderUserMenu = (trigger: React.ReactNode) => (
-    <Menu shadow="xl" width={260} position={collapsed ? 'right-end' : 'top-start'} radius="md" withArrow>
-      <Menu.Target>{trigger}</Menu.Target>
-      <Menu.Dropdown p="xs">
-        {currentUser && (
-          <>
-            <Box px="xs" py="xs">
-              <Group gap="xs" align="center" mb={2}>
-                <Text size="sm" fw={700}>{formatUserName(currentUser)}</Text>
-                {currentUser.is_admin && <Badge size="xs" color="teal" variant="filled">admin</Badge>}
-              </Group>
-              <Text size="xs" c="dimmed" truncate>{currentUser.email}</Text>
-              <Text
-                size="10px"
-                c="dimmed"
-                style={{ fontFamily: 'monospace', cursor: 'pointer', marginTop: 4 }}
-                title="Click to copy ID"
-                onClick={() => navigator.clipboard.writeText(currentUser.google_id)}
-              >
-                ID: {currentUser.google_id.slice(0, 16)}...
-              </Text>
-            </Box>
-            <Menu.Divider />
-          </>
-        )}
-
-        {signedInUsers.length > 1 && (
-          <>
-            <Box px="xs" pt={4}>
-              <Text size="10px" fw={700} c="dimmed" tt="uppercase">Signed-in users</Text>
-            </Box>
-            {signedInUsers.map(user => (
-              <Menu.Item
-                key={user.google_id}
-                leftSection={<Avatar src={user.picture} size={22} radius="xl"><IconUser size={12} /></Avatar>}
-                rightSection={user.google_id === currentUser?.google_id ? <IconCheck size={14} /> : null}
-                onClick={() => user.google_id !== currentUser?.google_id && onSwitchAccount(user.google_id)}
-              >
-                <Text size="xs" truncate>{user.email}</Text>
-              </Menu.Item>
-            ))}
-            <Menu.Divider />
-          </>
-        )}
-
-        {currentUser && (
-          <Menu.Item leftSection={<IconUserPlus size={15} />} onClick={onAddAccount}>
-            Add another account
-          </Menu.Item>
-        )}
-
-        <Menu.Item
-          leftSection={hideBalances ? <IconEyeOff size={15} /> : <IconEye size={15} />}
-          onClick={onToggleHideBalances}
-          rightSection={<Kbd size="xs">⌘H</Kbd>}
-        >
-          {hideBalances ? 'Show Balances' : 'Hide Balances'}
-        </Menu.Item>
-
-        <Menu.Item
-          leftSection={<IconSettings size={15} />}
-          onClick={() => onNavigate('settings')}
-        >
-          Settings
-        </Menu.Item>
-
-        <Menu.Divider />
-
-        <Box px="xs" py="xs">
-          <Text size="10px" fw={700} c="dimmed" tt="uppercase" style={{ letterSpacing: '0.06em' }} mb={6}>Theme & Appearance</Text>
-          <SegmentedControl
-            size="xs"
-            fullWidth
-            value={scheme}
-            onChange={v => onApplyTheme(v as ThemeScheme, accent)}
-            data={[
-              { value: 'light', label: <Group gap={4} justify="center"><IconSun size={13} /><span>Light</span></Group> },
-              { value: 'dark', label: <Group gap={4} justify="center"><IconMoon size={13} /><span>Dark</span></Group> },
-            ]}
-            mb="xs"
-          />
-          <Group gap={8} justify="space-between" wrap="nowrap" px={2} py={2}>
-            {ACCENTS.map(a => (
-              <Tooltip key={a} label={ACCENT_LABELS[a]} position="top" withArrow>
-                <Box
-                  component="button"
-                  w={22}
-                  h={22}
-                  onClick={() => onApplyTheme(scheme, a)}
-                  aria-label={ACCENT_LABELS[a]}
-                  style={{
-                    borderRadius: '50%',
-                    background: ACCENT_HEX[a],
-                    cursor: 'pointer',
-                    border: 'none',
-                    padding: 0,
-                    flexShrink: 0,
-                    boxShadow: a === accent
-                      ? `0 0 0 2px var(--mantine-color-body), 0 0 0 4px ${ACCENT_HEX[a]}`
-                      : '0 1px 3px rgba(0,0,0,0.15)',
-                    transform: a === accent ? 'scale(1.1)' : 'scale(1)',
-                    transition: 'transform 0.15s ease, box-shadow 0.15s ease',
-                  }}
-                />
-              </Tooltip>
-            ))}
-          </Group>
-        </Box>
-
-        {currentUser && (
-          <>
-            <Menu.Divider />
-            <Menu.Item color="red" leftSection={<IconLogout size={15} />} onClick={onSignOut}>
-              Sign out current account
-            </Menu.Item>
-          </>
-        )}
-      </Menu.Dropdown>
-    </Menu>
-  );
-
   if (collapsed) {
     return (
       <aside className="app-sidebar collapsed">
@@ -407,16 +144,7 @@ export function Sidebar({
 
         {/* Tools in collapsed state */}
         <Stack gap={6} align="center" my={2}>
-          {renderDiagnosticsPopover(
-            <Tooltip label={diagnosticsCount > 0 ? `${diagnosticsCount} Warnings` : 'Alerts'} position="right" withArrow offset={14}>
-              <Box style={{ position: 'relative', display: 'inline-flex' }}>
-                <ActionIcon variant="subtle" color={diagnosticsCount > 0 ? 'orange' : 'gray'} size="md" radius="md" aria-label="Diagnostics and alerts">
-                  {diagnosticsCount > 0 ? <IconBellRinging size={17} stroke={1.8} /> : <IconBell size={17} stroke={1.8} />}
-                </ActionIcon>
-                <NotificationBadge count={diagnosticsCount} offsetBg="light-dark(#f8fafc, #11141a)" />
-              </Box>
-            </Tooltip>
-          )}
+          <DiagnosticsBell collapsed={collapsed} diagnostics={diagnostics} onNavigate={onNavigate} />
         </Stack>
 
         {/* Nav items vertical stack */}
@@ -470,7 +198,7 @@ export function Sidebar({
             </ActionIcon>
           </Tooltip>
 
-          {renderUserMenu(
+          <UserMenu {...props}>
             <Tooltip label={userName} position="right" withArrow offset={14}>
               <UnstyledButton aria-label={`Open ${userName} menu`} style={{ display: 'flex', justifyContent: 'center', marginTop: 4 }}>
                 {currentUser?.picture ? (
@@ -482,7 +210,7 @@ export function Sidebar({
                 )}
               </UnstyledButton>
             </Tooltip>
-          )}
+          </UserMenu>
         </Stack>
       </aside>
     );
@@ -515,21 +243,7 @@ export function Sidebar({
             Portfolio
           </Text>
           <Group gap={4}>
-            {renderDiagnosticsPopover(
-              <Box style={{ position: 'relative', display: 'inline-flex' }}>
-                <ActionIcon
-                  variant="subtle"
-                  color={diagnosticsCount > 0 ? 'orange' : 'gray'}
-                  size="md"
-                  radius="md"
-                  title="Diagnostics & Alerts"
-                  aria-label="Diagnostics and alerts"
-                >
-                  {diagnosticsCount > 0 ? <IconBellRinging size={17} stroke={1.8} /> : <IconBell size={17} stroke={1.8} />}
-                </ActionIcon>
-                <NotificationBadge count={diagnosticsCount} offsetBg="light-dark(#ffffff, #161b22)" />
-              </Box>
-            )}
+            <DiagnosticsBell collapsed={collapsed} diagnostics={diagnostics} onNavigate={onNavigate} />
             <ActionIcon
               variant="subtle"
               color="gray"
@@ -607,6 +321,7 @@ export function Sidebar({
             radius="md"
             loading={!refreshTick}
             title={!refreshTick ? 'Connecting to ETF refresh' : refreshTick.enabled ? 'Disable auto-refresh' : 'Enable auto-refresh'}
+            aria-label={!refreshTick ? 'Connecting to ETF refresh' : refreshTick.enabled ? 'Disable auto-refresh' : 'Enable auto-refresh'}
             onClick={onToggleRefresh}
           >
             <IconActivity size={13} />
@@ -686,7 +401,7 @@ export function Sidebar({
           <Kbd size="xs">⌘K</Kbd>
         </button>
 
-        {renderUserMenu(
+        <UserMenu {...props}>
           <UnstyledButton className="sidebar-user-card" aria-label={`Open ${userName} menu`}>
             {currentUser?.picture ? (
               <Avatar src={currentUser.picture} size={30} radius="xl" />
@@ -705,7 +420,7 @@ export function Sidebar({
             </div>
             <IconChevronRight size={14} style={{ opacity: 0.5 }} />
           </UnstyledButton>
-        )}
+        </UserMenu>
 
         <Text size="10px" c="dimmed" ta="center" style={{ letterSpacing: '0.02em' }}>
           squirrel · stash, track & grow

@@ -38,7 +38,7 @@ import { visibleTools } from './tools';
 import type { Account, Holding, Instrument, BtpBond } from '../api';
 import type { ReviewScope } from '../views/investments/review/review';
 import { portfolioIndex, searchPortfolio, type PortfolioCommand } from './search/portfolio';
-import type { ThemeAccent, ThemeScheme } from './Sidebar';
+import type { ThemeAccent, ThemeScheme } from '../utils/userTheme';
 import { copyToClipboard } from '../utils/copyToClipboard';
 
 export type QuickSearchCategory = 'Navigation' | 'Quick Actions' | 'Theme & Appearance' | 'BTP Bonds' | 'Resources' | PortfolioCommand['category'];

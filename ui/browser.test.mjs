@@ -1991,6 +1991,10 @@ test('Account details and inline cash preserve investments across phone and desk
   assert.doesNotMatch(await page.getByRole('main').innerText(),/€[0-9]/);
   await page.keyboard.press('Control+h');
   await page.setViewportSize({width:1366,height:840});
+  const alerts = page.getByRole('button',{name:'Diagnostics and alerts'});
+  await alerts.press('Enter');
+  await page.getByText('Diagnostics & Warnings').waitFor();
+  await page.keyboard.press('Escape');
   const header = page.getByRole('columnheader',{name:'Cash'});
   await header.waitFor();
   for (const [direction, key] of [['ascending','cash:asc'],['descending','cash:desc'],[null,'']]) {
@@ -2028,7 +2032,7 @@ test('Search opens the right account, reviews a zero position and hands the ETF 
   await page.route('**/v1.InstrumentService/GetInstrument*',route=>route.fulfill({json:{}}));
   await open('/overview','Current net worth');
   const search = async text => {
-    await page.keyboard.press('Control+k');
+    await page.getByRole('button',{name:'Search portfolio',exact:true}).click();
     const input = page.getByPlaceholder(/Search actions/);
     await input.fill(text);
     await input.press('Enter');

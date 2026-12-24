@@ -71,3 +71,7 @@ Compare deterministic screenshots in Chromium on desktop and phone, in light and
 ## 8. Frontend organization and startup
 
 Split routing and startup data responsibilities out of App where practical. Simplify Sidebar and move private styles out of global CSS. Inspect the roughly 726 KB minified entry and measure the cold path before retaining another split. Keep the 240,000 byte gzip budget and prevent additional requests for unused data. Run focused tests, then just verify, just smoke and just check-ui.
+
+### Startup measurements
+
+A local production source map attributed about 206 KB of the 727 KB minified entry to React DOM, 176 KB to Mantine Core and 99 KB to Protobuf. These libraries participate in startup. The refactor kept the existing lazy page boundaries. In two consecutive sets of five cold Chromium loads on an invented portfolio the Overview medians were 84 ms before and 111 ms after reorganizing the modules. With an 800 ms simulated catalog delay the medians were 123 ms and 81 ms. Neither version requested the catalog on Overview. The observed timings varied in both directions. Recheck with the same build and machine before considering another split.

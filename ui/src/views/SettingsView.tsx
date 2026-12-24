@@ -40,7 +40,7 @@ import {
 import { exportBackup, restoreBackup } from '../api';
 import { useConfirmDelete } from '../components/ConfirmDeleteModal';
 import { resetProfile, flushProfile, useProfile, isProfileLoaded, useProfileSyncStatus } from '../hooks/useProfile';
-import { type ThemeAccent, type ThemeScheme, ACCENTS, ACCENT_HEX, ACCENT_LABELS } from '../components/Sidebar';
+import { type ThemeAccent, type ThemeScheme, ACCENTS, ACCENT_HEX, ACCENT_LABELS } from '../utils/userTheme';
 import { money, currencySymbol } from '../utils/format';
 import { ViewShell } from '../components/ViewShell';
 import { SectionHeader } from '../components/SectionHeader';
