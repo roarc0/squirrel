@@ -854,6 +854,60 @@ export declare type GetChatStatusResponse = Message<"v1.GetChatStatusResponse"> 
 export declare const GetChatStatusResponseSchema: GenMessage<GetChatStatusResponse>;
 
 /**
+ * A single reviewed guide excerpt, independent of chat sessions and tools.
+ *
+ * @generated from message v1.ExplainTopicRequest
+ */
+export declare type ExplainTopicRequest = Message<"v1.ExplainTopicRequest"> & {
+  /**
+   * @generated from field: string provider = 1;
+   */
+  provider: string;
+
+  /**
+   * @generated from field: string endpoint = 2;
+   */
+  endpoint: string;
+
+  /**
+   * @generated from field: string model = 3;
+   */
+  model: string;
+
+  /**
+   * @generated from field: string excerpt = 4;
+   */
+  excerpt: string;
+
+  /**
+   * @generated from field: string question = 5;
+   */
+  question: string;
+};
+
+/**
+ * Describes the message v1.ExplainTopicRequest.
+ * Use `create(ExplainTopicRequestSchema)` to create a new message.
+ */
+export declare const ExplainTopicRequestSchema: GenMessage<ExplainTopicRequest>;
+
+/**
+ * @generated from message v1.ExplainTopicResponse
+ */
+export declare type ExplainTopicResponse = Message<"v1.ExplainTopicResponse"> & {
+  /**
+   * @generated from field: string explanation = 1;
+   */
+  explanation: string;
+};
+
+/**
+ * Describes the message v1.ExplainTopicResponse.
+ * Use `create(ExplainTopicResponseSchema)` to create a new message.
+ */
+export declare const ExplainTopicResponseSchema: GenMessage<ExplainTopicResponse>;
+
+/**
  * SystemService manages database backups, system state, local AI models, and Connect Protobuf AI streaming.
  *
  * @generated from service v1.SystemService
@@ -908,6 +962,16 @@ export declare const SystemService: GenService<{
     methodKind: "server_streaming";
     input: typeof StreamChatRequestSchema;
     output: typeof StreamChatResponseSchema;
+  },
+  /**
+   * Explain one guide excerpt without portfolio context or saved history.
+   *
+   * @generated from rpc v1.SystemService.ExplainTopic
+   */
+  explainTopic: {
+    methodKind: "unary";
+    input: typeof ExplainTopicRequestSchema;
+    output: typeof ExplainTopicResponseSchema;
   },
   /**
    * List models available in a running Ollama instance.

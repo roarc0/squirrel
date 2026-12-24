@@ -1926,6 +1926,127 @@ func (x *GetChatStatusResponse) GetActualNCtx() int32 {
 	return 0
 }
 
+// A single reviewed guide excerpt, independent of chat sessions and tools.
+type ExplainTopicRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Provider      string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	Endpoint      string                 `protobuf:"bytes,2,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
+	Model         string                 `protobuf:"bytes,3,opt,name=model,proto3" json:"model,omitempty"`
+	Excerpt       string                 `protobuf:"bytes,4,opt,name=excerpt,proto3" json:"excerpt,omitempty"`
+	Question      string                 `protobuf:"bytes,5,opt,name=question,proto3" json:"question,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExplainTopicRequest) Reset() {
+	*x = ExplainTopicRequest{}
+	mi := &file_v1_system_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExplainTopicRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExplainTopicRequest) ProtoMessage() {}
+
+func (x *ExplainTopicRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_system_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExplainTopicRequest.ProtoReflect.Descriptor instead.
+func (*ExplainTopicRequest) Descriptor() ([]byte, []int) {
+	return file_v1_system_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *ExplainTopicRequest) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
+}
+
+func (x *ExplainTopicRequest) GetEndpoint() string {
+	if x != nil {
+		return x.Endpoint
+	}
+	return ""
+}
+
+func (x *ExplainTopicRequest) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
+func (x *ExplainTopicRequest) GetExcerpt() string {
+	if x != nil {
+		return x.Excerpt
+	}
+	return ""
+}
+
+func (x *ExplainTopicRequest) GetQuestion() string {
+	if x != nil {
+		return x.Question
+	}
+	return ""
+}
+
+type ExplainTopicResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Explanation   string                 `protobuf:"bytes,1,opt,name=explanation,proto3" json:"explanation,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExplainTopicResponse) Reset() {
+	*x = ExplainTopicResponse{}
+	mi := &file_v1_system_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExplainTopicResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExplainTopicResponse) ProtoMessage() {}
+
+func (x *ExplainTopicResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_system_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExplainTopicResponse.ProtoReflect.Descriptor instead.
+func (*ExplainTopicResponse) Descriptor() ([]byte, []int) {
+	return file_v1_system_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *ExplainTopicResponse) GetExplanation() string {
+	if x != nil {
+		return x.Explanation
+	}
+	return ""
+}
+
 var File_v1_system_proto protoreflect.FileDescriptor
 
 const file_v1_system_proto_rawDesc = "" +
@@ -2070,14 +2191,23 @@ const file_v1_system_proto_rawDesc = "" +
 	"\n" +
 	"session_id\x18\x02 \x01(\tR\tsessionId\x12 \n" +
 	"\factual_n_ctx\x18\x03 \x01(\x05R\n" +
-	"actualNCtx2\x9e\b\n" +
+	"actualNCtx\"\x99\x01\n" +
+	"\x13ExplainTopicRequest\x12\x1a\n" +
+	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x1a\n" +
+	"\bendpoint\x18\x02 \x01(\tR\bendpoint\x12\x14\n" +
+	"\x05model\x18\x03 \x01(\tR\x05model\x12\x18\n" +
+	"\aexcerpt\x18\x04 \x01(\tR\aexcerpt\x12\x1a\n" +
+	"\bquestion\x18\x05 \x01(\tR\bquestion\"8\n" +
+	"\x14ExplainTopicResponse\x12 \n" +
+	"\vexplanation\x18\x01 \x01(\tR\vexplanation2\xe1\b\n" +
 	"\rSystemService\x12A\n" +
 	"\fExportBackup\x12\x17.v1.ExportBackupRequest\x1a\x18.v1.ExportBackupResponse\x12D\n" +
 	"\rRestoreBackup\x12\x18.v1.RestoreBackupRequest\x1a\x19.v1.RestoreBackupResponse\x12A\n" +
 	"\fListAIModels\x12\x17.v1.ListAIModelsRequest\x1a\x18.v1.ListAIModelsResponse\x12J\n" +
 	"\x0fDownloadAIModel\x12\x1a.v1.DownloadAIModelRequest\x1a\x1b.v1.DownloadAIModelResponse\x12=\n" +
 	"\n" +
-	"StreamChat\x12\x15.v1.StreamChatRequest\x1a\x16.v1.StreamChatResponse0\x01\x12M\n" +
+	"StreamChat\x12\x15.v1.StreamChatRequest\x1a\x16.v1.StreamChatResponse0\x01\x12A\n" +
+	"\fExplainTopic\x12\x17.v1.ExplainTopicRequest\x1a\x18.v1.ExplainTopicResponse\x12M\n" +
 	"\x10ListOllamaModels\x12\x1b.v1.ListOllamaModelsRequest\x1a\x1c.v1.ListOllamaModelsResponse\x12J\n" +
 	"\x0fLoadOllamaModel\x12\x1a.v1.LoadOllamaModelRequest\x1a\x1b.v1.LoadOllamaModelResponse\x12S\n" +
 	"\x12RestartLocalServer\x12\x1d.v1.RestartLocalServerRequest\x1a\x1e.v1.RestartLocalServerResponse\x12M\n" +
@@ -2100,7 +2230,7 @@ func file_v1_system_proto_rawDescGZIP() []byte {
 	return file_v1_system_proto_rawDescData
 }
 
-var file_v1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
+var file_v1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 35)
 var file_v1_system_proto_goTypes = []any{
 	(*ExportBackupRequest)(nil),        // 0: v1.ExportBackupRequest
 	(*ExportBackupResponse)(nil),       // 1: v1.ExportBackupResponse
@@ -2135,6 +2265,8 @@ var file_v1_system_proto_goTypes = []any{
 	(*StopChatSessionResponse)(nil),    // 30: v1.StopChatSessionResponse
 	(*GetChatStatusRequest)(nil),       // 31: v1.GetChatStatusRequest
 	(*GetChatStatusResponse)(nil),      // 32: v1.GetChatStatusResponse
+	(*ExplainTopicRequest)(nil),        // 33: v1.ExplainTopicRequest
+	(*ExplainTopicResponse)(nil),       // 34: v1.ExplainTopicResponse
 }
 var file_v1_system_proto_depIdxs = []int32{
 	5,  // 0: v1.ListAIModelsResponse.models:type_name -> v1.AIModelInfo
@@ -2150,31 +2282,33 @@ var file_v1_system_proto_depIdxs = []int32{
 	4,  // 10: v1.SystemService.ListAIModels:input_type -> v1.ListAIModelsRequest
 	7,  // 11: v1.SystemService.DownloadAIModel:input_type -> v1.DownloadAIModelRequest
 	10, // 12: v1.SystemService.StreamChat:input_type -> v1.StreamChatRequest
-	14, // 13: v1.SystemService.ListOllamaModels:input_type -> v1.ListOllamaModelsRequest
-	17, // 14: v1.SystemService.LoadOllamaModel:input_type -> v1.LoadOllamaModelRequest
-	12, // 15: v1.SystemService.RestartLocalServer:input_type -> v1.RestartLocalServerRequest
-	21, // 16: v1.SystemService.ListChatSessions:input_type -> v1.ListChatSessionsRequest
-	23, // 17: v1.SystemService.GetChatSession:input_type -> v1.GetChatSessionRequest
-	25, // 18: v1.SystemService.SaveChatSession:input_type -> v1.SaveChatSessionRequest
-	27, // 19: v1.SystemService.DeleteChatSession:input_type -> v1.DeleteChatSessionRequest
-	29, // 20: v1.SystemService.StopChatSession:input_type -> v1.StopChatSessionRequest
-	31, // 21: v1.SystemService.GetChatStatus:input_type -> v1.GetChatStatusRequest
-	1,  // 22: v1.SystemService.ExportBackup:output_type -> v1.ExportBackupResponse
-	3,  // 23: v1.SystemService.RestoreBackup:output_type -> v1.RestoreBackupResponse
-	6,  // 24: v1.SystemService.ListAIModels:output_type -> v1.ListAIModelsResponse
-	8,  // 25: v1.SystemService.DownloadAIModel:output_type -> v1.DownloadAIModelResponse
-	11, // 26: v1.SystemService.StreamChat:output_type -> v1.StreamChatResponse
-	16, // 27: v1.SystemService.ListOllamaModels:output_type -> v1.ListOllamaModelsResponse
-	18, // 28: v1.SystemService.LoadOllamaModel:output_type -> v1.LoadOllamaModelResponse
-	13, // 29: v1.SystemService.RestartLocalServer:output_type -> v1.RestartLocalServerResponse
-	22, // 30: v1.SystemService.ListChatSessions:output_type -> v1.ListChatSessionsResponse
-	24, // 31: v1.SystemService.GetChatSession:output_type -> v1.GetChatSessionResponse
-	26, // 32: v1.SystemService.SaveChatSession:output_type -> v1.SaveChatSessionResponse
-	28, // 33: v1.SystemService.DeleteChatSession:output_type -> v1.DeleteChatSessionResponse
-	30, // 34: v1.SystemService.StopChatSession:output_type -> v1.StopChatSessionResponse
-	32, // 35: v1.SystemService.GetChatStatus:output_type -> v1.GetChatStatusResponse
-	22, // [22:36] is the sub-list for method output_type
-	8,  // [8:22] is the sub-list for method input_type
+	33, // 13: v1.SystemService.ExplainTopic:input_type -> v1.ExplainTopicRequest
+	14, // 14: v1.SystemService.ListOllamaModels:input_type -> v1.ListOllamaModelsRequest
+	17, // 15: v1.SystemService.LoadOllamaModel:input_type -> v1.LoadOllamaModelRequest
+	12, // 16: v1.SystemService.RestartLocalServer:input_type -> v1.RestartLocalServerRequest
+	21, // 17: v1.SystemService.ListChatSessions:input_type -> v1.ListChatSessionsRequest
+	23, // 18: v1.SystemService.GetChatSession:input_type -> v1.GetChatSessionRequest
+	25, // 19: v1.SystemService.SaveChatSession:input_type -> v1.SaveChatSessionRequest
+	27, // 20: v1.SystemService.DeleteChatSession:input_type -> v1.DeleteChatSessionRequest
+	29, // 21: v1.SystemService.StopChatSession:input_type -> v1.StopChatSessionRequest
+	31, // 22: v1.SystemService.GetChatStatus:input_type -> v1.GetChatStatusRequest
+	1,  // 23: v1.SystemService.ExportBackup:output_type -> v1.ExportBackupResponse
+	3,  // 24: v1.SystemService.RestoreBackup:output_type -> v1.RestoreBackupResponse
+	6,  // 25: v1.SystemService.ListAIModels:output_type -> v1.ListAIModelsResponse
+	8,  // 26: v1.SystemService.DownloadAIModel:output_type -> v1.DownloadAIModelResponse
+	11, // 27: v1.SystemService.StreamChat:output_type -> v1.StreamChatResponse
+	34, // 28: v1.SystemService.ExplainTopic:output_type -> v1.ExplainTopicResponse
+	16, // 29: v1.SystemService.ListOllamaModels:output_type -> v1.ListOllamaModelsResponse
+	18, // 30: v1.SystemService.LoadOllamaModel:output_type -> v1.LoadOllamaModelResponse
+	13, // 31: v1.SystemService.RestartLocalServer:output_type -> v1.RestartLocalServerResponse
+	22, // 32: v1.SystemService.ListChatSessions:output_type -> v1.ListChatSessionsResponse
+	24, // 33: v1.SystemService.GetChatSession:output_type -> v1.GetChatSessionResponse
+	26, // 34: v1.SystemService.SaveChatSession:output_type -> v1.SaveChatSessionResponse
+	28, // 35: v1.SystemService.DeleteChatSession:output_type -> v1.DeleteChatSessionResponse
+	30, // 36: v1.SystemService.StopChatSession:output_type -> v1.StopChatSessionResponse
+	32, // 37: v1.SystemService.GetChatStatus:output_type -> v1.GetChatStatusResponse
+	23, // [23:38] is the sub-list for method output_type
+	8,  // [8:23] is the sub-list for method input_type
 	8,  // [8:8] is the sub-list for extension type_name
 	8,  // [8:8] is the sub-list for extension extendee
 	0,  // [0:8] is the sub-list for field type_name
@@ -2191,7 +2325,7 @@ func file_v1_system_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_v1_system_proto_rawDesc), len(file_v1_system_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   33,
+			NumMessages:   35,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -263,12 +263,11 @@ func (s *Server) runBackgroundChat(job *activeChatJob, msg *portv1.StreamChatReq
 	if endpoint == "" {
 		endpoint = cfgEndpoint
 	}
-	parsedEndpoint, err := validateHTTPSOrLoopbackURL(endpoint)
-	if len(endpoint) > 2048 || err != nil || parsedEndpoint.RawQuery != "" || parsedEndpoint.Fragment != "" {
-		job.Broadcaster.Broadcast(&portv1.StreamChatResponse{ErrorMessage: "AI endpoint must be an HTTPS URL or a loopback HTTP URL without query parameters", Done: true})
+	endpoint, err := chatEndpoint(endpoint)
+	if err != nil {
+		job.Broadcaster.Broadcast(&portv1.StreamChatResponse{ErrorMessage: err.Error(), Done: true})
 		return
 	}
-	endpoint = strings.TrimRight(parsedEndpoint.String(), "/")
 	model := strings.TrimSpace(msg.Model)
 	if model == "" {
 		model = cfgModel
@@ -292,18 +291,13 @@ func (s *Server) runBackgroundChat(job *activeChatJob, msg *portv1.StreamChatReq
 
 	var actualCtx int
 	if msg.Provider == "local" || msg.Provider == "" && (endpoint == config.LocalEndpoint || managed && endpoint == cfgEndpoint) {
-		lock, err := localai.HoldModel()
+		lock, size, err := holdChatModel(ctx, endpoint, model)
 		if err != nil {
-			job.Broadcaster.Broadcast(&portv1.StreamChatResponse{ErrorMessage: "Local model unavailable. Wait for startup or run just ai-start.", Done: true})
+			job.Broadcaster.Broadcast(&portv1.StreamChatResponse{ErrorMessage: err.Error(), Done: true})
 			return
 		}
 		defer lock.Close()
-		server, ready := localai.Status(ctx)
-		if !ready || server.Model != model || server.Endpoint() != strings.Replace(endpoint, "://localhost:", "://127.0.0.1:", 1) {
-			job.Broadcaster.Broadcast(&portv1.StreamChatResponse{ErrorMessage: "Local model is not ready. Run just ai-start or load the selected model in AI Settings.", Done: true})
-			return
-		}
-		actualCtx = server.Context
+		actualCtx = size
 	} else {
 		actualCtx = localai.Probe(ctx, endpoint).Context
 	}
@@ -504,6 +498,27 @@ func (s *Server) runBackgroundChat(job *activeChatJob, msg *portv1.StreamChatReq
 	job.Broadcaster.Broadcast(&portv1.StreamChatResponse{Done: true})
 }
 
+func chatEndpoint(endpoint string) (string, error) {
+	parsed, err := validateHTTPSOrLoopbackURL(endpoint)
+	if len(endpoint) > 2048 || err != nil || parsed.RawQuery != "" || parsed.ForceQuery || strings.Contains(endpoint, "#") {
+		return "", errors.New("AI endpoint must be an HTTPS URL or a loopback HTTP URL without query parameters")
+	}
+	return strings.TrimRight(parsed.String(), "/"), nil
+}
+
+func holdChatModel(ctx context.Context, endpoint, model string) (io.Closer, int, error) {
+	lock, err := localai.HoldModel()
+	if err != nil {
+		return nil, 0, errors.New("Local model unavailable. Wait for startup or run just ai-start.")
+	}
+	server, ready := localai.Status(ctx)
+	if !ready || server.Model != model || server.Endpoint() != strings.Replace(endpoint, "://localhost:", "://127.0.0.1:", 1) {
+		lock.Close()
+		return nil, 0, errors.New("Local model is not ready. Run just ai-start or load the selected model in AI Settings.")
+	}
+	return lock, server.Context, nil
+}
+
 func (s *Server) aiAPIKey(requestKey, requestedEndpoint, resolvedEndpoint string) string {
 	if requestKey != "" {
 		return requestKey
@@ -518,6 +533,24 @@ func (s *Server) aiAPIKey(requestKey, requestedEndpoint, resolvedEndpoint string
 	return ""
 }
 
+func chatRequest(ctx context.Context, endpoint, apiKey string, payload map[string]interface{}) (*http.Request, error) {
+	url := fmt.Sprintf("%s/chat/completions", endpoint)
+	bodyBytes, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("encode AI request: %w", err)
+	}
+
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(bodyBytes))
+	if err != nil {
+		return nil, fmt.Errorf("build AI request: %w", err)
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	if apiKey != "" {
+		httpReq.Header.Set("Authorization", fmt.Sprintf("Bearer %s", apiKey))
+	}
+	return httpReq, nil
+}
+
 func (s *Server) executeJobStreamChatPayload(
 	ctx context.Context,
 	job *activeChatJob,
@@ -529,25 +562,14 @@ func (s *Server) executeJobStreamChatPayload(
 	estimateTokens func([]map[string]interface{}) int,
 	toolRound int,
 ) (string, []map[string]interface{}, error) {
-	url := fmt.Sprintf("%s/chat/completions", endpoint)
-	bodyBytes, err := json.Marshal(payload)
+	httpReq, err := chatRequest(ctx, endpoint, apiKey, payload)
 	if err != nil {
-		return "", nil, fmt.Errorf("encode AI request: %w", err)
+		return "", nil, err
 	}
-
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(bodyBytes))
-	if err != nil {
-		return "", nil, fmt.Errorf("build AI request: %w", err)
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	if apiKey != "" {
-		httpReq.Header.Set("Authorization", fmt.Sprintf("Bearer %s", apiKey))
-	}
-
 	client := &http.Client{Timeout: 0}
 	res, err := client.Do(httpReq)
 	if err != nil {
-		return "", nil, fmt.Errorf("connect to AI provider at %s: %w", url, err)
+		return "", nil, fmt.Errorf("connect to AI provider at %s: %w", httpReq.URL, err)
 	}
 	defer res.Body.Close()
 

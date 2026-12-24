@@ -48,6 +48,9 @@ const (
 	// SystemServiceStreamChatProcedure is the fully-qualified name of the SystemService's StreamChat
 	// RPC.
 	SystemServiceStreamChatProcedure = "/v1.SystemService/StreamChat"
+	// SystemServiceExplainTopicProcedure is the fully-qualified name of the SystemService's
+	// ExplainTopic RPC.
+	SystemServiceExplainTopicProcedure = "/v1.SystemService/ExplainTopic"
 	// SystemServiceListOllamaModelsProcedure is the fully-qualified name of the SystemService's
 	// ListOllamaModels RPC.
 	SystemServiceListOllamaModelsProcedure = "/v1.SystemService/ListOllamaModels"
@@ -89,6 +92,8 @@ type SystemServiceClient interface {
 	DownloadAIModel(context.Context, *connect.Request[v1.DownloadAIModelRequest]) (*connect.Response[v1.DownloadAIModelResponse], error)
 	// Stream AI assistant chat tokens and MCP tool calls over Connect Protobuf server-streaming.
 	StreamChat(context.Context, *connect.Request[v1.StreamChatRequest]) (*connect.ServerStreamForClient[v1.StreamChatResponse], error)
+	// Explain one guide excerpt without portfolio context or saved history.
+	ExplainTopic(context.Context, *connect.Request[v1.ExplainTopicRequest]) (*connect.Response[v1.ExplainTopicResponse], error)
 	// List models available in a running Ollama instance.
 	ListOllamaModels(context.Context, *connect.Request[v1.ListOllamaModelsRequest]) (*connect.Response[v1.ListOllamaModelsResponse], error)
 	// Load an Ollama model into memory with the specified context size.
@@ -148,6 +153,12 @@ func NewSystemServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+SystemServiceStreamChatProcedure,
 			connect.WithSchema(systemServiceMethods.ByName("StreamChat")),
+			connect.WithClientOptions(opts...),
+		),
+		explainTopic: connect.NewClient[v1.ExplainTopicRequest, v1.ExplainTopicResponse](
+			httpClient,
+			baseURL+SystemServiceExplainTopicProcedure,
+			connect.WithSchema(systemServiceMethods.ByName("ExplainTopic")),
 			connect.WithClientOptions(opts...),
 		),
 		listOllamaModels: connect.NewClient[v1.ListOllamaModelsRequest, v1.ListOllamaModelsResponse](
@@ -214,6 +225,7 @@ type systemServiceClient struct {
 	listAIModels       *connect.Client[v1.ListAIModelsRequest, v1.ListAIModelsResponse]
 	downloadAIModel    *connect.Client[v1.DownloadAIModelRequest, v1.DownloadAIModelResponse]
 	streamChat         *connect.Client[v1.StreamChatRequest, v1.StreamChatResponse]
+	explainTopic       *connect.Client[v1.ExplainTopicRequest, v1.ExplainTopicResponse]
 	listOllamaModels   *connect.Client[v1.ListOllamaModelsRequest, v1.ListOllamaModelsResponse]
 	loadOllamaModel    *connect.Client[v1.LoadOllamaModelRequest, v1.LoadOllamaModelResponse]
 	restartLocalServer *connect.Client[v1.RestartLocalServerRequest, v1.RestartLocalServerResponse]
@@ -248,6 +260,11 @@ func (c *systemServiceClient) DownloadAIModel(ctx context.Context, req *connect.
 // StreamChat calls v1.SystemService.StreamChat.
 func (c *systemServiceClient) StreamChat(ctx context.Context, req *connect.Request[v1.StreamChatRequest]) (*connect.ServerStreamForClient[v1.StreamChatResponse], error) {
 	return c.streamChat.CallServerStream(ctx, req)
+}
+
+// ExplainTopic calls v1.SystemService.ExplainTopic.
+func (c *systemServiceClient) ExplainTopic(ctx context.Context, req *connect.Request[v1.ExplainTopicRequest]) (*connect.Response[v1.ExplainTopicResponse], error) {
+	return c.explainTopic.CallUnary(ctx, req)
 }
 
 // ListOllamaModels calls v1.SystemService.ListOllamaModels.
@@ -307,6 +324,8 @@ type SystemServiceHandler interface {
 	DownloadAIModel(context.Context, *connect.Request[v1.DownloadAIModelRequest]) (*connect.Response[v1.DownloadAIModelResponse], error)
 	// Stream AI assistant chat tokens and MCP tool calls over Connect Protobuf server-streaming.
 	StreamChat(context.Context, *connect.Request[v1.StreamChatRequest], *connect.ServerStream[v1.StreamChatResponse]) error
+	// Explain one guide excerpt without portfolio context or saved history.
+	ExplainTopic(context.Context, *connect.Request[v1.ExplainTopicRequest]) (*connect.Response[v1.ExplainTopicResponse], error)
 	// List models available in a running Ollama instance.
 	ListOllamaModels(context.Context, *connect.Request[v1.ListOllamaModelsRequest]) (*connect.Response[v1.ListOllamaModelsResponse], error)
 	// Load an Ollama model into memory with the specified context size.
@@ -362,6 +381,12 @@ func NewSystemServiceHandler(svc SystemServiceHandler, opts ...connect.HandlerOp
 		SystemServiceStreamChatProcedure,
 		svc.StreamChat,
 		connect.WithSchema(systemServiceMethods.ByName("StreamChat")),
+		connect.WithHandlerOptions(opts...),
+	)
+	systemServiceExplainTopicHandler := connect.NewUnaryHandler(
+		SystemServiceExplainTopicProcedure,
+		svc.ExplainTopic,
+		connect.WithSchema(systemServiceMethods.ByName("ExplainTopic")),
 		connect.WithHandlerOptions(opts...),
 	)
 	systemServiceListOllamaModelsHandler := connect.NewUnaryHandler(
@@ -430,6 +455,8 @@ func NewSystemServiceHandler(svc SystemServiceHandler, opts ...connect.HandlerOp
 			systemServiceDownloadAIModelHandler.ServeHTTP(w, r)
 		case SystemServiceStreamChatProcedure:
 			systemServiceStreamChatHandler.ServeHTTP(w, r)
+		case SystemServiceExplainTopicProcedure:
+			systemServiceExplainTopicHandler.ServeHTTP(w, r)
 		case SystemServiceListOllamaModelsProcedure:
 			systemServiceListOllamaModelsHandler.ServeHTTP(w, r)
 		case SystemServiceLoadOllamaModelProcedure:
@@ -475,6 +502,10 @@ func (UnimplementedSystemServiceHandler) DownloadAIModel(context.Context, *conne
 
 func (UnimplementedSystemServiceHandler) StreamChat(context.Context, *connect.Request[v1.StreamChatRequest], *connect.ServerStream[v1.StreamChatResponse]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("v1.SystemService.StreamChat is not implemented"))
+}
+
+func (UnimplementedSystemServiceHandler) ExplainTopic(context.Context, *connect.Request[v1.ExplainTopicRequest]) (*connect.Response[v1.ExplainTopicResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("v1.SystemService.ExplainTopic is not implemented"))
 }
 
 func (UnimplementedSystemServiceHandler) ListOllamaModels(context.Context, *connect.Request[v1.ListOllamaModelsRequest]) (*connect.Response[v1.ListOllamaModelsResponse], error) {
