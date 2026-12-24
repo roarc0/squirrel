@@ -666,6 +666,7 @@ test('investment workspace and local calculations', {timeout: 45000}, async t =>
     return route.fulfill({json:{}});
   });
   const funds = before.filter(h => h.currency === 'EUR').map(h => ({instrumentId:h.instrumentId,
+    asOf:'2025-02-28', sectors:[{name:'Software', weightBps:h.instrumentIsin === first ? '6000' : '2000'}],
     holdingsAsOf:'2025-01-31', holdings:[{name:'Example stock', isin:'US0378331005', weightBps:'1000'}]}));
   await page.route('**/v1.SummaryService/ListFundCompositions', route => route.fulfill({json:{funds}}));
   await tab('Portfolio Analysis');
@@ -674,6 +675,31 @@ test('investment workspace and local calculations', {timeout: 45000}, async t =>
   await page.getByText(/1 of 1 refreshed/).waitFor();
   assert.equal(requests.length, 3);
   assert.equal(requests[2], second);
+  await page.getByText('Sectors', {exact:true}).click();
+  const sectorTotal = page.getByText('€84.00 · 40.0%', {exact:true});
+  await sectorTotal.waitFor();
+  await page.getByText('By fund', {exact:true}).click();
+  await page.getByText(/^Fund One · €63.00 .*30.00% of portfolio/).waitFor();
+  const segment = page.getByRole('button', {name:/^Software · Fund One · €63.00/});
+  await segment.hover();
+  await page.getByRole('tooltip').getByText(/30.00% of portfolio.*60.00% of position.*2025-02-28/).waitFor();
+  await segment.press('Enter');
+  assert.equal(await segment.getAttribute('aria-pressed'), 'true');
+  await sectorTotal.waitFor();
+  await mobile();
+  const highlight = page.getByLabel('Highlight a position');
+  await highlight.selectOption(funds.find(f => f.sectors[0].weightBps === '2000').instrumentId);
+  await page.getByText(/^Fund Two · €21.00 .*10.00% of portfolio/).first().waitFor();
+  await page.keyboard.press('Control+h');
+  await page.getByRole('button', {name:/^Software · Fund Two · ••••••/}).waitFor();
+  assert.equal(await page.getByText(/€21.00/).count(), 0);
+  await page.keyboard.press('Control+h');
+  await page.getByText('After next PAC', {exact:true}).click();
+  await page.getByText('€124.00 · 40.0%', {exact:true}).waitFor();
+  await page.getByText('Securities', {exact:true}).click();
+  await page.getByText(/^Fund Two · €15.50 .*2025-01-31/).first().waitFor();
+  await page.getByRole('button', {name:/^Unknown · Fund Two · €139.50/}).click();
+  assert.equal(await highlight.inputValue(), '');
   await button('Trace US0378331005').click();
   await page.getByRole('region',{name:'Exposure to US0378331005'}).getByText('Identified today').waitFor();
   await mobile();

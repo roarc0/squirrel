@@ -16,6 +16,7 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] Open a filtered set of investments or just overdue cash and positions in the [review](ui/src/views/investments/review/review.test.ts). Preserve pending edits and full snapshot totals across filters.
 - [x] Flag incomplete cost basis across Investments, Overview and historical gains. Link the warning to the affected rows.
 - [x] Add [Portfolio Analysis](ui/src/views/investments/analysis/) with dated justETF weights, direct stocks, overlap by security ISIN, per-currency PAC previews and an optional EUR Radar report. Keep shared-index diagnostics separate from measured overlap.
+- [x] Split exposure by fund in Portfolio Analysis. The direct holding and two funds in brainstorm #3 identify €360 today and €383 after the PAC. With the second fund’s incomplete list, only €300 is identified today.
 - [x] Add cancellable [owned ETF refresh](ui/src/views/investments/analysis/refresh.ts), partial-failure retry, shared filters, optional columns and expandable snapshot history.
 - [x] Keep allocation targets and PACs independent. Show drift and simulate a monthly contribution from the target gaps.
 - [x] Add dated activity, cash-flow-aware period returns, contributor ranking and matched EUR benchmark comparison. Never populate historical flows from balance changes.
