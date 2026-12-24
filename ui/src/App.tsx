@@ -193,6 +193,7 @@ export default function App() {
     updateProfile({ active_tab: path });
     try {
       const url = new URL(window.location.href);
+      if (url.pathname !== '/' + path) url.searchParams.delete('isin');
       url.pathname = '/' + path;
       url.searchParams.delete('tab');
       url.searchParams.delete('subtab');

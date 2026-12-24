@@ -7,7 +7,7 @@ export type Dimension = 'holdings' | 'countries' | 'sectors';
 type Weight = { name: string; bps: number };
 type Weights = Map<string, Weight>;
 
-function weights(profile: FundComposition | undefined, dimension: Dimension): Weights {
+export function weights(profile: FundComposition | undefined, dimension: Dimension): Weights {
   const result: Weights = new Map();
   let total = 0;
   for (const w of profile?.[dimension] ?? []) {
@@ -25,7 +25,8 @@ function weights(profile: FundComposition | undefined, dimension: Dimension): We
 }
 
 export function positions(accounts: Account[], holdings: Holding[], currency: string, profiles: FundComposition[]) {
-  const grouped = new Map<number, { holding: Holding; accounts: string[]; now: number; pac: number }>();
+  type Source = { id: number; name: string; now: number; pac: number; confirmed?: string };
+  const grouped = new Map<number, { holding: Holding; accounts: Source[]; now: number; pac: number }>();
   let remaining = 0;
   let monthly = true;
   for (const a of accounts) {
@@ -36,9 +37,10 @@ export function positions(accounts: Account[], holdings: Holding[], currency: st
     else remaining += plan.remaining;
     for (const h of rows) {
       const row = grouped.get(h.instrument_id) ?? { holding: h, accounts: [], now: 0, pac: 0 };
-      row.accounts.push(a.name);
+      const pac = plan.amounts.get(h.id) ?? 0;
+      row.accounts.push({ id: a.id, name: a.name, now: h.value_minor, pac, confirmed: h.value_confirmed_at });
       row.now += h.value_minor;
-      row.pac += plan.amounts.get(h.id) ?? 0;
+      row.pac += pac;
       grouped.set(h.instrument_id, row);
     }
   }
@@ -59,15 +61,16 @@ export function positions(accounts: Account[], holdings: Holding[], currency: st
   return { funds, monthly, remaining, now, pac };
 }
 
-export type Fund = ReturnType<typeof positions>['funds'][number];
+export type Portfolio = ReturnType<typeof positions>;
+export type Fund = Portfolio['funds'][number];
 
-export function exposure(funds: Fund[], dimension: Dimension, projected: boolean) {
+export function exposure(funds: Fund[], dimension: Dimension, projected: boolean, includeZero = false) {
   const rows = new Map<string, { key: string; name: string; value: number; sources: string[] }>();
   let total = 0, known = 0;
   for (const fund of funds) {
     const amount = fund.now + (projected ? fund.pac : 0);
     total += amount;
-    if (!amount) continue;
+    if (!amount && !includeZero) continue;
     for (const [key, w] of fund[dimension]) {
       const row = rows.get(key) ?? { key, name: w.name, value: 0, sources: [] };
       row.value += amount * w.bps;
@@ -80,6 +83,31 @@ export function exposure(funds: Fund[], dimension: Dimension, projected: boolean
   return { total, unknown: total - known / 10000, rows: Array.from(rows.values(), r => ({
     ...r, value: r.value / 10000,
   })).sort((a, b) => b.value - a.value) };
+}
+
+export function securityBreakdown(portfolio: Portfolio, isin: string) {
+  const { funds, monthly, now: total, pac } = portfolio;
+  const matches = [];
+  const unreported = [];
+  let weighted = 0, contribution = 0;
+  for (const fund of funds) {
+    const bps = fund.holdings.get(isin)?.bps;
+    const unknownBps = 10000 - (overlap(fund.holdings, fund.holdings) ?? 0);
+    if (bps === undefined) {
+      if (unknownBps) unreported.push({ fund, unknownBps });
+      continue;
+    }
+    weighted += fund.now * bps;
+    contribution += fund.pac * bps;
+    matches.push({ fund, bps, unknownBps, now: fund.now * bps / 10000, added: monthly ? fund.pac * bps / 10000 : undefined });
+  }
+  // Keep the entire selected portfolio as denominator, including unpublished positions.
+  const now = matches.length ? weighted / 10000 : undefined;
+  const added = matches.length && monthly ? contribution / 10000 : undefined;
+  const after = added === undefined ? undefined : (weighted + contribution) / 10000;
+  const shareNow = now !== undefined && total ? weighted / (total * 100) : undefined;
+  const shareAfter = after !== undefined && total + pac > 0 ? (weighted + contribution) / ((total + pac) * 100) : undefined;
+  return { matches, unreported, now, added, after, shareNow, shareAfter };
 }
 
 export function overlap(a: Weights, b: Weights) {

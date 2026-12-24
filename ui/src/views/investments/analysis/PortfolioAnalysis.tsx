@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Anchor, Box, Button, Card, Group, Progress, SegmentedControl, SimpleGrid, Stack, Text, Title } from '@mantine/core';
-import { IconRefresh } from '@tabler/icons-react';
+import { IconChevronDown, IconChevronRight, IconRefresh } from '@tabler/icons-react';
 import { summaryClient, type Account, type Holding, type Instrument } from '../../../api';
 import { SectionHeader } from '../../../components/SectionHeader';
+import { useQueryParam } from '../../../hooks/useQueryParam';
 import type { FundComposition } from '../../../pb/v1/summary_pb.js';
 import { money, relativeDate } from '../../../utils/format';
 import { shareLabel, sourceURL } from './geoRadar';
@@ -12,6 +13,7 @@ import { exposure, positions, type Dimension } from './analysis';
 import { Overlap } from './Overlap';
 import { ProfileRefresh } from './ProfileRefresh';
 import { profileQueue } from './refresh';
+import { SecurityBreakdown } from './SecurityBreakdown';
 
 export default function PortfolioAnalysis({ accounts, holdings, allAccounts, allHoldings, instruments, canRefresh, reload, onOpenDetail }: {
   accounts: Account[];
@@ -30,6 +32,10 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
   const [scenario, setScenario] = useState('Now');
   const [radar, setRadar] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [query, setQuery] = useQueryParam('isin');
+  const isin = /^[A-Z]{2}[A-Z0-9]{9}\d$/i.test(query) ? query.toUpperCase() : '';
+  const linked = useRef(!!isin);
+  const target = useRef<HTMLDivElement>(null);
   const { refreshingISIN, refreshInstrument } = useRefreshInstrument(reload);
   const [batchBusy, setBatchBusy] = useState(false);
   // Background refresh replaces the catalog after each ETF. Only reload for owned profiles.
@@ -58,13 +64,23 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
   const currencies = [...new Set(accounts.filter(a => !a.archived && (held.has(a.id) || a.pac_amount_minor)).map(a => a.currency))].sort();
   const currency = currencies.includes(selected) ? selected : currencies[0] ?? '';
   const format = (amount: number) => money(Math.round(amount), currency);
-  const { funds, monthly, remaining, now, pac } = positions(accounts, holdings, currency, profiles ?? []);
+  const portfolio = positions(accounts, holdings, currency, profiles ?? []);
+  const { funds, monthly, remaining, now, pac } = portfolio;
   const projected = !!pac && scenario === 'After next PAC';
-  const securities = exposure(funds, 'holdings', projected);
-  const dimension = selectedDimension ?? (securities.rows.length || !funds.some(f => f.countries.size) ? 'holdings' : 'countries');
+  const securities = exposure(funds, 'holdings', projected, true);
+  const dimension = selectedDimension ?? (isin || securities.rows.length || !funds.some(f => f.countries.size) ? 'holdings' : 'countries');
   const { rows, unknown, total } = dimension === 'holdings' ? securities : exposure(funds, dimension, projected);
   const share = (amount: number) => shareLabel(100 * amount / total);
   const largest = Math.max(0, ...funds.map(f => f.now + (projected ? f.pac : 0)));
+  const traced = dimension === 'holdings' ? isin : '';
+  const preview = rows.filter((r, i) => i < 8 || r.key === traced);
+  const breakdown = traced && <SecurityBreakdown portfolio={portfolio} currency={currency} isin={traced} />;
+  useEffect(() => {
+    if (linked.current && target.current) {
+      target.current.scrollIntoView({ block: 'start' });
+      linked.current = false;
+    }
+  }, [profiles, error, traced]);
 
   return (
     <Stack gap="md" style={{ fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>
@@ -128,7 +144,7 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
                     <Text size="xs" c="dimmed" mt={2}>#{index + 1}</Text>
                     <Box flex={1}>
                       <Anchor component="button" ta="left" size="sm" fw={600} onClick={() => onOpenDetail(f.isin)}>{f.name}</Anchor>
-                      <Text size="xs" c="dimmed">{f.isin} · {f.accounts.join(', ')}</Text>
+                      <Text size="xs" c="dimmed">{f.isin} · {f.accounts.map(a => a.name).join(', ')}</Text>
                     </Box>
                     <Box ta="right">
                       <Text size="sm" fw={650}>{format(value)}</Text>
@@ -154,28 +170,40 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
           <Card withBorder radius="md" className="section-card">
             <Title order={3}>Exposure</Title>
             <SegmentedControl<Dimension> size="xs" mt="sm" aria-label="Exposure" value={dimension}
-              onChange={value => { setDimension(value); setExpanded(false); }}
+              onChange={value => { setDimension(value); setExpanded(false); setQuery(''); }}
               data={[{label:'Securities', value:'holdings'}, {label:'Countries', value:'countries'}, {label:'Sectors', value:'sectors'}]} />
             <Text size="xs" c="dimmed" mt="sm">
-              {dimension === 'holdings' ? 'Direct stocks and published top holdings matched by ISIN. Share classes stay separate.'
+              {dimension === 'holdings' ? 'Select a security to see direct holdings and fund contributions matched by ISIN. Share classes stay separate.'
                 : 'Published weights only. Unspecified and “Other” weights stay unknown.'} All percentages use the full investment value.
             </Text>
-            {!profiles ? <Text mt="md" size="sm">{error ? 'Exposure unavailable' : 'Loading breakdowns…'}</Text> : <>
+            {!profiles && !error ? <Text mt="md" size="sm">Loading breakdowns…</Text> : <>
+              {error && <Text size="xs" c="orange">Fund weights unavailable. Only direct holdings can be identified.</Text>}
               <Group my="sm" justify="space-between" gap={4}>
                 <Text fw={600} size="sm">Unknown</Text>
                 <Text size="sm">{format(unknown)} · {share(unknown)}</Text>
               </Group>
-              {!rows.length && <Text c="dimmed" size="sm">{total ? 'No identified exposure yet. Refresh ETF profiles to check for published weights.' : 'No market value to analyse.'}</Text>}
+              {!error && !rows.length && !traced && <Text c="dimmed" size="sm">{total ? 'No identified exposure yet. Refresh ETF profiles to check for published weights.' : 'No market value to analyse.'}</Text>}
               <Stack gap="sm">
-                {(expanded ? rows : rows.slice(0, 8)).map(r => <Box key={r.key}>
+                {traced && !preview.some(r => r.key === traced) && <Box ref={target} style={{ scrollMarginTop: 80 }}>
+                  <Group justify="space-between" mb={4}>
+                    <Text size="sm" fw={600}>{traced}</Text>
+                    <Button size="compact-xs" variant="subtle" onClick={() => setQuery('')}>Clear selection</Button>
+                  </Group>
+                  {breakdown}
+                </Box>}
+                {(expanded ? rows : preview).map(r => <Box key={r.key} ref={r.key === traced ? target : undefined} style={{ scrollMarginTop: 80 }}>
                   <Group justify="space-between" gap={6}>
-                    <Text size="sm" fw={600}>{r.name}</Text>
+                    {dimension === 'holdings' ? <Anchor component="button" size="sm" fw={600} ta="left"
+                      aria-label={`Trace ${r.key}`} aria-expanded={r.key === traced} onClick={() => setQuery(r.key === traced ? '' : r.key)}>
+                      {r.key === traced ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}{r.name}
+                    </Anchor> : <Text size="sm" fw={600}>{r.name}</Text>}
                     <Text size="sm">{format(r.value)} · {share(r.value)}</Text>
                   </Group>
-                  <Progress value={100 * r.value / total} size={5} color="blue" my={4} aria-label={r.name} />
-                  {dimension === 'holdings' && <Text size="xs" c="dimmed">{r.key} via {r.sources.join(', ')}</Text>}
+                  <Progress value={total ? 100 * r.value / total : 0} size={5} color="blue" my={4} aria-label={r.name} />
+                  {dimension === 'holdings' && <Text size="xs" c="dimmed">{r.key} · {r.sources.length} {r.sources.length === 1 ? 'position' : 'positions'}</Text>}
+                  {r.key === traced && breakdown}
                 </Box>)}
-                {rows.length > 8 && <Button size="compact-xs" variant="subtle" onClick={() => setExpanded(!expanded)}>
+                {rows.length > preview.length && <Button size="compact-xs" variant="subtle" onClick={() => setExpanded(!expanded)}>
                   {expanded ? 'Show fewer' : `Show all ${rows.length}`}
                 </Button>}
               </Stack>

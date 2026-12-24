@@ -4,7 +4,7 @@ import { create } from '@bufbuild/protobuf';
 import { FundCompositionSchema } from '../../../pb/v1/summary_pb.js';
 import type { Account, Holding } from '../../../api';
 import { sourceURL, shareLabel } from './geoRadar.ts';
-import { exposure, overlap, positions } from './analysis.ts';
+import { exposure, overlap, positions, securityBreakdown } from './analysis.ts';
 
 const accounts = ['EUR', 'EUR', 'USD', 'EUR'].map((currency, id) =>
   ({ id, currency, name: String(id), archived: id === 3, pac_amount_minor: id ? 0 : 101 } as Account));
@@ -56,10 +56,69 @@ test('direct stock and ETF combine only on the same ISIN', () => {
 test('coverage stays visibly partial and source links stay on the provider', () => {
   assert.equal(shareLabel(99.99), '>99.9%');
   assert.equal(shareLabel(0.01), '<0.1%');
+  assert.equal(shareLabel(0.001, 2), '<0.01%');
+  assert.equal(shareLabel(99.999, 2), '>99.99%');
+  assert.equal(shareLabel(0, 2), '0.00%');
+  assert.equal(shareLabel(undefined, 2), '—');
   assert.equal(shareLabel(NaN), '—');
   const valid = 'https://www.justetf.com/en/';
   assert.equal(sourceURL(valid, 'justetf.com'), valid);
   for (const raw of ['http://justetf.com', 'https://justetf.com.invalid', 'https://invalid@justetf.com', 'javascript:void(0)']) {
     assert.equal(sourceURL(raw, 'justetf.com'), undefined);
   }
+});
+
+test('trace a direct stock through two funds and the accounts supplying each position', () => {
+  const scope = accounts.slice(0, 2).map((a, i) => ({ ...a, pac_amount_minor: i ? 10000 : 40000 }));
+  const rows = [
+    { ...holdings[0], instrument_id: 3, instrument_type: 'stock' as const, instrument_isin: apple.isin, value_minor: 10000 },
+    { ...holdings[0], id: 8, value_minor: 300000, pac_bps: 10000, value_confirmed_at: '2026-03-16' },
+    { ...holdings[1], value_minor: 100000 },
+    { ...holdings[1], id: 9, value_minor: 200000, instrument_id: 2, pac_bps: 10000 },
+  ];
+  const reports = [500n, 300n].map((weightBps, i) => create(FundCompositionSchema, {
+    instrumentId: BigInt(i + 1), holdingsAsOf: '2026-02-28', holdings: [{ ...apple, weightBps }],
+  }));
+  const plan = positions(scope, rows, 'EUR', reports);
+  const trace = securityBreakdown(plan, apple.isin);
+  assert.equal(trace.now, 36000);
+  assert.equal(trace.added, 2300);
+  assert.equal(trace.after, 38300);
+  assert.equal(trace.shareNow?.toFixed(2), '5.90');
+  assert.equal(trace.shareAfter?.toFixed(2), '5.80');
+  assert.deepEqual(trace.matches.map(r => [r.bps, r.now, r.added]), [
+    [500, 20000, 2000], [300, 6000, 300], [10000, 10000, 0],
+  ]);
+  assert.deepEqual(trace.matches[0].fund.accounts.map(a => [a.now, a.pac, a.confirmed]),
+    [[300000, 40000, '2026-03-16'], [100000, 0, undefined]]);
+  assert.equal(trace.matches[0].fund.profile?.holdingsAsOf, '2026-02-28');
+
+  const partial = positions(scope, rows, 'EUR', [reports[0],
+    create(FundCompositionSchema, {instrumentId: 2n, holdings: [{ ...apple, isin: microsoft.isin }]})]);
+  const limited = securityBreakdown(partial, apple.isin);
+  assert.deepEqual([limited.now, limited.added, limited.matches.length], [30000, 2000, 2]);
+  assert.equal(limited.shareNow?.toFixed(2), '4.92');
+  assert.deepEqual(limited.unreported.map(r => [r.fund.id, r.unknownBps]), [[2, 8800]]);
+});
+
+test('missing weights stay unknown and a known zero position can still receive a fractional PAC', () => {
+  const rows = [holdings[4]];
+  const plan = positions(accounts, rows, 'EUR', profiles);
+  const trace = securityBreakdown(plan, apple.isin);
+  assert.equal(trace.now, 0);
+  assert.equal(trace.shareNow, undefined);
+  assert.equal(trace.added, 2.55);
+  assert.equal(trace.shareAfter, 5);
+  assert.equal(exposure(plan.funds, 'holdings', false, true).rows.length, 2);
+  assert.equal(exposure(plan.funds, 'holdings', false).rows.length, 0);
+
+  const missing = securityBreakdown(positions(accounts, rows, 'EUR', []), apple.isin);
+  assert.equal(missing.now, undefined);
+  assert.equal(missing.added, undefined);
+  assert.equal(missing.unreported[0].unknownBps, 10000);
+  const weekly = securityBreakdown(positions(accounts, [{ ...rows[0], pac_frequency: 'weekly' }], 'EUR', profiles), apple.isin);
+  assert.equal(weekly.now, 0);
+  assert.equal(weekly.added, undefined);
+  assert.equal(weekly.after, undefined);
+  assert.equal(weekly.matches[0].added, undefined);
 });

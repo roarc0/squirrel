@@ -10,11 +10,12 @@ export function sourceURL(raw: string, domain: 'justetf.com' | 'ecb.europa.eu') 
   }
 }
 
-export function shareLabel(share: number) {
-  if (!Number.isFinite(share) || share < 0 || share > 100) return '—';
-  if (share > 0 && share < 0.1) return '<0.1%';
-  if (share > 99.9 && share < 100) return '>99.9%';
-  return `${share.toFixed(1)}%`;
+export function shareLabel(share: number | undefined, digits: 1 | 2 = 1) {
+  if (share === undefined || !Number.isFinite(share) || share < 0 || share > 100) return '—';
+  const step = 10 ** -digits;
+  if (share > 0 && share < step) return `<${step}%`;
+  if (share > 100 - step && share < 100) return `>${100 - step}%`;
+  return `${share.toFixed(digits)}%`;
 }
 
 export function breakdownRows(data: GetGeoRadarResponse, view: string) {
