@@ -43,7 +43,8 @@ export function InlineAmount({ label, amount, unit, onSave }: {
   return (
     <Group gap={4} wrap="nowrap" justify="end" style={{ maxWidth: '100%' }}>
       <NumberInput aria-label={label} size="xs" w={share ? 86 : 122} style={{ minWidth: 0 }} hideControls min={0} decimalScale={2}
-        rightSection={share ? '%' : undefined} value={draft} onChange={setDraft} autoFocus selectAllOnFocus disabled={saving}
+        rightSection={share ? '%' : undefined} value={draft} onChange={setDraft} autoFocus disabled={saving}
+        onFocusCapture={e => e.currentTarget.select()}
         error={invalid && 'Check amount'}
         onKeyDown={e => {
           if (e.key === 'Enter') void save();
