@@ -35,6 +35,8 @@ import { setHideBalancesState } from './utils/format';
 import { activateSession, captureTokenFromURL, clearToken, fetchMe, isUnauthenticatedError, listSignedInUsers, rememberSession, removeSession, type AuthUser } from './auth';
 import { LoginView } from './views/LoginView';
 import { flushProfile, loadProfile, resetProfile, updateProfile, useProfile } from './hooks/useProfile';
+import { useAIConfig } from './hooks/useAIConfig';
+import { agentStatus } from './utils/agentSettings';
 import { useContinuousRefresh } from './hooks/useContinuousRefresh';
 import { Sidebar, type ThemeAccent, type ThemeScheme } from './components/Sidebar';
 import { resolveUserTheme, saveUserThemeLocally, buildMantineTheme, themeCssResolver } from './utils/userTheme';
@@ -65,6 +67,7 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [signedInUsers, setSignedInUsers] = useState<AuthUser[]>(listSignedInUsers);
   const [data, setData] = useState<Data>();
+  const ai = useAIConfig(Boolean(data) && !needsLogin);
   const dataRef = useRef<Data | undefined>(undefined);
   dataRef.current = data;
   const [error, setError] = useState('');
@@ -345,6 +348,7 @@ export default function App() {
       onToggleCollapse={handleToggleSidebar}
       activeTab={activeTab}
       onNavigate={tab => { handleSidebarNavigate(tab); setMobileNavOpened(false); }}
+      agentStatus={agentStatus(profile.ai_settings_json, ai)}
       diagnosticsCount={diagnosticsCount}
       diagnostics={data.summary.diagnostics ?? []}
       accountsCount={data.accounts.length}
@@ -455,6 +459,7 @@ export default function App() {
             <Tabs.Panel value="market" className="tab-content"><MarketContextView rates={data.rates} reload={load} /></Tabs.Panel>
             <Tabs.Panel value="agent" className="tab-content">
               <AgentView
+                config={ai}
                 key={currentUser?.google_id || 'guest'}
                 summary={data.summary}
                 snapshots={data.snapshots}

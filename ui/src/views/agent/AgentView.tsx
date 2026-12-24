@@ -10,7 +10,8 @@ import {
   IconCheck,
   IconX,
   IconClock,
-  IconAlertTriangle,
+  IconArrowUp,
+  IconLock,
 } from '@tabler/icons-react';
 import {
   Accordion,
@@ -25,6 +26,7 @@ import {
   Drawer,
   Group,
   Loader,
+  Anchor,
   Paper,
   ScrollArea,
   Checkbox,
@@ -34,7 +36,7 @@ import {
   Textarea,
   Tooltip,
 } from '@mantine/core';
-import type { Account, Holding, Instrument, Snapshot, Summary } from '../../api';
+import type { AIConfigResponse, Account, Holding, Instrument, Snapshot, Summary } from '../../api';
 import type { ChatSessionData, ChatMessageData } from './api';
 import { ViewShell } from '../../components/ViewShell';
 import { SectionHeader } from '../../components/SectionHeader';
@@ -47,39 +49,14 @@ import {
   deleteChatSession,
   stopChatSession,
   getChatStatus,
-  getAIConfig,
 } from './api';
 import { LocalAnswers } from './LocalAnswers';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { money, percent } from '../../utils/format';
-import { getProfile, updateProfile, useProfile } from '../../hooks/useProfile';
+import { updateProfile, useProfile } from '../../hooks/useProfile';
 
-import { AISettingsModal, type AISettings } from './AISettingsModal';
-
-const defaultSettings: AISettings = {
-  provider: 'local',
-  endpoint: 'http://localhost:8080/v1',
-  model: 'deepseek-r1-distill-qwen-7b',
-  apiKey: '',
-  contextSize: 16384,
-};
-
-function getSavedSettings(): AISettings {
-  try {
-    const raw = getProfile().ai_settings_json;
-    if (!raw) return defaultSettings;
-    const parsed = JSON.parse(raw);
-    const saved = {
-      ...defaultSettings,
-      ...parsed,
-      apiKey: '',
-      contextSize: parsed.contextSize ? Number(parsed.contextSize) : defaultSettings.contextSize,
-    };
-    return saved;
-  } catch {
-    return defaultSettings;
-  }
-}
+import { AISettingsModal } from './AISettingsModal';
+import { agentSettings, agentStatus, localSettings, type AISettings } from '../../utils/agentSettings';
 
 type MCPToolCallRecord = {
   name: string;
@@ -97,12 +74,14 @@ type ChatMessage = {
 };
 
 export function AgentView({
+  config,
   summary,
   snapshots,
   accounts,
   holdings,
   instruments,
 }: {
+  config?: AIConfigResponse;
   summary: Summary;
   snapshots: Snapshot[];
   accounts: Account[];
@@ -110,7 +89,7 @@ export function AgentView({
   instruments: Instrument[];
 }) {
   const [userProfile] = useProfile();
-  const [settings, setSettings] = useState<AISettings>(getSavedSettings);
+  const [settings, setSettings] = useState(() => agentSettings(userProfile.ai_settings_json, config));
   const [settingsOpened, setSettingsOpened] = useState(false);
   const [hasServerApiKey, setHasServerApiKey] = useState(false);
   const [allowWebSearch, setAllowWebSearch] = useState(false);
@@ -327,29 +306,12 @@ export function AgentView({
   };
 
   useEffect(() => {
-    if (!userProfile.ai_settings_json) return;
-    try {
-      const parsed = JSON.parse(userProfile.ai_settings_json);
-      setSettings(current => ({ ...current, ...parsed, apiKey: current.apiKey }));
-    } catch {
-      /* validation is enforced by the profile service */
-    }
-  }, [userProfile.ai_settings_json]);
-
-  // Load server-side AI config on mount to know whether an API key is stored.
-  useEffect(() => {
-    getAIConfig().then(cfg => {
-      setHasServerApiKey(cfg.has_api_key);
-      // Merge server defaults for provider/endpoint/model if local storage has none.
-      setSettings(current => ({
-        provider: current.provider || (cfg.provider as AISettings['provider']) || current.provider,
-        endpoint: current.endpoint || cfg.endpoint || current.endpoint,
-        model: current.model || cfg.model || current.model,
-        apiKey: current.apiKey,
-        contextSize: current.contextSize || cfg.context_size || current.contextSize,
-      }));
-    }).catch(() => { /* server may not support endpoint yet */ });
-  }, []);
+    if (!config) return;
+    setHasServerApiKey(config.has_api_key);
+    const next = agentSettings(userProfile.ai_settings_json, config);
+    setSettings(current => ({ ...next, apiKey: current.endpoint === next.endpoint ? current.apiKey : '' }));
+    setDetectedNCtx(0);
+  }, [userProfile.ai_settings_json, config?.provider, config?.endpoint, config?.model, config?.context_size, config?.has_api_key]);
 
   // Build sanitized portfolio summary context
   const primaryCurrency = summary.base_currency || 'EUR';
@@ -391,7 +353,7 @@ export function AgentView({
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
 
   useEffect(() => {
@@ -407,9 +369,15 @@ export function AgentView({
     setLoading(false);
   };
 
+  const status = agentStatus(userProfile.ai_settings_json, config);
+  const local = settings.provider === 'local';
+  const managed = local && (settings.endpoint === localSettings.endpoint || config?.local_endpoint === settings.endpoint);
+  const waiting = managed && status.color !== 'green';
+  const context = detectedNCtx || settings.contextSize;
+
   const askAI = async (queryText = prompt) => {
     const textToSend = queryText.trim();
-    if (!textToSend || loading || opening) return;
+    if (!config || waiting || !textToSend || loading || opening) return;
 
     let currentSessionId = activeSessionId;
     if (!currentSessionId) {
@@ -445,7 +413,7 @@ export function AgentView({
           endpoint: settings.endpoint,
           model: settings.model,
           apiKey: settings.apiKey,
-          contextSize: settings.contextSize || 16384,
+          contextSize: settings.contextSize,
           messages: updatedMessages.map(m => ({ role: m.role, content: m.content })),
           portfolioContextJson: contextJSON,
           sessionId: currentSessionId,
@@ -472,7 +440,7 @@ export function AgentView({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       void askAI();
     }
@@ -482,8 +450,7 @@ export function AgentView({
     <ViewShell error={error} onCloseError={() => setError('')}>
       <SectionHeader
         title="Agent"
-        subtitle="Ask about your holdings, cash and recurring investments."
-        badge={<Badge color="teal" variant="light">Read-only tools</Badge>}
+        badge={<Badge color="teal" variant="light">Read only</Badge>}
         actions={
           <Group gap="xs">
             <Button
@@ -493,7 +460,7 @@ export function AgentView({
               leftSection={<IconPlus size={14} />}
               onClick={createNewChat}
             >
-              New Chat
+              New chat
             </Button>
             <Button
               variant="default"
@@ -504,7 +471,7 @@ export function AgentView({
                 setHistoryOpened(true);
               }}
             >
-              History & Recovery {sessions.length > 0 && `(${sessions.length})`}
+              History
             </Button>
             <Button
               variant="default"
@@ -512,54 +479,11 @@ export function AgentView({
               leftSection={<IconSettings size={14} />}
               onClick={() => setSettingsOpened(true)}
             >
-              AI Settings ({settings.provider} · {settings.contextSize >= 1024 ? `${Math.round(settings.contextSize / 1024)}K` : settings.contextSize})
+              Settings
             </Button>
           </Group>
         }
       />
-
-      <LocalAnswers currency={primaryCurrency} accounts={accounts} holdings={holdings} snapshots={snapshots} instruments={instruments} />
-      <Box
-        p="xs"
-        px="sm"
-        mb="md"
-        style={{
-          borderRadius: 8,
-          background: 'light-dark(#fffbeb, rgba(245, 158, 11, 0.07))',
-          border: '1px solid light-dark(#fde68a, rgba(245, 158, 11, 0.25))',
-        }}
-      >
-        <Group gap={8} wrap="nowrap" align="center">
-          <IconAlertTriangle size={15} color="#d97706" style={{ flexShrink: 0 }} />
-          <Text size="xs" style={{ color: 'light-dark(#92400e, #fef3c7)', lineHeight: 1.45 }}>
-            <Text span fw={700} inherit>Financial Disclaimer:</Text>{' '}
-            Agent analyses are for educational and informational purposes only and do not constitute certified financial, investment, legal, or tax advice. Always verify recommendations independently.
-          </Text>
-        </Group>
-      </Box>
-
-      {!userProfile.user_description.trim() && (
-        <Paper
-          withBorder
-          p="xs"
-          px="sm"
-          mb="md"
-          radius="md"
-          style={{
-            background: 'light-dark(#f8fafc, #161b22)',
-            borderColor: 'light-dark(#e2e8f0, #21262d)',
-          }}
-        >
-          <Group justify="space-between" align="center">
-            <Text size="xs" c="dimmed">
-              Your investor profile is currently empty. Add details to help the agent tailor its answers.
-            </Text>
-            <Button size="compact-xs" variant="light" color="teal" component="a" href="/settings">
-              Fill Profile in Settings →
-            </Button>
-          </Group>
-        </Paper>
-      )}
 
       {opening === 'loading' && <Text role="status">Opening conversation…</Text>}
       {opening === 'failed' && (
@@ -690,104 +614,75 @@ export function AgentView({
           })}
         </Stack>
       )}
-      <div ref={messagesEndRef} style={{ height: 1 }} />
+      {messages.length > 0 && <div ref={messagesEndRef} />}
 
-      <Paper
-        className="metric"
-        p="md"
-        radius="lg"
-        pos={{ base: 'static', sm: messages.length ? 'sticky' : 'static' }}
-        style={{
-          bottom: 12,
-          zIndex: 100,
-          backgroundColor: 'light-dark(white, var(--mantine-color-dark-7))',
-          border: '1px solid light-dark(#cbd5e1, #334155)',
-          boxShadow: 'light-dark(0 4px 20px rgba(0,0,0,0.06), 0 -4px 20px rgba(0,0,0,0.35))',
-        }}
-      >
-        <Stack gap="sm">
-          <Text size="xs" c="dimmed">
-            {settings.endpoint || settings.provider} receives the conversation, portfolio summary, positions and tool results. Account and holding notes are excluded.
-          </Text>
-          <Group>
-            {userProfile.user_description.trim() && <Checkbox disabled={loading} label="Include investor profile" checked={includeProfile} onChange={e => setIncludeProfile(e.currentTarget.checked)} />}
-            <Checkbox disabled={loading} label="Allow external web and justETF searches" checked={allowWebSearch} onChange={e => setAllowWebSearch(e.currentTarget.checked)} />
+      <Paper withBorder p={{ base: 'sm', sm: 'lg' }} radius="md" className="section-card">
+        <Stack gap="md">
+          <Group justify="space-between" gap="xs">
+            <Group gap="xs">
+              <Text fw={650} size="md">{messages.length ? activeSessionTitle : 'Ask about your portfolio'}</Text>
+              {local && <Badge variant="light" color={status.color} title={status.label}>
+                {!config ? 'Checking' : config.local_preparing ? 'Starting' : status.color === 'green' ? 'Ready' : config.local_model ? 'Check settings' : 'Offline'}
+              </Badge>}
+            </Group>
+            <Group gap={6}>
+              <Text size="xs" fw={600}>{settings.model}</Text>
+              <Text size="xs" c="dimmed">{settings.provider} · {Math.round(context / 1024)}K context</Text>
+            </Group>
           </Group>
+          {waiting && config && (
+            <Text size="sm" c="dimmed" role="status">
+              {config.local_preparing ? 'Preparing the model. You can draft a question while it loads.' : <>
+                Run <Code>just ai-start</Code> or <Anchor size="sm" component="button" onClick={() => setSettingsOpened(true)}>choose a local model</Anchor> to start chatting.
+              </>}
+            </Text>
+          )}
           <Textarea
-            label="Ask the model"
-            placeholder="Type any question about your investment portfolio, allocation, rebalancing, or fee drag... (Press Enter to send, Shift+Enter for new line)"
+            aria-label="Ask the model"
+            placeholder="Ask about your holdings, allocation or fees…"
             autosize
-            minRows={2}
-            maxRows={6}
+            minRows={3}
+            maxRows={8}
             disabled={Boolean(opening)}
             value={prompt}
             onChange={e => setPrompt(e.currentTarget.value)}
             onKeyDown={handleKeyDown}
           />
-
-          <Group justify="space-between" align="center">
-            <Text size="xs" c="dimmed">
-              Press <Text span fw={600} ff="monospace">Enter</Text> to send · Active Model: <Text span fw={700} c="teal">{settings.model}</Text> ({settings.provider} · {detectedNCtx > 0 && detectedNCtx !== settings.contextSize ? (
-                <Text span>
-                  <Text span fw={700} c="orange">{detectedNCtx >= 1024 ? `${Math.round(detectedNCtx / 1024)}K` : detectedNCtx} Context</Text>
-                  <Text span c="dimmed" size="xs"> (server limit; configured {settings.contextSize >= 1024 ? `${Math.round(settings.contextSize / 1024)}K` : settings.contextSize}K — restart server with <Text span ff="monospace">just ai-start</Text>)</Text>
-                </Text>
-              ) : (
-                <Text span fw={700} c="teal">{settings.contextSize >= 1024 ? `${Math.round(settings.contextSize / 1024)}K` : settings.contextSize} Context</Text>
-              )})
-            </Text>
+          <Group justify="space-between" gap="sm">
+            <Group gap="md">
+              <Checkbox size="xs" disabled={loading} label="Search the web and justETF" checked={allowWebSearch} onChange={e => setAllowWebSearch(e.currentTarget.checked)} />
+              {userProfile.user_description.trim() && <Checkbox size="xs" disabled={loading} label="Include investor profile" checked={includeProfile} onChange={e => setIncludeProfile(e.currentTarget.checked)} />}
+            </Group>
             {loading ? (
-              <Button
-                color="red"
-                variant="filled"
-                leftSection={<IconSquareFilled size={14} />}
-                onClick={stopAI}
-              >
-                Stop Generation
-              </Button>
+              <Button color="red" size="sm" leftSection={<IconSquareFilled size={14} />} onClick={stopAI}>Stop</Button>
             ) : (
-              <Button
-                color="teal"
-                disabled={Boolean(opening) || !prompt.trim()}
-                onClick={() => void askAI()}
-              >
-                Send Message
+              <Button size="sm" rightSection={<IconArrowUp size={16} />} aria-label="Send Message"
+                disabled={!config || waiting || Boolean(opening) || !prompt.trim()} onClick={() => void askAI()}>
+                Send
               </Button>
             )}
           </Group>
+          <Divider />
+          <Stack gap={6}>
+            <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
+              {settings.endpoint} receives your chat, portfolio summary, positions and tool results. Account and holding notes stay private.
+            </Text>
+            <details>
+              <summary style={{ cursor: 'pointer', fontSize: 'var(--mantine-font-size-xs)' }}>
+                <IconLock size={13} style={{ verticalAlign: 'middle' }} /> Review shared data
+              </summary>
+              {!userProfile.user_description.trim() && <Text size="xs" mt="xs">
+                You can <Anchor size="xs" href="/settings">add an investor profile</Anchor> and choose when to share it.
+              </Text>}
+              <Code block mt="xs" mah={220} style={{ overflow: 'auto' }}>{contextJSON}</Code>
+            </details>
+          </Stack>
         </Stack>
       </Paper>
-
-      <Accordion variant="separated" radius="lg">
-        <Accordion.Item value="preview">
-          <Accordion.Control>
-            <Group gap="xs">
-              <Text size="xs" fw={700} c="dimmed">
-                🔒 Privacy Inspection: View Data Context Included With Prompt
-              </Text>
-            </Group>
-          </Accordion.Control>
-          <Accordion.Panel>
-            <Text size="xs" c="dimmed" mb="xs">
-              This exact JSON payload is attached to your prompt so the AI model understands your situation:
-            </Text>
-            <Box
-              component="pre"
-              p="md"
-              style={{
-                borderRadius: 8,
-                background: 'var(--mantine-color-dark-8, #1a1b1e)',
-                color: '#e0e0e0',
-                fontSize: 12,
-                maxHeight: 240,
-                overflow: 'auto',
-              }}
-            >
-              {contextJSON}
-            </Box>
-          </Accordion.Panel>
-        </Accordion.Item>
-      </Accordion>
+      <LocalAnswers currency={primaryCurrency} accounts={accounts} holdings={holdings} snapshots={snapshots} instruments={instruments} />
+      <Text size="xs" c="dimmed">
+        AI answers are for information only. Verify figures independently and consult a professional for financial, legal or tax advice.
+      </Text>
 
       <Drawer
         opened={historyOpened}
@@ -796,7 +691,7 @@ export function AgentView({
           <Group gap="xs">
             <IconHistory size={20} color="var(--mantine-color-teal-6)" />
             <Text fw={750} size="md">
-              Saved Chat Sessions ({sessions.length})
+              Chat history ({sessions.length})
             </Text>
           </Group>
         }
@@ -807,10 +702,10 @@ export function AgentView({
         <Stack gap="md" style={{ height: '100%' }}>
           <Group justify="space-between" align="center">
             <Text size="xs" c="dimmed">
-              Select any previous chat to restore its history or manage conversations.
+              Open a conversation to continue.
             </Text>
             <Button size="xs" variant="light" color="teal" leftSection={<IconPlus size={14} />} onClick={() => { createNewChat(); setHistoryOpened(false); }}>
-              New Chat
+              New chat
             </Button>
           </Group>
           <Divider />
@@ -822,7 +717,7 @@ export function AgentView({
                   No saved conversations yet
                 </Text>
                 <Text size="xs" c="dimmed">
-                  Start asking questions to build your persistent consultation history.
+                  Your chats will appear here.
                 </Text>
               </Stack>
             ) : (
@@ -933,6 +828,7 @@ export function AgentView({
         opened={settingsOpened}
         onClose={() => setSettingsOpened(false)}
         settings={settings}
+        config={config}
         hasServerApiKey={hasServerApiKey}
         onSave={saveSettings}
         onServerApiKeySaved={saved => setHasServerApiKey(saved)}

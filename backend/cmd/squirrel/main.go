@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/roarc0/squirrel/backend/internal/config"
+	"github.com/roarc0/squirrel/backend/internal/localai"
 	"github.com/roarc0/squirrel/backend/internal/service"
 	"github.com/roarc0/squirrel/backend/internal/store"
 )
@@ -67,6 +68,20 @@ func main() {
 		}
 		slog.Info("local transfer complete")
 		return
+	}
+
+	if cfg.AIEnabled && cfg.AIProvider == "local" {
+		go func() {
+			target, err := localai.FromConfig(cfg)
+			if err == nil {
+				err = target.Apply(stop, "start")
+			}
+			if err != nil {
+				slog.Error("Local AI unavailable", "error", err)
+				return
+			}
+			slog.Info("Local AI ready", "model", target.Model, "endpoint", target.Endpoint())
+		}()
 	}
 
 	server := &http.Server{

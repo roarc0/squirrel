@@ -36,6 +36,7 @@ type Config struct {
 	ContinuousRefresh     bool                `yaml:"continuous_etf_refresh"`
 	JustETFEnrichInterval time.Duration       `yaml:"justetf_enrich_interval"`
 	TaxRates              []portfolio.TaxRate `yaml:"tax_rates"`
+	AIEnabled             bool                `yaml:"ai_enabled"`
 	AIProvider            string              `yaml:"ai_provider"`
 	AIEndpoint            string              `yaml:"ai_endpoint"`
 	AIModel               string              `yaml:"ai_model"`
@@ -57,15 +58,32 @@ FINANCIAL DISCLAIMER WARNING:
 NOTHING PROVIDED BY THIS AI ASSISTANT CONSTITUTES BINDING FINANCIAL, INVESTMENT, LEGAL, OR TAX ADVICE. ALL RECOMMENDATIONS AND SUGGESTIONS ARE FOR INFORMATIONAL/ANALYTICAL PURPOSES ONLY AND MUST BE TAKEN WITH A GRAIN OF SALT. ALWAYS INDEPENDENTLY VERIFY RECOMMENDATIONS OR CONSULT A CERTIFIED FINANCIAL ADVISOR.`
 }
 
+const (
+	LocalEndpoint     = "http://127.0.0.1:7342/v1"
+	LocalModel        = "gemma-4-12b-it"
+	LocalContext      = 32768
+	PreviousModelFile = "Qwen_Qwen3-8B-Q4_K_M.gguf"
+)
+
+func DefaultLocalModel() AIModelConfig {
+	return AIModelConfig{
+		ID:          LocalModel,
+		Name:        "Gemma 4 12B Instruct QAT · 6.7 GB",
+		Filename:    "gemma-4-12B-it-qat-UD-Q4_K_XL.gguf",
+		SourceURL:   "https://huggingface.co/unsloth/gemma-4-12B-it-qat-GGUF/resolve/980b060c40a8539ac159e0501a3e0f66a6365af3/gemma-4-12B-it-qat-UD-Q4_K_XL.gguf",
+		Description: "4-bit instruction model with native function calling. Default for local chat.",
+	}
+}
+
 func DefaultAIModels() []AIModelConfig {
 	return []AIModelConfig{
-		// --- Recommended for M5 / tool-calling ---
+		DefaultLocalModel(),
 		{
 			ID:          "qwen3-8b",
-			Name:        "Qwen3 8B ★ Best tool calling ~5GB",
-			Filename:    "Qwen_Qwen3-8B-Q4_K_M.gguf",
+			Name:        "Qwen3 8B · 5 GB",
+			Filename:    PreviousModelFile,
 			SourceURL:   "https://huggingface.co/bartowski/Qwen_Qwen3-8B-GGUF/resolve/main/Qwen_Qwen3-8B-Q4_K_M.gguf",
-			Description: "#1 tool-calling model at the 8B size class (2025-2026 benchmarks). Native Jinja function-call template. Recommended default for M5.",
+			Description: "Smaller alternative with native tool calling.",
 		},
 		{
 			ID:          "qwen3-14b",
@@ -141,6 +159,17 @@ func DefaultAIModels() []AIModelConfig {
 	}
 }
 
+// Keep earlier installations usable until the new weights are installed.
+// YAML overrides this choice, including an explicit request to download Gemma.
+func defaultModelID() string {
+	if _, err := os.Stat("data/models/" + DefaultLocalModel().Filename); os.IsNotExist(err) {
+		if info, err := os.Stat("data/models/" + PreviousModelFile); err == nil && info.Size() == 5027784224 {
+			return "qwen3-8b"
+		}
+	}
+	return LocalModel
+}
+
 func Load(path string) (Config, error) {
 	cfg := Config{
 		Listen:                "127.0.0.1:7340",
@@ -153,10 +182,10 @@ func Load(path string) (Config, error) {
 			{Code: "IT_GOVERNMENT_BOND", Label: "Italy · government/white-list bonds", RateBPS: 1250},
 		},
 		AIProvider:     "local",
-		AIEndpoint:     "http://127.0.0.1:8080/v1",
-		AIModel:        "qwen3-8b",
+		AIEndpoint:     LocalEndpoint,
+		AIModel:        defaultModelID(),
 		AIAPIKey:       "",
-		AIContextSize:  16384,
+		AIContextSize:  LocalContext,
 		AISystemPrompt: DefaultSystemPrompt(),
 		AIModels:       DefaultAIModels(),
 	}
@@ -183,7 +212,7 @@ func Load(path string) (Config, error) {
 	}
 
 	if cfg.AIContextSize <= 0 {
-		cfg.AIContextSize = 16384
+		cfg.AIContextSize = LocalContext
 	}
 	if cfg.AISystemPrompt == "" {
 		cfg.AISystemPrompt = DefaultSystemPrompt()

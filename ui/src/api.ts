@@ -736,3 +736,21 @@ export async function reclassifyInstruments(): Promise<{ updated: number; total:
   const res = await instrumentClient.reclassifyInstruments({});
   return { updated: res.updated, total: res.total };
 }
+
+export type AIConfigResponse = {
+  provider: string;
+  endpoint: string;
+  model: string;
+  context_size: number;
+  has_api_key: boolean;
+  local_ready: boolean;
+  local_preparing?: boolean;
+  local_endpoint?: string;
+  local_model?: string;
+};
+
+export async function getAIConfig(): Promise<AIConfigResponse> {
+  const res = await fetch('/api/config/ai', { headers: getToken() ? { Authorization: `Bearer ${getToken()}` } : {} });
+  if (!res.ok) throw new Error(`getAIConfig: ${res.status}`);
+  return res.json();
+}

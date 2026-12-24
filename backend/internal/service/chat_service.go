@@ -19,6 +19,8 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/roarc0/squirrel/backend/internal/auth"
+	"github.com/roarc0/squirrel/backend/internal/config"
+	"github.com/roarc0/squirrel/backend/internal/localai"
 	"github.com/roarc0/squirrel/backend/internal/mcp"
 	"github.com/roarc0/squirrel/backend/internal/store"
 	portv1 "github.com/roarc0/squirrel/proto/gen/go/v1"
@@ -166,30 +168,6 @@ func backgroundChatContext(requestCtx context.Context) (context.Context, context
 	return context.WithTimeout(ctx, 10*time.Minute)
 }
 
-// probeServerContext tries to read the actual n_ctx from a running llama-server /props endpoint.
-// Returns 0 if not available (non-llama-server or unreachable).
-func probeServerContext(ctx context.Context, endpoint string) int {
-	base := strings.TrimSuffix(strings.TrimSuffix(endpoint, "/v1"), "/")
-	probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, base+"/props", nil)
-	if err != nil {
-		return 0
-	}
-	res, err := (&http.Client{Timeout: 2 * time.Second}).Do(req)
-	if err != nil {
-		return 0
-	}
-	defer res.Body.Close()
-	var props struct {
-		NCtx int `json:"n_ctx"`
-	}
-	if json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&props) == nil && props.NCtx > 0 {
-		return props.NCtx
-	}
-	return 0
-}
-
 func (s *Server) StreamChat(ctx context.Context, req *connect.Request[portv1.StreamChatRequest], stream *connect.ServerStream[portv1.StreamChatResponse]) error {
 	msg := req.Msg
 	sessionID := strings.TrimSpace(msg.SessionId)
@@ -274,6 +252,7 @@ func (s *Server) runBackgroundChat(job *activeChatJob, msg *portv1.StreamChatReq
 	s.configMu.RLock()
 	cfgEndpoint := strings.TrimRight(s.config.AIEndpoint, "/")
 	cfgModel := s.config.AIModel
+	managed := s.config.AIEnabled && s.config.AIProvider == "local"
 	cfgContextSize := s.config.AIContextSize
 	cfgSystemPrompt := s.config.AISystemPrompt
 	s.configMu.RUnlock()
@@ -311,7 +290,18 @@ func (s *Server) runBackgroundChat(job *activeChatJob, msg *portv1.StreamChatReq
 		return
 	}
 
-	if actualCtx := probeServerContext(ctx, endpoint); actualCtx > 0 && int32(actualCtx) < contextSize {
+	var actualCtx int
+	if (msg.Provider == "local" || msg.Provider == "") && (endpoint == config.LocalEndpoint || managed && endpoint == cfgEndpoint) {
+		server, ready := localai.Status(ctx)
+		if !ready || server.Model != model || server.Endpoint() != strings.Replace(endpoint, "://localhost:", "://127.0.0.1:", 1) {
+			job.Broadcaster.Broadcast(&portv1.StreamChatResponse{ErrorMessage: "Local model is not ready. Run just ai-start or load the selected model in AI Settings.", Done: true})
+			return
+		}
+		actualCtx = server.Context
+	} else {
+		actualCtx = localai.Probe(ctx, endpoint).Context
+	}
+	if actualCtx > 0 && int32(actualCtx) < contextSize {
 		slog.InfoContext(ctx, "Server context smaller than configured — using server limit", "server_n_ctx", actualCtx, "configured", contextSize)
 		contextSize = int32(actualCtx)
 	}

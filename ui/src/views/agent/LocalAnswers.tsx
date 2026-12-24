@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Anchor, Button, Card, Group, NativeSelect, NumberInput, SimpleGrid, Stack, Text } from '@mantine/core';
+import { IconCalendarStats, IconChartCircles, IconCoins, IconClock } from '@tabler/icons-react';
 import { summaryClient, type Account, type Holding, type Instrument, type Snapshot } from '../../api';
 import type { FundComposition } from '../../pb/v1/summary_pb.js';
 import { getHideBalancesState, localDateISO, minor, money, percent } from '../../utils/format';
@@ -14,6 +15,7 @@ const questions = {
   'PAC preview': 'How would a different monthly PAC budget change my exposure?',
   'Stale data': 'Which information is outdated?',
 };
+const icons = { 'Snapshot changes': IconCalendarStats, 'Most overlap': IconChartCircles, 'PAC preview': IconCoins, 'Stale data': IconClock };
 type Question = keyof typeof questions;
 type Portfolio = { accounts: Account[]; holdings: Holding[]; currency: string };
 
@@ -33,17 +35,19 @@ export function LocalAnswers({ accounts, holdings, currency, snapshots, instrume
     <Card component="section" aria-label="Local portfolio checks" withBorder radius="md" className="section-card"
       style={{ fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>
       <Group justify="space-between" gap="xs" mb="xs">
-        <Text fw={650} size="sm">Local portfolio checks</Text>
+        <Text fw={650} size="sm">Quick checks</Text>
         {currencies.length > 1 ? <NativeSelect aria-label="Answer currency" size="xs" data={currencies}
           value={unit} onChange={event => setSelected(event.currentTarget.value)} />
           : <Text size="xs" c="dimmed">{unit}</Text>}
       </Group>
-      <Text size="xs" c="dimmed" mb="sm">Calculated from your saved data. These checks stay out of chat and send nothing to a model.</Text>
+      <Text size="xs" c="dimmed" mb="sm">Use saved data without sending anything to a model. Available even when chat is offline.</Text>
       <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="xs">
-        {(Object.keys(questions) as Question[]).map(key => (
-          <Button size="xs" key={key} variant={question === key ? 'filled' : 'light'} aria-pressed={question === key}
-            onClick={() => setQuestion(question === key ? undefined : key)}>{key}</Button>
-        ))}
+        {(Object.keys(questions) as Question[]).map(key => {
+          const Icon = icons[key];
+          return <Button size="xs" h={40} px={6} key={key} variant={question === key ? 'light' : 'default'}
+            leftSection={<Icon size={16} />} aria-pressed={question === key}
+            onClick={() => setQuestion(question === key ? undefined : key)}>{key}</Button>;
+        })}
       </SimpleGrid>
       {question && <Stack key={unit} gap="xs" mt="md" aria-live="polite">
         <Text fw={600} size="sm">{questions[question]}</Text>

@@ -10,15 +10,13 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
-	"time"
 
 	"connectrpc.com/connect"
 
 	"github.com/roarc0/squirrel/backend/internal/config"
+	"github.com/roarc0/squirrel/backend/internal/localai"
 	portv1 "github.com/roarc0/squirrel/proto/gen/go/v1"
 )
 
@@ -197,7 +195,7 @@ func (s *Server) DownloadAIModel(ctx context.Context, req *connect.Request[portv
 	}
 
 	filename = filepath.Base(filename)
-	if !validModelFilename(filename) {
+	if !localai.ValidModelFilename(filename) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid GGUF model filename %q", filename))
 	}
 	targetPath := filepath.Join(modelsDir, filename)
@@ -393,19 +391,19 @@ func (s *Server) RestartLocalServer(ctx context.Context, req *connect.Request[po
 	}
 	requestedFilename := strings.TrimSpace(req.Msg.ModelFilename)
 	filename := filepath.Base(requestedFilename)
-	if filename != requestedFilename || !validModelFilename(filename) {
+	if filename != requestedFilename || !localai.ValidModelFilename(filename) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid GGUF model filename"))
 	}
 	contextSize := req.Msg.ContextSize
 	if contextSize <= 0 {
-		contextSize = 16384
+		contextSize = config.LocalContext
 	}
 	if contextSize > maxAIContextSize {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("AI context size is too large"))
 	}
 	port := int(req.Msg.Port)
 	if port <= 0 {
-		port = 8080
+		port = 7342
 	}
 	if port > 65535 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid server port"))
@@ -416,72 +414,20 @@ func (s *Server) RestartLocalServer(ctx context.Context, req *connect.Request[po
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("model file not found: %s", modelPath))
 	}
 
-	pidFile := filepath.Join("data", "models", "llama-server.pid")
-
-	// Kill existing llama-server via PID file.
-	if pidBytes, err := os.ReadFile(pidFile); err == nil {
-		if pid, err := strconv.Atoi(strings.TrimSpace(string(pidBytes))); err == nil {
-			command, _ := exec.CommandContext(ctx, "ps", "-p", strconv.Itoa(pid), "-o", "comm=").Output()
-			if filepath.Base(strings.TrimSpace(string(command))) == "llama-server" {
-				if proc, err := os.FindProcess(pid); err == nil {
-					_ = proc.Kill()
-				}
-			}
-		}
-		_ = os.Remove(pidFile)
-	}
-	time.Sleep(500 * time.Millisecond)
-
 	alias := strings.TrimSuffix(filename, ".gguf")
-	logPath := filepath.Join("data", "models", "llama-server.log")
-	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("open log file: %w", err))
-	}
-
-	cmd := exec.Command("llama-server",
-		"-m", modelPath,
-		"--port", strconv.Itoa(port),
-		"--host", "127.0.0.1",
-		"-ngl", "99",
-		"-c", strconv.Itoa(int(contextSize)),
-		"--alias", alias,
-		"--jinja",      // Jinja2 chat template — required for tool/function calling
-		"--flash-attn", // flash attention — faster inference and larger context on Apple Silicon
-	)
-	cmd.Stdout = logFile
-	cmd.Stderr = logFile
-	if err := cmd.Start(); err != nil {
-		_ = logFile.Close()
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("start llama-server: %w", err))
-	}
-	_ = logFile.Close()
-
-	if err := os.WriteFile(pidFile, []byte(strconv.Itoa(cmd.Process.Pid)), 0o600); err != nil {
-		slog.WarnContext(ctx, "Failed to write llama-server PID file", "err", err)
-	}
-
-	// Wait up to 10s for server to become ready.
-	endpoint := fmt.Sprintf("http://127.0.0.1:%d", port)
-	ready := false
-	for i := 0; i < 20; i++ {
-		time.Sleep(500 * time.Millisecond)
-		if n := probeServerContext(ctx, endpoint+"/v1"); n > 0 {
-			ready = true
-			slog.InfoContext(ctx, "llama-server ready", "pid", cmd.Process.Pid, "n_ctx", n, "model", filename)
+	for _, m := range s.config.AIModels {
+		if m.Filename == filename {
+			alias = m.ID
 			break
 		}
 	}
-
-	msg := fmt.Sprintf("llama-server started (PID %d) with %s, context %d", cmd.Process.Pid, filename, contextSize)
-	if !ready {
-		msg += " — server still loading, give it a few seconds"
+	server := localai.Server{Model: alias, Filename: filename, Port: port, Context: int(contextSize)}
+	if err := server.Apply(ctx, "reload"); err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
 	return connect.NewResponse(&portv1.RestartLocalServerResponse{
-		Success:    true,
-		Message:    msg,
-		Port:       int32(port),
-		ActualNCtx: contextSize,
+		Success: true, Message: fmt.Sprintf("%s ready at %s with %d tokens", alias, server.Endpoint(), contextSize),
+		Port: int32(port), ActualNCtx: contextSize,
 	}), nil
 }
 
@@ -491,16 +437,4 @@ func validateModelDownloadURL(raw string) (*url.URL, error) {
 		return nil, fmt.Errorf("invalid model download URL: %w", err)
 	}
 	return parsed, nil
-}
-
-func validModelFilename(filename string) bool {
-	if len(filename) <= len(".gguf") || len(filename) > 255 || !strings.HasSuffix(strings.ToLower(filename), ".gguf") {
-		return false
-	}
-	for _, char := range filename {
-		if (char < 'a' || char > 'z') && (char < 'A' || char > 'Z') && (char < '0' || char > '9') && char != '.' && char != '-' && char != '_' {
-			return false
-		}
-	}
-	return true
 }

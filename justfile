@@ -22,7 +22,7 @@ alias run := air
 
 air config="squirrel.yaml":
 	@test -f {{quote(config)}} || { echo "Missing config. Use just dev for a disposable database." >&2; exit 1; }
-	CGO_ENABLED=0 go run github.com/air-verse/air@v1.67.4 -- -config {{quote(config)}}
+	CGO_ENABLED=0 go run github.com/air-verse/air@v1.67.4 -build.include_file {{quote(config)}} -- -config {{quote(config)}}
 
 # Verify the running app was built from this checkout.
 check-ui port="7340":
@@ -69,65 +69,24 @@ smoke: build
 db path *args:
 	sqlite3 -readonly {{quote(path)}} {{args}}
 
-ai-setup:
-	@umask 077; mkdir -p data/models; chmod 700 data/models
-	@if ! command -v llama-server >/dev/null 2>&1; then \
-		echo "Installing llama.cpp via Homebrew..."; \
-		brew install llama.cpp; \
-	fi
-	@if [ ! -f data/models/Qwen_Qwen3-8B-Q4_K_M.gguf ]; then \
-		echo "Downloading Qwen3-8B GGUF into data/models/ (~5GB, best tool-calling model for M5)..."; \
-		curl --fail --location --proto '=https' --proto-redir '=https' --continue-at - --output data/models/Qwen_Qwen3-8B-Q4_K_M.gguf "https://huggingface.co/bartowski/Qwen_Qwen3-8B-GGUF/resolve/main/Qwen_Qwen3-8B-Q4_K_M.gguf"; \
-	else \
-		echo "Model data/models/Qwen_Qwen3-8B-Q4_K_M.gguf is ready."; \
-	fi
+# Use the same local AI settings as just run, or built-in defaults in a fresh checkout.
+ai_config := if path_exists("squirrel.yaml") == "true" { "squirrel.yaml" } else { "" }
 
-ai-start: ai-setup
-	#!/usr/bin/env bash
-	set -u
-	umask 077
-	pid="$(cat data/models/llama-server.pid 2>/dev/null || true)"
-	comm="$(ps -p "${pid:-0}" -o comm= 2>/dev/null || true)"
-	if [[ "$pid" =~ ^[0-9]+$ ]] && [ "${comm##*/}" = "llama-server" ] && kill -0 "$pid" 2>/dev/null; then
-		echo "Local AI OpenAI Server is already running on http://127.0.0.1:8080/v1 (PID $pid)"
-	else
-		rm -f data/models/llama-server.pid
-		echo "Starting Local AI OpenAI Server on http://127.0.0.1:8080/v1 (Metal GPU + flash attention)..."
-		nohup llama-server -m data/models/Qwen_Qwen3-8B-Q4_K_M.gguf --port 8080 --host 127.0.0.1 -ngl 99 -c 32768 --alias qwen3-8b --jinja --flash-attn auto > data/models/llama-server.log 2>&1 &
-		echo $! > data/models/llama-server.pid
-		echo "Local AI Server started (PID $(cat data/models/llama-server.pid)). Logs: data/models/llama-server.log"
-	fi
+[private]
+llama:
+	@if ! command -v llama-server >/dev/null 2>&1; then brew install llama.cpp; fi
+
+ai-setup config=ai_config: llama
+	@umask 077; go run ./backend/cmd/localai setup {{quote(config)}}
+
+ai-start config=ai_config: llama
+	@umask 077; go run ./backend/cmd/localai start {{quote(config)}}
 
 ai-stop:
-	#!/usr/bin/env bash
-	set -u
-	pid="$(cat data/models/llama-server.pid 2>/dev/null || true)"
-	comm="$(ps -p "${pid:-0}" -o comm= 2>/dev/null || true)"
-	if [[ "$pid" =~ ^[0-9]+$ ]] && [ "${comm##*/}" = "llama-server" ]; then
-		echo "Stopping Local AI Server (PID $pid)..."
-		kill "$pid" 2>/dev/null || true
-	else
-		echo "No managed Local AI Server process found."
-	fi
-	rm -f data/models/llama-server.pid
+	@go run ./backend/cmd/localai stop
 
 ai-status:
-	#!/usr/bin/env bash
-	pid="$(cat data/models/llama-server.pid 2>/dev/null || true)"
-	comm="$(ps -p "${pid:-0}" -o comm= 2>/dev/null || true)"
-	ollama_pid="$(cat data/models/ollama.pid 2>/dev/null || true)"
-	ollama_comm="$(ps -p "${ollama_pid:-0}" -o comm= 2>/dev/null || true)"
-	if [[ "$pid" =~ ^[0-9]+$ ]] && [ "${comm##*/}" = "llama-server" ] && kill -0 "$pid" 2>/dev/null; then
-		echo "Local AI Server status: RUNNING (PID $pid) on http://127.0.0.1:8080/v1"
-		curl -s http://127.0.0.1:8080/v1/models || true
-		echo ""
-	elif [[ "$ollama_pid" =~ ^[0-9]+$ ]] && [ "${ollama_comm##*/}" = "ollama" ] && kill -0 "$ollama_pid" 2>/dev/null; then
-		echo "Ollama status: RUNNING (PID $ollama_pid) on http://127.0.0.1:11434/v1"
-		curl -s http://127.0.0.1:11434/v1/models || true
-		echo ""
-	else
-		echo "Local AI Server status: STOPPED"
-	fi
+	@go run ./backend/cmd/localai status
 
 run-ollama:
 	#!/usr/bin/env bash
