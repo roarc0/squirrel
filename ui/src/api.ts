@@ -8,7 +8,7 @@ import { HoldingService } from './pb/v1/holding_pb.js';
 import { InstrumentService } from './pb/v1/instrument_pb.js';
 import { BacktestService } from './pb/v1/backtest_pb.js';
 import { RateService } from './pb/v1/rate_pb.js';
-import { SnapshotService } from './pb/v1/snapshot_pb.js';
+import { SnapshotService, type Snapshot as ProtoSnapshot } from './pb/v1/snapshot_pb.js';
 import { SummaryService } from './pb/v1/summary_pb.js';
 import { SystemService } from './pb/v1/system_pb.js';
 import { ProfileService } from './pb/v1/profile_pb.js';
@@ -196,6 +196,9 @@ export type Snapshot = {
   invested_minor: number;
   portfolio_minor: number;
   total_minor: number;
+  positions?: { isin: string; name: string; value_minor: number; invested_minor: number; missing_basis?: boolean }[];
+  missing_basis?: boolean;
+  aggregate_only?: boolean;
 };
 
 export type RankedInstrument = {
@@ -324,7 +327,8 @@ function protoToHolding(h: any): Holding {
 }
 
 // Convert Proto Snapshot -> UI Snapshot
-function protoToSnapshot(s: any): Snapshot {
+function protoToSnapshot(s: ProtoSnapshot | undefined): Snapshot {
+  if (!s) throw new Error('Missing snapshot in response');
   return {
     id: num(s.id),
     observed_on: s.observedOn ?? '',
@@ -333,6 +337,12 @@ function protoToSnapshot(s: any): Snapshot {
     invested_minor: num(s.investedMinor),
     portfolio_minor: num(s.portfolioMinor),
     total_minor: num(s.totalMinor),
+    positions: s.positions.map(p => ({
+      isin: p.isin, name: p.name, value_minor: num(p.valueMinor), invested_minor: num(p.investedMinor),
+      missing_basis: p.missingBasis,
+    })),
+    missing_basis: s.missingBasis,
+    aggregate_only: s.aggregateOnly,
   };
 }
 
@@ -491,7 +501,7 @@ export async function deleteHolding(id: number | bigint): Promise<void> {
 
 // Snapshots
 export async function listSnapshots(sort?: string): Promise<Snapshot[]> {
-  const res = await snapshotClient.listSnapshots({ sort });
+  const res = await snapshotClient.listSnapshots({ sort, includePositions: true });
   return (res.snapshots ?? []).map(protoToSnapshot);
 }
 

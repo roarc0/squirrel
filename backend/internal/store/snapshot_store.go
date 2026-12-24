@@ -68,27 +68,57 @@ func saveSnapshotTx(ctx context.Context, tx *sql.Tx, observedOn string, userID s
 }
 
 func (s *Store) ListSnapshots(ctx context.Context, userID string) ([]portfolio.Snapshot, error) {
-	query := `
+	return s.SnapshotHistory(ctx, userID, false)
+}
+
+func (s *Store) SnapshotHistory(ctx context.Context, userID string, includePositions bool) ([]portfolio.Snapshot, error) {
+	// Read totals and historical labels together. An ISIN can span accounts with different basis coverage.
+	rows, err := s.db.QueryContext(ctx, `
 		SELECT s.id, s.observed_on, e.currency,
+			CASE WHEN ?1 AND e.kind='holding' THEN upper(trim(e.asset_key)) END AS isin,
+			COALESCE(MIN(NULLIF(trim(e.asset_name),'')), ''),
 			SUM(CASE WHEN e.kind='cash' THEN e.value_minor ELSE 0 END),
 			SUM(CASE WHEN e.kind='holding' THEN e.invested_minor ELSE 0 END),
 			SUM(CASE WHEN e.kind='holding' THEN e.value_minor ELSE 0 END),
-			SUM(e.value_minor)
-		FROM snapshots s JOIN snapshot_entries e ON e.snapshot_id=s.id`
-	query += ` WHERE s.user_id = ?`
-	query += ` GROUP BY s.id, s.observed_on, e.currency ORDER BY s.observed_on, e.currency`
-	rows, err := s.db.QueryContext(ctx, query, userID)
+			MAX(?1 AND e.kind='holding' AND e.value_minor>0 AND e.invested_minor=0)
+		FROM snapshots s JOIN snapshot_entries e ON e.snapshot_id=s.id
+		WHERE s.user_id=?2
+		GROUP BY s.id, s.observed_on, e.currency, isin ORDER BY s.observed_on, e.currency, isin`, includePositions, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var snapshots []portfolio.Snapshot
 	for rows.Next() {
-		var snapshot portfolio.Snapshot
-		if err := rows.Scan(&snapshot.ID, &snapshot.ObservedOn, &snapshot.Currency, &snapshot.CashMinor, &snapshot.InvestedMinor, &snapshot.PortfolioMinor, &snapshot.TotalMinor); err != nil {
+		var row portfolio.Snapshot
+		var isin sql.NullString
+		var name string
+		if err := rows.Scan(&row.ID, &row.ObservedOn, &row.Currency, &isin, &name, &row.CashMinor,
+			&row.InvestedMinor, &row.PortfolioMinor, &row.MissingBasis); err != nil {
 			return nil, err
 		}
-		snapshots = append(snapshots, snapshot)
+		n := len(snapshots)
+		if n == 0 || snapshots[n-1].ID != row.ID || snapshots[n-1].Currency != row.Currency {
+			snapshots = append(snapshots, portfolio.Snapshot{ID: row.ID, ObservedOn: row.ObservedOn, Currency: row.Currency})
+		}
+		snap := &snapshots[len(snapshots)-1]
+		snap.CashMinor += row.CashMinor
+		snap.InvestedMinor += row.InvestedMinor
+		snap.PortfolioMinor += row.PortfolioMinor
+		snap.TotalMinor += row.CashMinor + row.PortfolioMinor
+		snap.MissingBasis = snap.MissingBasis || row.MissingBasis
+		if !isin.Valid || snap.AggregateOnly {
+			continue
+		}
+		if !portfolio.ValidISIN(isin.String) {
+			snap.AggregateOnly = true
+			snap.Positions = nil
+			continue
+		}
+		snap.Positions = append(snap.Positions, portfolio.SnapshotPosition{
+			ISIN: isin.String, Name: name, ValueMinor: row.PortfolioMinor,
+			InvestedMinor: row.InvestedMinor, MissingBasis: row.MissingBasis,
+		})
 	}
 	return snapshots, rows.Err()
 }

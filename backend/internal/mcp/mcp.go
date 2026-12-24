@@ -89,6 +89,14 @@ func (h *Handler) ExecuteTool(ctx context.Context, name string, args map[string]
 	if !ok {
 		return "", fmt.Errorf("unknown MCP tool %q", name)
 	}
+	// Historical position detail belongs to the interactive portfolio view.
+	if name == "list_snapshots" {
+		for key := range args {
+			if key != "sort" {
+				return "", fmt.Errorf("snapshot tool only supports totals")
+			}
+		}
+	}
 	if fn, isCustom := h.customHandlers[name]; isCustom {
 		return fn(ctx, args)
 	}

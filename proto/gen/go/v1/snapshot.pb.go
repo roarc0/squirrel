@@ -37,7 +37,13 @@ type Snapshot struct {
 	// Total portfolio investments market value in minor units (cents).
 	PortfolioMinor int64 `protobuf:"varint,6,opt,name=portfolio_minor,json=portfolioMinor,proto3" json:"portfolio_minor,omitempty"`
 	// Total net worth (cash + portfolio market value) in minor units (cents).
-	TotalMinor    int64 `protobuf:"varint,7,opt,name=total_minor,json=totalMinor,proto3" json:"total_minor,omitempty"`
+	TotalMinor int64 `protobuf:"varint,7,opt,name=total_minor,json=totalMinor,proto3" json:"total_minor,omitempty"`
+	// Opt-in detail grouped by ISIN across accounts in this currency.
+	Positions []*SnapshotPosition `protobuf:"bytes,8,rep,name=positions,proto3" json:"positions,omitempty"`
+	// A positive holding had no recorded invested capital.
+	MissingBasis bool `protobuf:"varint,9,opt,name=missing_basis,json=missingBasis,proto3" json:"missing_basis,omitempty"`
+	// Manual corrections or unidentified holdings preclude a reliable breakdown.
+	AggregateOnly bool `protobuf:"varint,10,opt,name=aggregate_only,json=aggregateOnly,proto3" json:"aggregate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -121,16 +127,115 @@ func (x *Snapshot) GetTotalMinor() int64 {
 	return 0
 }
 
-type ListSnapshotsRequest struct {
+func (x *Snapshot) GetPositions() []*SnapshotPosition {
+	if x != nil {
+		return x.Positions
+	}
+	return nil
+}
+
+func (x *Snapshot) GetMissingBasis() bool {
+	if x != nil {
+		return x.MissingBasis
+	}
+	return false
+}
+
+func (x *Snapshot) GetAggregateOnly() bool {
+	if x != nil {
+		return x.AggregateOnly
+	}
+	return false
+}
+
+type SnapshotPosition struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Sort          *string                `protobuf:"bytes,1,opt,name=sort,proto3,oneof" json:"sort,omitempty"`
+	Isin          string                 `protobuf:"bytes,1,opt,name=isin,proto3" json:"isin,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	ValueMinor    int64                  `protobuf:"varint,3,opt,name=value_minor,json=valueMinor,proto3" json:"value_minor,omitempty"`
+	InvestedMinor int64                  `protobuf:"varint,4,opt,name=invested_minor,json=investedMinor,proto3" json:"invested_minor,omitempty"`
+	// True if any account in this group lacked a basis for a positive value.
+	MissingBasis  bool `protobuf:"varint,5,opt,name=missing_basis,json=missingBasis,proto3" json:"missing_basis,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
+func (x *SnapshotPosition) Reset() {
+	*x = SnapshotPosition{}
+	mi := &file_v1_snapshot_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SnapshotPosition) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SnapshotPosition) ProtoMessage() {}
+
+func (x *SnapshotPosition) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_snapshot_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SnapshotPosition.ProtoReflect.Descriptor instead.
+func (*SnapshotPosition) Descriptor() ([]byte, []int) {
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *SnapshotPosition) GetIsin() string {
+	if x != nil {
+		return x.Isin
+	}
+	return ""
+}
+
+func (x *SnapshotPosition) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *SnapshotPosition) GetValueMinor() int64 {
+	if x != nil {
+		return x.ValueMinor
+	}
+	return 0
+}
+
+func (x *SnapshotPosition) GetInvestedMinor() int64 {
+	if x != nil {
+		return x.InvestedMinor
+	}
+	return 0
+}
+
+func (x *SnapshotPosition) GetMissingBasis() bool {
+	if x != nil {
+		return x.MissingBasis
+	}
+	return false
+}
+
+type ListSnapshotsRequest struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Sort             *string                `protobuf:"bytes,1,opt,name=sort,proto3,oneof" json:"sort,omitempty"`
+	IncludePositions *bool                  `protobuf:"varint,2,opt,name=include_positions,json=includePositions,proto3,oneof" json:"include_positions,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
 func (x *ListSnapshotsRequest) Reset() {
 	*x = ListSnapshotsRequest{}
-	mi := &file_v1_snapshot_proto_msgTypes[1]
+	mi := &file_v1_snapshot_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -142,7 +247,7 @@ func (x *ListSnapshotsRequest) String() string {
 func (*ListSnapshotsRequest) ProtoMessage() {}
 
 func (x *ListSnapshotsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_snapshot_proto_msgTypes[1]
+	mi := &file_v1_snapshot_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -155,7 +260,7 @@ func (x *ListSnapshotsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSnapshotsRequest.ProtoReflect.Descriptor instead.
 func (*ListSnapshotsRequest) Descriptor() ([]byte, []int) {
-	return file_v1_snapshot_proto_rawDescGZIP(), []int{1}
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ListSnapshotsRequest) GetSort() string {
@@ -163,6 +268,13 @@ func (x *ListSnapshotsRequest) GetSort() string {
 		return *x.Sort
 	}
 	return ""
+}
+
+func (x *ListSnapshotsRequest) GetIncludePositions() bool {
+	if x != nil && x.IncludePositions != nil {
+		return *x.IncludePositions
+	}
+	return false
 }
 
 type ListSnapshotsResponse struct {
@@ -174,7 +286,7 @@ type ListSnapshotsResponse struct {
 
 func (x *ListSnapshotsResponse) Reset() {
 	*x = ListSnapshotsResponse{}
-	mi := &file_v1_snapshot_proto_msgTypes[2]
+	mi := &file_v1_snapshot_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -186,7 +298,7 @@ func (x *ListSnapshotsResponse) String() string {
 func (*ListSnapshotsResponse) ProtoMessage() {}
 
 func (x *ListSnapshotsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_snapshot_proto_msgTypes[2]
+	mi := &file_v1_snapshot_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -199,7 +311,7 @@ func (x *ListSnapshotsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSnapshotsResponse.ProtoReflect.Descriptor instead.
 func (*ListSnapshotsResponse) Descriptor() ([]byte, []int) {
-	return file_v1_snapshot_proto_rawDescGZIP(), []int{2}
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ListSnapshotsResponse) GetSnapshots() []*Snapshot {
@@ -220,7 +332,7 @@ type CreateSnapshotRequest struct {
 
 func (x *CreateSnapshotRequest) Reset() {
 	*x = CreateSnapshotRequest{}
-	mi := &file_v1_snapshot_proto_msgTypes[3]
+	mi := &file_v1_snapshot_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -232,7 +344,7 @@ func (x *CreateSnapshotRequest) String() string {
 func (*CreateSnapshotRequest) ProtoMessage() {}
 
 func (x *CreateSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_snapshot_proto_msgTypes[3]
+	mi := &file_v1_snapshot_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -245,7 +357,7 @@ func (x *CreateSnapshotRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*CreateSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_v1_snapshot_proto_rawDescGZIP(), []int{3}
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CreateSnapshotRequest) GetReplaceId() int64 {
@@ -270,7 +382,7 @@ type CreateSnapshotResponse struct {
 
 func (x *CreateSnapshotResponse) Reset() {
 	*x = CreateSnapshotResponse{}
-	mi := &file_v1_snapshot_proto_msgTypes[4]
+	mi := &file_v1_snapshot_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -282,7 +394,7 @@ func (x *CreateSnapshotResponse) String() string {
 func (*CreateSnapshotResponse) ProtoMessage() {}
 
 func (x *CreateSnapshotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_snapshot_proto_msgTypes[4]
+	mi := &file_v1_snapshot_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -295,7 +407,7 @@ func (x *CreateSnapshotResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSnapshotResponse.ProtoReflect.Descriptor instead.
 func (*CreateSnapshotResponse) Descriptor() ([]byte, []int) {
-	return file_v1_snapshot_proto_rawDescGZIP(), []int{4}
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{5}
 }
 
 type UpdateSnapshotRequest struct {
@@ -312,7 +424,7 @@ type UpdateSnapshotRequest struct {
 
 func (x *UpdateSnapshotRequest) Reset() {
 	*x = UpdateSnapshotRequest{}
-	mi := &file_v1_snapshot_proto_msgTypes[5]
+	mi := &file_v1_snapshot_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -324,7 +436,7 @@ func (x *UpdateSnapshotRequest) String() string {
 func (*UpdateSnapshotRequest) ProtoMessage() {}
 
 func (x *UpdateSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_snapshot_proto_msgTypes[5]
+	mi := &file_v1_snapshot_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -337,7 +449,7 @@ func (x *UpdateSnapshotRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_v1_snapshot_proto_rawDescGZIP(), []int{5}
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *UpdateSnapshotRequest) GetId() int64 {
@@ -391,7 +503,7 @@ type UpdateSnapshotResponse struct {
 
 func (x *UpdateSnapshotResponse) Reset() {
 	*x = UpdateSnapshotResponse{}
-	mi := &file_v1_snapshot_proto_msgTypes[6]
+	mi := &file_v1_snapshot_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -403,7 +515,7 @@ func (x *UpdateSnapshotResponse) String() string {
 func (*UpdateSnapshotResponse) ProtoMessage() {}
 
 func (x *UpdateSnapshotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_snapshot_proto_msgTypes[6]
+	mi := &file_v1_snapshot_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -416,7 +528,7 @@ func (x *UpdateSnapshotResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSnapshotResponse.ProtoReflect.Descriptor instead.
 func (*UpdateSnapshotResponse) Descriptor() ([]byte, []int) {
-	return file_v1_snapshot_proto_rawDescGZIP(), []int{6}
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *UpdateSnapshotResponse) GetSnapshot() *Snapshot {
@@ -436,7 +548,7 @@ type DeleteSnapshotRequest struct {
 
 func (x *DeleteSnapshotRequest) Reset() {
 	*x = DeleteSnapshotRequest{}
-	mi := &file_v1_snapshot_proto_msgTypes[7]
+	mi := &file_v1_snapshot_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -448,7 +560,7 @@ func (x *DeleteSnapshotRequest) String() string {
 func (*DeleteSnapshotRequest) ProtoMessage() {}
 
 func (x *DeleteSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_snapshot_proto_msgTypes[7]
+	mi := &file_v1_snapshot_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -461,7 +573,7 @@ func (x *DeleteSnapshotRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_v1_snapshot_proto_rawDescGZIP(), []int{7}
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *DeleteSnapshotRequest) GetAllCurrencies() bool {
@@ -486,7 +598,7 @@ type DeleteSnapshotResponse struct {
 
 func (x *DeleteSnapshotResponse) Reset() {
 	*x = DeleteSnapshotResponse{}
-	mi := &file_v1_snapshot_proto_msgTypes[8]
+	mi := &file_v1_snapshot_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -498,7 +610,7 @@ func (x *DeleteSnapshotResponse) String() string {
 func (*DeleteSnapshotResponse) ProtoMessage() {}
 
 func (x *DeleteSnapshotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_snapshot_proto_msgTypes[8]
+	mi := &file_v1_snapshot_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -511,7 +623,7 @@ func (x *DeleteSnapshotResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSnapshotResponse.ProtoReflect.Descriptor instead.
 func (*DeleteSnapshotResponse) Descriptor() ([]byte, []int) {
-	return file_v1_snapshot_proto_rawDescGZIP(), []int{8}
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{9}
 }
 
 type AccountCashUpdate struct {
@@ -528,7 +640,7 @@ type AccountCashUpdate struct {
 
 func (x *AccountCashUpdate) Reset() {
 	*x = AccountCashUpdate{}
-	mi := &file_v1_snapshot_proto_msgTypes[9]
+	mi := &file_v1_snapshot_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -540,7 +652,7 @@ func (x *AccountCashUpdate) String() string {
 func (*AccountCashUpdate) ProtoMessage() {}
 
 func (x *AccountCashUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_snapshot_proto_msgTypes[9]
+	mi := &file_v1_snapshot_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -553,7 +665,7 @@ func (x *AccountCashUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccountCashUpdate.ProtoReflect.Descriptor instead.
 func (*AccountCashUpdate) Descriptor() ([]byte, []int) {
-	return file_v1_snapshot_proto_rawDescGZIP(), []int{9}
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *AccountCashUpdate) GetAccountId() int64 {
@@ -610,7 +722,7 @@ type HoldingValueUpdate struct {
 
 func (x *HoldingValueUpdate) Reset() {
 	*x = HoldingValueUpdate{}
-	mi := &file_v1_snapshot_proto_msgTypes[10]
+	mi := &file_v1_snapshot_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -622,7 +734,7 @@ func (x *HoldingValueUpdate) String() string {
 func (*HoldingValueUpdate) ProtoMessage() {}
 
 func (x *HoldingValueUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_snapshot_proto_msgTypes[10]
+	mi := &file_v1_snapshot_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -635,7 +747,7 @@ func (x *HoldingValueUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HoldingValueUpdate.ProtoReflect.Descriptor instead.
 func (*HoldingValueUpdate) Descriptor() ([]byte, []int) {
-	return file_v1_snapshot_proto_rawDescGZIP(), []int{10}
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *HoldingValueUpdate) GetHoldingId() int64 {
@@ -716,7 +828,7 @@ type HoldingAddition struct {
 
 func (x *HoldingAddition) Reset() {
 	*x = HoldingAddition{}
-	mi := &file_v1_snapshot_proto_msgTypes[11]
+	mi := &file_v1_snapshot_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -728,7 +840,7 @@ func (x *HoldingAddition) String() string {
 func (*HoldingAddition) ProtoMessage() {}
 
 func (x *HoldingAddition) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_snapshot_proto_msgTypes[11]
+	mi := &file_v1_snapshot_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -741,7 +853,7 @@ func (x *HoldingAddition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HoldingAddition.ProtoReflect.Descriptor instead.
 func (*HoldingAddition) Descriptor() ([]byte, []int) {
-	return file_v1_snapshot_proto_rawDescGZIP(), []int{11}
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *HoldingAddition) GetAccountId() int64 {
@@ -805,7 +917,7 @@ type HoldingAction struct {
 
 func (x *HoldingAction) Reset() {
 	*x = HoldingAction{}
-	mi := &file_v1_snapshot_proto_msgTypes[12]
+	mi := &file_v1_snapshot_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -817,7 +929,7 @@ func (x *HoldingAction) String() string {
 func (*HoldingAction) ProtoMessage() {}
 
 func (x *HoldingAction) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_snapshot_proto_msgTypes[12]
+	mi := &file_v1_snapshot_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -830,7 +942,7 @@ func (x *HoldingAction) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HoldingAction.ProtoReflect.Descriptor instead.
 func (*HoldingAction) Descriptor() ([]byte, []int) {
-	return file_v1_snapshot_proto_rawDescGZIP(), []int{12}
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *HoldingAction) GetHoldingId() int64 {
@@ -911,7 +1023,7 @@ type UpdateSituationRequest struct {
 
 func (x *UpdateSituationRequest) Reset() {
 	*x = UpdateSituationRequest{}
-	mi := &file_v1_snapshot_proto_msgTypes[13]
+	mi := &file_v1_snapshot_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -923,7 +1035,7 @@ func (x *UpdateSituationRequest) String() string {
 func (*UpdateSituationRequest) ProtoMessage() {}
 
 func (x *UpdateSituationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_snapshot_proto_msgTypes[13]
+	mi := &file_v1_snapshot_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -936,7 +1048,7 @@ func (x *UpdateSituationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSituationRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSituationRequest) Descriptor() ([]byte, []int) {
-	return file_v1_snapshot_proto_rawDescGZIP(), []int{13}
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *UpdateSituationRequest) GetReplaceId() int64 {
@@ -997,7 +1109,7 @@ type UpdateSituationResponse struct {
 
 func (x *UpdateSituationResponse) Reset() {
 	*x = UpdateSituationResponse{}
-	mi := &file_v1_snapshot_proto_msgTypes[14]
+	mi := &file_v1_snapshot_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1009,7 +1121,7 @@ func (x *UpdateSituationResponse) String() string {
 func (*UpdateSituationResponse) ProtoMessage() {}
 
 func (x *UpdateSituationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_snapshot_proto_msgTypes[14]
+	mi := &file_v1_snapshot_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1022,7 +1134,7 @@ func (x *UpdateSituationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSituationResponse.ProtoReflect.Descriptor instead.
 func (*UpdateSituationResponse) Descriptor() ([]byte, []int) {
-	return file_v1_snapshot_proto_rawDescGZIP(), []int{14}
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *UpdateSituationResponse) GetSnapshotSaved() bool {
@@ -1036,7 +1148,7 @@ var File_v1_snapshot_proto protoreflect.FileDescriptor
 
 const file_v1_snapshot_proto_rawDesc = "" +
 	"\n" +
-	"\x11v1/snapshot.proto\x12\x02v1\"\xe7\x01\n" +
+	"\x11v1/snapshot.proto\x12\x02v1\"\xe7\x02\n" +
 	"\bSnapshot\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1f\n" +
 	"\vobserved_on\x18\x02 \x01(\tR\n" +
@@ -1047,10 +1159,23 @@ const file_v1_snapshot_proto_rawDesc = "" +
 	"\x0einvested_minor\x18\x05 \x01(\x03R\rinvestedMinor\x12'\n" +
 	"\x0fportfolio_minor\x18\x06 \x01(\x03R\x0eportfolioMinor\x12\x1f\n" +
 	"\vtotal_minor\x18\a \x01(\x03R\n" +
-	"totalMinor\"8\n" +
+	"totalMinor\x122\n" +
+	"\tpositions\x18\b \x03(\v2\x14.v1.SnapshotPositionR\tpositions\x12#\n" +
+	"\rmissing_basis\x18\t \x01(\bR\fmissingBasis\x12%\n" +
+	"\x0eaggregate_only\x18\n" +
+	" \x01(\bR\raggregateOnly\"\xa7\x01\n" +
+	"\x10SnapshotPosition\x12\x12\n" +
+	"\x04isin\x18\x01 \x01(\tR\x04isin\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1f\n" +
+	"\vvalue_minor\x18\x03 \x01(\x03R\n" +
+	"valueMinor\x12%\n" +
+	"\x0einvested_minor\x18\x04 \x01(\x03R\rinvestedMinor\x12#\n" +
+	"\rmissing_basis\x18\x05 \x01(\bR\fmissingBasis\"\x80\x01\n" +
 	"\x14ListSnapshotsRequest\x12\x17\n" +
-	"\x04sort\x18\x01 \x01(\tH\x00R\x04sort\x88\x01\x01B\a\n" +
-	"\x05_sort\"C\n" +
+	"\x04sort\x18\x01 \x01(\tH\x00R\x04sort\x88\x01\x01\x120\n" +
+	"\x11include_positions\x18\x02 \x01(\bH\x01R\x10includePositions\x88\x01\x01B\a\n" +
+	"\x05_sortB\x14\n" +
+	"\x12_include_positions\"C\n" +
 	"\x15ListSnapshotsResponse\x12*\n" +
 	"\tsnapshots\x18\x01 \x03(\v2\f.v1.SnapshotR\tsnapshots\"W\n" +
 	"\x15CreateSnapshotRequest\x12\x1d\n" +
@@ -1156,46 +1281,48 @@ func file_v1_snapshot_proto_rawDescGZIP() []byte {
 	return file_v1_snapshot_proto_rawDescData
 }
 
-var file_v1_snapshot_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_v1_snapshot_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_v1_snapshot_proto_goTypes = []any{
 	(*Snapshot)(nil),                // 0: v1.Snapshot
-	(*ListSnapshotsRequest)(nil),    // 1: v1.ListSnapshotsRequest
-	(*ListSnapshotsResponse)(nil),   // 2: v1.ListSnapshotsResponse
-	(*CreateSnapshotRequest)(nil),   // 3: v1.CreateSnapshotRequest
-	(*CreateSnapshotResponse)(nil),  // 4: v1.CreateSnapshotResponse
-	(*UpdateSnapshotRequest)(nil),   // 5: v1.UpdateSnapshotRequest
-	(*UpdateSnapshotResponse)(nil),  // 6: v1.UpdateSnapshotResponse
-	(*DeleteSnapshotRequest)(nil),   // 7: v1.DeleteSnapshotRequest
-	(*DeleteSnapshotResponse)(nil),  // 8: v1.DeleteSnapshotResponse
-	(*AccountCashUpdate)(nil),       // 9: v1.AccountCashUpdate
-	(*HoldingValueUpdate)(nil),      // 10: v1.HoldingValueUpdate
-	(*HoldingAddition)(nil),         // 11: v1.HoldingAddition
-	(*HoldingAction)(nil),           // 12: v1.HoldingAction
-	(*UpdateSituationRequest)(nil),  // 13: v1.UpdateSituationRequest
-	(*UpdateSituationResponse)(nil), // 14: v1.UpdateSituationResponse
+	(*SnapshotPosition)(nil),        // 1: v1.SnapshotPosition
+	(*ListSnapshotsRequest)(nil),    // 2: v1.ListSnapshotsRequest
+	(*ListSnapshotsResponse)(nil),   // 3: v1.ListSnapshotsResponse
+	(*CreateSnapshotRequest)(nil),   // 4: v1.CreateSnapshotRequest
+	(*CreateSnapshotResponse)(nil),  // 5: v1.CreateSnapshotResponse
+	(*UpdateSnapshotRequest)(nil),   // 6: v1.UpdateSnapshotRequest
+	(*UpdateSnapshotResponse)(nil),  // 7: v1.UpdateSnapshotResponse
+	(*DeleteSnapshotRequest)(nil),   // 8: v1.DeleteSnapshotRequest
+	(*DeleteSnapshotResponse)(nil),  // 9: v1.DeleteSnapshotResponse
+	(*AccountCashUpdate)(nil),       // 10: v1.AccountCashUpdate
+	(*HoldingValueUpdate)(nil),      // 11: v1.HoldingValueUpdate
+	(*HoldingAddition)(nil),         // 12: v1.HoldingAddition
+	(*HoldingAction)(nil),           // 13: v1.HoldingAction
+	(*UpdateSituationRequest)(nil),  // 14: v1.UpdateSituationRequest
+	(*UpdateSituationResponse)(nil), // 15: v1.UpdateSituationResponse
 }
 var file_v1_snapshot_proto_depIdxs = []int32{
-	0,  // 0: v1.ListSnapshotsResponse.snapshots:type_name -> v1.Snapshot
-	0,  // 1: v1.UpdateSnapshotResponse.snapshot:type_name -> v1.Snapshot
-	9,  // 2: v1.UpdateSituationRequest.account_updates:type_name -> v1.AccountCashUpdate
-	10, // 3: v1.UpdateSituationRequest.holding_updates:type_name -> v1.HoldingValueUpdate
-	11, // 4: v1.UpdateSituationRequest.additions:type_name -> v1.HoldingAddition
-	12, // 5: v1.UpdateSituationRequest.actions:type_name -> v1.HoldingAction
-	1,  // 6: v1.SnapshotService.ListSnapshots:input_type -> v1.ListSnapshotsRequest
-	3,  // 7: v1.SnapshotService.CreateSnapshot:input_type -> v1.CreateSnapshotRequest
-	5,  // 8: v1.SnapshotService.UpdateSnapshot:input_type -> v1.UpdateSnapshotRequest
-	7,  // 9: v1.SnapshotService.DeleteSnapshot:input_type -> v1.DeleteSnapshotRequest
-	13, // 10: v1.SnapshotService.UpdateSituation:input_type -> v1.UpdateSituationRequest
-	2,  // 11: v1.SnapshotService.ListSnapshots:output_type -> v1.ListSnapshotsResponse
-	4,  // 12: v1.SnapshotService.CreateSnapshot:output_type -> v1.CreateSnapshotResponse
-	6,  // 13: v1.SnapshotService.UpdateSnapshot:output_type -> v1.UpdateSnapshotResponse
-	8,  // 14: v1.SnapshotService.DeleteSnapshot:output_type -> v1.DeleteSnapshotResponse
-	14, // 15: v1.SnapshotService.UpdateSituation:output_type -> v1.UpdateSituationResponse
-	11, // [11:16] is the sub-list for method output_type
-	6,  // [6:11] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	1,  // 0: v1.Snapshot.positions:type_name -> v1.SnapshotPosition
+	0,  // 1: v1.ListSnapshotsResponse.snapshots:type_name -> v1.Snapshot
+	0,  // 2: v1.UpdateSnapshotResponse.snapshot:type_name -> v1.Snapshot
+	10, // 3: v1.UpdateSituationRequest.account_updates:type_name -> v1.AccountCashUpdate
+	11, // 4: v1.UpdateSituationRequest.holding_updates:type_name -> v1.HoldingValueUpdate
+	12, // 5: v1.UpdateSituationRequest.additions:type_name -> v1.HoldingAddition
+	13, // 6: v1.UpdateSituationRequest.actions:type_name -> v1.HoldingAction
+	2,  // 7: v1.SnapshotService.ListSnapshots:input_type -> v1.ListSnapshotsRequest
+	4,  // 8: v1.SnapshotService.CreateSnapshot:input_type -> v1.CreateSnapshotRequest
+	6,  // 9: v1.SnapshotService.UpdateSnapshot:input_type -> v1.UpdateSnapshotRequest
+	8,  // 10: v1.SnapshotService.DeleteSnapshot:input_type -> v1.DeleteSnapshotRequest
+	14, // 11: v1.SnapshotService.UpdateSituation:input_type -> v1.UpdateSituationRequest
+	3,  // 12: v1.SnapshotService.ListSnapshots:output_type -> v1.ListSnapshotsResponse
+	5,  // 13: v1.SnapshotService.CreateSnapshot:output_type -> v1.CreateSnapshotResponse
+	7,  // 14: v1.SnapshotService.UpdateSnapshot:output_type -> v1.UpdateSnapshotResponse
+	9,  // 15: v1.SnapshotService.DeleteSnapshot:output_type -> v1.DeleteSnapshotResponse
+	15, // 16: v1.SnapshotService.UpdateSituation:output_type -> v1.UpdateSituationResponse
+	12, // [12:17] is the sub-list for method output_type
+	7,  // [7:12] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_v1_snapshot_proto_init() }
@@ -1203,17 +1330,17 @@ func file_v1_snapshot_proto_init() {
 	if File_v1_snapshot_proto != nil {
 		return
 	}
-	file_v1_snapshot_proto_msgTypes[1].OneofWrappers = []any{}
-	file_v1_snapshot_proto_msgTypes[9].OneofWrappers = []any{}
+	file_v1_snapshot_proto_msgTypes[2].OneofWrappers = []any{}
 	file_v1_snapshot_proto_msgTypes[10].OneofWrappers = []any{}
-	file_v1_snapshot_proto_msgTypes[13].OneofWrappers = []any{}
+	file_v1_snapshot_proto_msgTypes[11].OneofWrappers = []any{}
+	file_v1_snapshot_proto_msgTypes[14].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_v1_snapshot_proto_rawDesc), len(file_v1_snapshot_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -7,13 +7,24 @@ import (
 )
 
 type Snapshot struct {
-	ID             int64  `json:"id"`
-	ObservedOn     string `json:"observed_on"`
-	Currency       string `json:"currency"`
-	CashMinor      int64  `json:"cash_minor"`
-	InvestedMinor  int64  `json:"invested_minor"`
-	PortfolioMinor int64  `json:"portfolio_minor"`
-	TotalMinor     int64  `json:"total_minor"`
+	ID             int64              `json:"id"`
+	ObservedOn     string             `json:"observed_on"`
+	Currency       string             `json:"currency"`
+	CashMinor      int64              `json:"cash_minor"`
+	InvestedMinor  int64              `json:"invested_minor"`
+	PortfolioMinor int64              `json:"portfolio_minor"`
+	TotalMinor     int64              `json:"total_minor"`
+	Positions      []SnapshotPosition `json:"positions,omitempty"`
+	MissingBasis   bool               `json:"missing_basis,omitempty"`
+	AggregateOnly  bool               `json:"aggregate_only,omitempty"`
+}
+
+type SnapshotPosition struct {
+	ISIN          string `json:"isin"`
+	Name          string `json:"name"`
+	ValueMinor    int64  `json:"value_minor"`
+	InvestedMinor int64  `json:"invested_minor"`
+	MissingBasis  bool   `json:"missing_basis,omitempty"`
 }
 
 func ValidateSnapshot(snapshot Snapshot) error {

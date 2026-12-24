@@ -53,13 +53,17 @@ func TestModelSearchDeniedAndResumeOnly(t *testing.T) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		switch calls.Add(1) {
 		case 1:
-			for _, name := range []string{"web_search", "lookup_instrument", "list_accounts", "get_profile", "search_instruments", "list_holdings"} {
+			for _, name := range []string{"web_search", "lookup_instrument", "list_accounts", "get_profile", "search_instruments", "list_holdings", "includePositions"} {
 				if strings.Contains(string(body), name) {
 					t.Errorf("advertised %s", name)
 				}
 			}
 			fmt.Fprintln(w, `data: {"choices":[{"delta":{"tool_calls":[{"id":"test","index":0,"function":{"name":"web_search","arguments":"{}"}}]}}]}`)
+			fmt.Fprintln(w, `data: {"choices":[{"delta":{"tool_calls":[{"id":"history","index":1,"function":{"name":"list_snapshots","arguments":"{\"include_positions\":true}"}}]}}]}`)
 		case 2:
+			if !strings.Contains(string(body), "snapshot tool only supports totals") {
+				t.Error("model gained access to historical positions")
+			}
 			if !strings.Contains(string(body), "tool not enabled") {
 				t.Error("unadvertised tool executed")
 			}

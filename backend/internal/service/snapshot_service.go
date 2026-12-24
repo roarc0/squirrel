@@ -15,7 +15,7 @@ import (
 )
 
 func (s *Server) ListSnapshots(ctx context.Context, req *connect.Request[portv1.ListSnapshotsRequest]) (*connect.Response[portv1.ListSnapshotsResponse], error) {
-	snapshots, err := s.store.ListSnapshots(ctx, auth.UserIDOrEmpty(ctx))
+	snapshots, err := s.store.SnapshotHistory(ctx, auth.UserIDOrEmpty(ctx), req.Msg.GetIncludePositions())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}

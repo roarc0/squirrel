@@ -6,28 +6,21 @@ import (
 )
 
 func snapshotToProto(s portfolio.Snapshot) *portv1.Snapshot {
-	return &portv1.Snapshot{
-		Id:            s.ID,
-		ObservedOn:    s.ObservedOn,
-		Currency:      s.Currency,
-		CashMinor:     s.CashMinor,
-		InvestedMinor: s.InvestedMinor,
+	out := &portv1.Snapshot{
+		Id:             s.ID,
+		ObservedOn:     s.ObservedOn,
+		Currency:       s.Currency,
+		CashMinor:      s.CashMinor,
+		InvestedMinor:  s.InvestedMinor,
 		PortfolioMinor: s.PortfolioMinor,
-		TotalMinor:    s.TotalMinor,
+		TotalMinor:     s.TotalMinor,
+		MissingBasis:   s.MissingBasis,
+		AggregateOnly:  s.AggregateOnly,
 	}
-}
-
-func snapshotFromProto(p *portv1.Snapshot) portfolio.Snapshot {
-	if p == nil {
-		return portfolio.Snapshot{}
+	for _, p := range s.Positions {
+		out.Positions = append(out.Positions, &portv1.SnapshotPosition{
+			Isin: p.ISIN, Name: p.Name, ValueMinor: p.ValueMinor, InvestedMinor: p.InvestedMinor, MissingBasis: p.MissingBasis,
+		})
 	}
-	return portfolio.Snapshot{
-		ID:             p.Id,
-		ObservedOn:     p.ObservedOn,
-		Currency:       p.Currency,
-		CashMinor:      p.CashMinor,
-		InvestedMinor:  p.InvestedMinor,
-		PortfolioMinor: p.PortfolioMinor,
-		TotalMinor:     p.TotalMinor,
-	}
+	return out
 }

@@ -178,3 +178,65 @@ func TestReconcileHoldingsWithSnapshot(t *testing.T) {
 		t.Fatalf("shared instrument changed: %+v %v", current, err)
 	}
 }
+
+func TestSnapshotPositionHistory(t *testing.T) {
+	db, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	_, err = db.DB().Exec(`
+		INSERT INTO snapshots(id,user_id,observed_on,created_at) VALUES
+			(1,'owner','2025-01-01',''), (2,'owner','2025-02-01',''), (3,'other','2025-01-01','');
+		INSERT INTO snapshot_entries(snapshot_id,account_name,currency,kind,asset_key,asset_name,invested_minor,value_minor,tax_bps) VALUES
+			(1,'A','EUR','cash','','Cash',0,50,0),
+			(1,'A','EUR','holding','IE00B4L5Y983','Original',200,300,0),
+			(1,'B','EUR','holding','ie00b4l5y983','Original',0,100,0),
+			(1,'A','EUR','holding','IE00B579F325','Zero',0,0,0),
+			(1,'C','USD','holding','IE00B4L5Y983','Original',900,800,0),
+			(2,'A','EUR','cash','','Cash',0,10,0),
+			(2,'Manual correction','USD','holding','manual','Investments',70,60,0),
+			(2,'B','CHF','holding','IE00B579F325','Known',0,50,0),
+			(2,'B','CHF','holding','','Missing',10,20,0),
+			(3,'Other','EUR','holding','IE00B4L5Y983','Other',2000,3000,0);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	srv := &Server{store: db}
+	ctx := auth.WithUser(t.Context(), auth.User{GoogleID: "owner"})
+	list := func(include *bool) []*portv1.Snapshot {
+		t.Helper()
+		res, err := srv.ListSnapshots(ctx, connect.NewRequest(&portv1.ListSnapshotsRequest{Sort: proto.String("date:asc"), IncludePositions: include}))
+		if err != nil || len(res.Msg.Snapshots) != 5 {
+			t.Fatalf("snapshot scope: %v %v", res, err)
+		}
+		return res.Msg.Snapshots
+	}
+	summary := list(nil)
+	detail := list(proto.Bool(true))
+	for i, row := range detail {
+		original := proto.CloneOf(row)
+		original.Positions, original.AggregateOnly, original.MissingBasis = nil, false, false
+		if !proto.Equal(summary[i], original) {
+			t.Fatalf("summary contract changed: %v %v", summary[i], original)
+		}
+	}
+	eur, usd := detail[0], detail[1]
+	if eur.Currency != "EUR" || !eur.MissingBasis || eur.AggregateOnly || len(eur.Positions) != 2 || eur.TotalMinor != 450 || eur.InvestedMinor != 200 {
+		t.Fatalf("wrong EUR snapshot: %v", eur)
+	}
+	if !proto.Equal(eur.Positions[0], &portv1.SnapshotPosition{Isin: "IE00B4L5Y983", Name: "Original", InvestedMinor: 200, ValueMinor: 400, MissingBasis: true}) ||
+		!proto.Equal(eur.Positions[1], &portv1.SnapshotPosition{Isin: "IE00B579F325", Name: "Zero"}) {
+		t.Fatalf("invalid positions: %v", eur.Positions)
+	}
+	if usd.MissingBasis || usd.AggregateOnly || len(usd.Positions) != 1 || usd.Positions[0].ValueMinor != 800 || usd.Positions[0].MissingBasis {
+		t.Fatalf("currency contamination: %v", usd)
+	}
+	unknown, cash, manual := detail[2], detail[3], detail[4]
+	if !unknown.AggregateOnly || !unknown.MissingBasis || len(unknown.Positions) != 0 || unknown.TotalMinor != 70 ||
+		!manual.AggregateOnly || manual.MissingBasis || len(manual.Positions) != 0 || manual.TotalMinor != 60 ||
+		cash.AggregateOnly || cash.MissingBasis || len(cash.Positions) != 0 || cash.TotalMinor != 10 {
+		t.Fatalf("unreliable history handling: %v", detail[2:])
+	}
+}

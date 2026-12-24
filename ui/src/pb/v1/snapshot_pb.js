@@ -8,7 +8,7 @@ import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2
  * Describes the file v1/snapshot.proto.
  */
 export const file_v1_snapshot = /*@__PURE__*/
-  fileDesc("ChF2MS9zbmFwc2hvdC5wcm90bxICdjEilwEKCFNuYXBzaG90EgoKAmlkGAEgASgDEhMKC29ic2VydmVkX29uGAIgASgJEhAKCGN1cnJlbmN5GAMgASgJEhIKCmNhc2hfbWlub3IYBCABKAMSFgoOaW52ZXN0ZWRfbWlub3IYBSABKAMSFwoPcG9ydGZvbGlvX21pbm9yGAYgASgDEhMKC3RvdGFsX21pbm9yGAcgASgDIjIKFExpc3RTbmFwc2hvdHNSZXF1ZXN0EhEKBHNvcnQYASABKAlIAIgBAUIHCgVfc29ydCI4ChVMaXN0U25hcHNob3RzUmVzcG9uc2USHwoJc25hcHNob3RzGAEgAygLMgwudjEuU25hcHNob3QiQAoVQ3JlYXRlU25hcHNob3RSZXF1ZXN0EhIKCnJlcGxhY2VfaWQYAiABKAMSEwoLb2JzZXJ2ZWRfb24YASABKAkiGAoWQ3JlYXRlU25hcHNob3RSZXNwb25zZSKPAQoVVXBkYXRlU25hcHNob3RSZXF1ZXN0EgoKAmlkGAEgASgDEhMKC29ic2VydmVkX29uGAIgASgJEhAKCGN1cnJlbmN5GAMgASgJEhIKCmNhc2hfbWlub3IYBCABKAMSFgoOaW52ZXN0ZWRfbWlub3IYBSABKAMSFwoPcG9ydGZvbGlvX21pbm9yGAYgASgDIjgKFlVwZGF0ZVNuYXBzaG90UmVzcG9uc2USHgoIc25hcHNob3QYASABKAsyDC52MS5TbmFwc2hvdCI7ChVEZWxldGVTbmFwc2hvdFJlcXVlc3QSFgoOYWxsX2N1cnJlbmNpZXMYAiABKAgSCgoCaWQYASABKAMiGAoWRGVsZXRlU25hcHNob3RSZXNwb25zZSLPAQoRQWNjb3VudENhc2hVcGRhdGUSEgoKYWNjb3VudF9pZBgBIAEoAxIVCg1iYWxhbmNlX21pbm9yGAIgASgDEhkKEWNvbmZpcm1fdW5jaGFuZ2VkGAMgASgIEiMKFmV4cGVjdGVkX2JhbGFuY2VfbWlub3IYBCABKANIAIgBARIeChFleHBlY3RlZF9jdXJyZW5jeRgFIAEoCUgBiAEBQhkKF19leHBlY3RlZF9iYWxhbmNlX21pbm9yQhQKEl9leHBlY3RlZF9jdXJyZW5jeSK2AwoSSG9sZGluZ1ZhbHVlVXBkYXRlEhIKCmhvbGRpbmdfaWQYASABKAMSEwoLdmFsdWVfbWlub3IYAiABKAMSGwoOaW52ZXN0ZWRfbWlub3IYAyABKANIAIgBARIZChFjb25maXJtX3VuY2hhbmdlZBgEIAEoCBIhChRleHBlY3RlZF92YWx1ZV9taW5vchgFIAEoA0gBiAEBEiQKF2V4cGVjdGVkX2ludmVzdGVkX21pbm9yGAYgASgDSAKIAQESIAoTZXhwZWN0ZWRfYWNjb3VudF9pZBgHIAEoA0gDiAEBEiMKFmV4cGVjdGVkX2luc3RydW1lbnRfaWQYCCABKANIBIgBARIeChFleHBlY3RlZF9jdXJyZW5jeRgJIAEoCUgFiAEBQhEKD19pbnZlc3RlZF9taW5vckIXChVfZXhwZWN0ZWRfdmFsdWVfbWlub3JCGgoYX2V4cGVjdGVkX2ludmVzdGVkX21pbm9yQhYKFF9leHBlY3RlZF9hY2NvdW50X2lkQhkKF19leHBlY3RlZF9pbnN0cnVtZW50X2lkQhQKEl9leHBlY3RlZF9jdXJyZW5jeSKMAQoPSG9sZGluZ0FkZGl0aW9uEhIKCmFjY291bnRfaWQYASABKAMSFQoNaW5zdHJ1bWVudF9pZBgCIAEoAxITCgt2YWx1ZV9taW5vchgDIAEoAxIWCg5pbnZlc3RlZF9taW5vchgEIAEoAxIPCgd0YXhfYnBzGAUgASgDEhAKCGN1cnJlbmN5GAYgASgJIsABCg1Ib2xkaW5nQWN0aW9uEhIKCmhvbGRpbmdfaWQYASABKAMSEgoKYWNjb3VudF9pZBgCIAEoAxIVCg1pbnN0cnVtZW50X2lkGAMgASgDEhMKC3ZhbHVlX21pbm9yGAQgASgDEhYKDmludmVzdGVkX21pbm9yGAUgASgDEg8KB3BhY19icHMYBiABKAMSEgoKdXBkYXRlZF9hdBgHIAEoCRIQCghjdXJyZW5jeRgIIAEoCRIMCgRraW5kGAkgASgJIpoCChZVcGRhdGVTaXR1YXRpb25SZXF1ZXN0EhIKCnJlcGxhY2VfaWQYBSABKAMSLgoPYWNjb3VudF91cGRhdGVzGAEgAygLMhUudjEuQWNjb3VudENhc2hVcGRhdGUSLwoPaG9sZGluZ191cGRhdGVzGAIgAygLMhYudjEuSG9sZGluZ1ZhbHVlVXBkYXRlEhUKDXNhdmVfc25hcHNob3QYAyABKAgSGAoLb2JzZXJ2ZWRfb24YBCABKAlIAIgBARImCglhZGRpdGlvbnMYBiADKAsyEy52MS5Ib2xkaW5nQWRkaXRpb24SIgoHYWN0aW9ucxgHIAMoCzIRLnYxLkhvbGRpbmdBY3Rpb25CDgoMX29ic2VydmVkX29uIjEKF1VwZGF0ZVNpdHVhdGlvblJlc3BvbnNlEhYKDnNuYXBzaG90X3NhdmVkGAEgASgIMv4CCg9TbmFwc2hvdFNlcnZpY2USRAoNTGlzdFNuYXBzaG90cxIYLnYxLkxpc3RTbmFwc2hvdHNSZXF1ZXN0GhkudjEuTGlzdFNuYXBzaG90c1Jlc3BvbnNlEkcKDkNyZWF0ZVNuYXBzaG90EhkudjEuQ3JlYXRlU25hcHNob3RSZXF1ZXN0GhoudjEuQ3JlYXRlU25hcHNob3RSZXNwb25zZRJHCg5VcGRhdGVTbmFwc2hvdBIZLnYxLlVwZGF0ZVNuYXBzaG90UmVxdWVzdBoaLnYxLlVwZGF0ZVNuYXBzaG90UmVzcG9uc2USRwoORGVsZXRlU25hcHNob3QSGS52MS5EZWxldGVTbmFwc2hvdFJlcXVlc3QaGi52MS5EZWxldGVTbmFwc2hvdFJlc3BvbnNlEkoKD1VwZGF0ZVNpdHVhdGlvbhIaLnYxLlVwZGF0ZVNpdHVhdGlvblJlcXVlc3QaGy52MS5VcGRhdGVTaXR1YXRpb25SZXNwb25zZUIzWjFnaXRodWIuY29tL3JvYXJjMC9zcXVpcnJlbC9wcm90by9nZW4vZ28vdjE7cG9ydHYxYgZwcm90bzM");
+  fileDesc("ChF2MS9zbmFwc2hvdC5wcm90bxICdjEi7wEKCFNuYXBzaG90EgoKAmlkGAEgASgDEhMKC29ic2VydmVkX29uGAIgASgJEhAKCGN1cnJlbmN5GAMgASgJEhIKCmNhc2hfbWlub3IYBCABKAMSFgoOaW52ZXN0ZWRfbWlub3IYBSABKAMSFwoPcG9ydGZvbGlvX21pbm9yGAYgASgDEhMKC3RvdGFsX21pbm9yGAcgASgDEicKCXBvc2l0aW9ucxgIIAMoCzIULnYxLlNuYXBzaG90UG9zaXRpb24SFQoNbWlzc2luZ19iYXNpcxgJIAEoCBIWCg5hZ2dyZWdhdGVfb25seRgKIAEoCCJyChBTbmFwc2hvdFBvc2l0aW9uEgwKBGlzaW4YASABKAkSDAoEbmFtZRgCIAEoCRITCgt2YWx1ZV9taW5vchgDIAEoAxIWCg5pbnZlc3RlZF9taW5vchgEIAEoAxIVCg1taXNzaW5nX2Jhc2lzGAUgASgIImgKFExpc3RTbmFwc2hvdHNSZXF1ZXN0EhEKBHNvcnQYASABKAlIAIgBARIeChFpbmNsdWRlX3Bvc2l0aW9ucxgCIAEoCEgBiAEBQgcKBV9zb3J0QhQKEl9pbmNsdWRlX3Bvc2l0aW9ucyI4ChVMaXN0U25hcHNob3RzUmVzcG9uc2USHwoJc25hcHNob3RzGAEgAygLMgwudjEuU25hcHNob3QiQAoVQ3JlYXRlU25hcHNob3RSZXF1ZXN0EhIKCnJlcGxhY2VfaWQYAiABKAMSEwoLb2JzZXJ2ZWRfb24YASABKAkiGAoWQ3JlYXRlU25hcHNob3RSZXNwb25zZSKPAQoVVXBkYXRlU25hcHNob3RSZXF1ZXN0EgoKAmlkGAEgASgDEhMKC29ic2VydmVkX29uGAIgASgJEhAKCGN1cnJlbmN5GAMgASgJEhIKCmNhc2hfbWlub3IYBCABKAMSFgoOaW52ZXN0ZWRfbWlub3IYBSABKAMSFwoPcG9ydGZvbGlvX21pbm9yGAYgASgDIjgKFlVwZGF0ZVNuYXBzaG90UmVzcG9uc2USHgoIc25hcHNob3QYASABKAsyDC52MS5TbmFwc2hvdCI7ChVEZWxldGVTbmFwc2hvdFJlcXVlc3QSFgoOYWxsX2N1cnJlbmNpZXMYAiABKAgSCgoCaWQYASABKAMiGAoWRGVsZXRlU25hcHNob3RSZXNwb25zZSLPAQoRQWNjb3VudENhc2hVcGRhdGUSEgoKYWNjb3VudF9pZBgBIAEoAxIVCg1iYWxhbmNlX21pbm9yGAIgASgDEhkKEWNvbmZpcm1fdW5jaGFuZ2VkGAMgASgIEiMKFmV4cGVjdGVkX2JhbGFuY2VfbWlub3IYBCABKANIAIgBARIeChFleHBlY3RlZF9jdXJyZW5jeRgFIAEoCUgBiAEBQhkKF19leHBlY3RlZF9iYWxhbmNlX21pbm9yQhQKEl9leHBlY3RlZF9jdXJyZW5jeSK2AwoSSG9sZGluZ1ZhbHVlVXBkYXRlEhIKCmhvbGRpbmdfaWQYASABKAMSEwoLdmFsdWVfbWlub3IYAiABKAMSGwoOaW52ZXN0ZWRfbWlub3IYAyABKANIAIgBARIZChFjb25maXJtX3VuY2hhbmdlZBgEIAEoCBIhChRleHBlY3RlZF92YWx1ZV9taW5vchgFIAEoA0gBiAEBEiQKF2V4cGVjdGVkX2ludmVzdGVkX21pbm9yGAYgASgDSAKIAQESIAoTZXhwZWN0ZWRfYWNjb3VudF9pZBgHIAEoA0gDiAEBEiMKFmV4cGVjdGVkX2luc3RydW1lbnRfaWQYCCABKANIBIgBARIeChFleHBlY3RlZF9jdXJyZW5jeRgJIAEoCUgFiAEBQhEKD19pbnZlc3RlZF9taW5vckIXChVfZXhwZWN0ZWRfdmFsdWVfbWlub3JCGgoYX2V4cGVjdGVkX2ludmVzdGVkX21pbm9yQhYKFF9leHBlY3RlZF9hY2NvdW50X2lkQhkKF19leHBlY3RlZF9pbnN0cnVtZW50X2lkQhQKEl9leHBlY3RlZF9jdXJyZW5jeSKMAQoPSG9sZGluZ0FkZGl0aW9uEhIKCmFjY291bnRfaWQYASABKAMSFQoNaW5zdHJ1bWVudF9pZBgCIAEoAxITCgt2YWx1ZV9taW5vchgDIAEoAxIWCg5pbnZlc3RlZF9taW5vchgEIAEoAxIPCgd0YXhfYnBzGAUgASgDEhAKCGN1cnJlbmN5GAYgASgJIsABCg1Ib2xkaW5nQWN0aW9uEhIKCmhvbGRpbmdfaWQYASABKAMSEgoKYWNjb3VudF9pZBgCIAEoAxIVCg1pbnN0cnVtZW50X2lkGAMgASgDEhMKC3ZhbHVlX21pbm9yGAQgASgDEhYKDmludmVzdGVkX21pbm9yGAUgASgDEg8KB3BhY19icHMYBiABKAMSEgoKdXBkYXRlZF9hdBgHIAEoCRIQCghjdXJyZW5jeRgIIAEoCRIMCgRraW5kGAkgASgJIpoCChZVcGRhdGVTaXR1YXRpb25SZXF1ZXN0EhIKCnJlcGxhY2VfaWQYBSABKAMSLgoPYWNjb3VudF91cGRhdGVzGAEgAygLMhUudjEuQWNjb3VudENhc2hVcGRhdGUSLwoPaG9sZGluZ191cGRhdGVzGAIgAygLMhYudjEuSG9sZGluZ1ZhbHVlVXBkYXRlEhUKDXNhdmVfc25hcHNob3QYAyABKAgSGAoLb2JzZXJ2ZWRfb24YBCABKAlIAIgBARImCglhZGRpdGlvbnMYBiADKAsyEy52MS5Ib2xkaW5nQWRkaXRpb24SIgoHYWN0aW9ucxgHIAMoCzIRLnYxLkhvbGRpbmdBY3Rpb25CDgoMX29ic2VydmVkX29uIjEKF1VwZGF0ZVNpdHVhdGlvblJlc3BvbnNlEhYKDnNuYXBzaG90X3NhdmVkGAEgASgIMv4CCg9TbmFwc2hvdFNlcnZpY2USRAoNTGlzdFNuYXBzaG90cxIYLnYxLkxpc3RTbmFwc2hvdHNSZXF1ZXN0GhkudjEuTGlzdFNuYXBzaG90c1Jlc3BvbnNlEkcKDkNyZWF0ZVNuYXBzaG90EhkudjEuQ3JlYXRlU25hcHNob3RSZXF1ZXN0GhoudjEuQ3JlYXRlU25hcHNob3RSZXNwb25zZRJHCg5VcGRhdGVTbmFwc2hvdBIZLnYxLlVwZGF0ZVNuYXBzaG90UmVxdWVzdBoaLnYxLlVwZGF0ZVNuYXBzaG90UmVzcG9uc2USRwoORGVsZXRlU25hcHNob3QSGS52MS5EZWxldGVTbmFwc2hvdFJlcXVlc3QaGi52MS5EZWxldGVTbmFwc2hvdFJlc3BvbnNlEkoKD1VwZGF0ZVNpdHVhdGlvbhIaLnYxLlVwZGF0ZVNpdHVhdGlvblJlcXVlc3QaGy52MS5VcGRhdGVTaXR1YXRpb25SZXNwb25zZUIzWjFnaXRodWIuY29tL3JvYXJjMC9zcXVpcnJlbC9wcm90by9nZW4vZ28vdjE7cG9ydHYxYgZwcm90bzM");
 
 /**
  * Describes the message v1.Snapshot.
@@ -18,102 +18,109 @@ export const SnapshotSchema = /*@__PURE__*/
   messageDesc(file_v1_snapshot, 0);
 
 /**
+ * Describes the message v1.SnapshotPosition.
+ * Use `create(SnapshotPositionSchema)` to create a new message.
+ */
+export const SnapshotPositionSchema = /*@__PURE__*/
+  messageDesc(file_v1_snapshot, 1);
+
+/**
  * Describes the message v1.ListSnapshotsRequest.
  * Use `create(ListSnapshotsRequestSchema)` to create a new message.
  */
 export const ListSnapshotsRequestSchema = /*@__PURE__*/
-  messageDesc(file_v1_snapshot, 1);
+  messageDesc(file_v1_snapshot, 2);
 
 /**
  * Describes the message v1.ListSnapshotsResponse.
  * Use `create(ListSnapshotsResponseSchema)` to create a new message.
  */
 export const ListSnapshotsResponseSchema = /*@__PURE__*/
-  messageDesc(file_v1_snapshot, 2);
+  messageDesc(file_v1_snapshot, 3);
 
 /**
  * Describes the message v1.CreateSnapshotRequest.
  * Use `create(CreateSnapshotRequestSchema)` to create a new message.
  */
 export const CreateSnapshotRequestSchema = /*@__PURE__*/
-  messageDesc(file_v1_snapshot, 3);
+  messageDesc(file_v1_snapshot, 4);
 
 /**
  * Describes the message v1.CreateSnapshotResponse.
  * Use `create(CreateSnapshotResponseSchema)` to create a new message.
  */
 export const CreateSnapshotResponseSchema = /*@__PURE__*/
-  messageDesc(file_v1_snapshot, 4);
+  messageDesc(file_v1_snapshot, 5);
 
 /**
  * Describes the message v1.UpdateSnapshotRequest.
  * Use `create(UpdateSnapshotRequestSchema)` to create a new message.
  */
 export const UpdateSnapshotRequestSchema = /*@__PURE__*/
-  messageDesc(file_v1_snapshot, 5);
+  messageDesc(file_v1_snapshot, 6);
 
 /**
  * Describes the message v1.UpdateSnapshotResponse.
  * Use `create(UpdateSnapshotResponseSchema)` to create a new message.
  */
 export const UpdateSnapshotResponseSchema = /*@__PURE__*/
-  messageDesc(file_v1_snapshot, 6);
+  messageDesc(file_v1_snapshot, 7);
 
 /**
  * Describes the message v1.DeleteSnapshotRequest.
  * Use `create(DeleteSnapshotRequestSchema)` to create a new message.
  */
 export const DeleteSnapshotRequestSchema = /*@__PURE__*/
-  messageDesc(file_v1_snapshot, 7);
+  messageDesc(file_v1_snapshot, 8);
 
 /**
  * Describes the message v1.DeleteSnapshotResponse.
  * Use `create(DeleteSnapshotResponseSchema)` to create a new message.
  */
 export const DeleteSnapshotResponseSchema = /*@__PURE__*/
-  messageDesc(file_v1_snapshot, 8);
+  messageDesc(file_v1_snapshot, 9);
 
 /**
  * Describes the message v1.AccountCashUpdate.
  * Use `create(AccountCashUpdateSchema)` to create a new message.
  */
 export const AccountCashUpdateSchema = /*@__PURE__*/
-  messageDesc(file_v1_snapshot, 9);
+  messageDesc(file_v1_snapshot, 10);
 
 /**
  * Describes the message v1.HoldingValueUpdate.
  * Use `create(HoldingValueUpdateSchema)` to create a new message.
  */
 export const HoldingValueUpdateSchema = /*@__PURE__*/
-  messageDesc(file_v1_snapshot, 10);
+  messageDesc(file_v1_snapshot, 11);
 
 /**
  * Describes the message v1.HoldingAddition.
  * Use `create(HoldingAdditionSchema)` to create a new message.
  */
 export const HoldingAdditionSchema = /*@__PURE__*/
-  messageDesc(file_v1_snapshot, 11);
+  messageDesc(file_v1_snapshot, 12);
 
 /**
  * Describes the message v1.HoldingAction.
  * Use `create(HoldingActionSchema)` to create a new message.
  */
 export const HoldingActionSchema = /*@__PURE__*/
-  messageDesc(file_v1_snapshot, 12);
+  messageDesc(file_v1_snapshot, 13);
 
 /**
  * Describes the message v1.UpdateSituationRequest.
  * Use `create(UpdateSituationRequestSchema)` to create a new message.
  */
 export const UpdateSituationRequestSchema = /*@__PURE__*/
-  messageDesc(file_v1_snapshot, 13);
+  messageDesc(file_v1_snapshot, 14);
 
 /**
  * Describes the message v1.UpdateSituationResponse.
  * Use `create(UpdateSituationResponseSchema)` to create a new message.
  */
 export const UpdateSituationResponseSchema = /*@__PURE__*/
-  messageDesc(file_v1_snapshot, 14);
+  messageDesc(file_v1_snapshot, 15);
 
 /**
  * SnapshotService manages historical net worth snapshots and portfolio situation updates.

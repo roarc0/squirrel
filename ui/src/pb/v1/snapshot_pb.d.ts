@@ -64,6 +64,27 @@ export declare type Snapshot = Message<"v1.Snapshot"> & {
    * @generated from field: int64 total_minor = 7;
    */
   totalMinor: bigint;
+
+  /**
+   * Opt-in detail grouped by ISIN across accounts in this currency.
+   *
+   * @generated from field: repeated v1.SnapshotPosition positions = 8;
+   */
+  positions: SnapshotPosition[];
+
+  /**
+   * A positive holding had no recorded invested capital.
+   *
+   * @generated from field: bool missing_basis = 9;
+   */
+  missingBasis: boolean;
+
+  /**
+   * Manual corrections or unidentified holdings preclude a reliable breakdown.
+   *
+   * @generated from field: bool aggregate_only = 10;
+   */
+  aggregateOnly: boolean;
 };
 
 /**
@@ -73,6 +94,44 @@ export declare type Snapshot = Message<"v1.Snapshot"> & {
 export declare const SnapshotSchema: GenMessage<Snapshot>;
 
 /**
+ * @generated from message v1.SnapshotPosition
+ */
+export declare type SnapshotPosition = Message<"v1.SnapshotPosition"> & {
+  /**
+   * @generated from field: string isin = 1;
+   */
+  isin: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: int64 value_minor = 3;
+   */
+  valueMinor: bigint;
+
+  /**
+   * @generated from field: int64 invested_minor = 4;
+   */
+  investedMinor: bigint;
+
+  /**
+   * True if any account in this group lacked a basis for a positive value.
+   *
+   * @generated from field: bool missing_basis = 5;
+   */
+  missingBasis: boolean;
+};
+
+/**
+ * Describes the message v1.SnapshotPosition.
+ * Use `create(SnapshotPositionSchema)` to create a new message.
+ */
+export declare const SnapshotPositionSchema: GenMessage<SnapshotPosition>;
+
+/**
  * @generated from message v1.ListSnapshotsRequest
  */
 export declare type ListSnapshotsRequest = Message<"v1.ListSnapshotsRequest"> & {
@@ -80,6 +139,11 @@ export declare type ListSnapshotsRequest = Message<"v1.ListSnapshotsRequest"> & 
    * @generated from field: optional string sort = 1;
    */
   sort?: string | undefined;
+
+  /**
+   * @generated from field: optional bool include_positions = 2;
+   */
+  includePositions?: boolean | undefined;
 };
 
 /**

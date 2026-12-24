@@ -146,6 +146,9 @@ func schemaForMessage(md protoreflect.MessageDescriptor, visiting map[string]boo
 	fields := md.Fields()
 	for i := 0; i < fields.Len(); i++ {
 		fd := fields.Get(i)
+		if fd.FullName() == "v1.ListSnapshotsRequest.include_positions" {
+			continue
+		}
 		props[fd.JSONName()] = schemaForField(fd, visiting)
 	}
 

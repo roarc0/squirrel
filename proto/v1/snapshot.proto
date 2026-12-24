@@ -20,10 +20,26 @@ message Snapshot {
   int64 portfolio_minor = 6;
   // Total net worth (cash + portfolio market value) in minor units (cents).
   int64 total_minor = 7;
+  // Opt-in detail grouped by ISIN across accounts in this currency.
+  repeated SnapshotPosition positions = 8;
+  // A positive holding had no recorded invested capital.
+  bool missing_basis = 9;
+  // Manual corrections or unidentified holdings preclude a reliable breakdown.
+  bool aggregate_only = 10;
+}
+
+message SnapshotPosition {
+  string isin = 1;
+  string name = 2;
+  int64 value_minor = 3;
+  int64 invested_minor = 4;
+  // True if any account in this group lacked a basis for a positive value.
+  bool missing_basis = 5;
 }
 
 message ListSnapshotsRequest {
   optional string sort = 1;
+  optional bool include_positions = 2;
 }
 
 message ListSnapshotsResponse {
