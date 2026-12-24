@@ -8,8 +8,9 @@ export function DiagnosticsBell({ collapsed, diagnostics, onNavigate }: Pick<Sid
     <Popover width="min(360px, calc(100vw - 24px))" position={collapsed ? 'right-start' : 'bottom-end'} shadow="md" radius="lg" withArrow>
       <Popover.Target>
         <ActionIcon variant="subtle" color={diagnosticsCount ? 'orange' : 'gray'} size="md"
-          title="Diagnostics & Alerts" aria-label="Diagnostics and alerts">
-          <Indicator label={diagnosticsCount} size={14} color="orange" disabled={!diagnosticsCount}>
+          title="Diagnostics & Alerts" aria-label="Diagnostics and alerts" style={{ overflow: 'visible' }}>
+          <Indicator display="flex" label={diagnosticsCount} size={15} offset={-2} color="orange" disabled={!diagnosticsCount}
+            styles={{ indicator: { fontSize: 10, fontWeight: 700, paddingInline: 3 } }}>
             {diagnosticsCount ? <IconBellRinging size={17} /> : <IconBell size={17} />}
           </Indicator>
         </ActionIcon>

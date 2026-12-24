@@ -2008,6 +2008,15 @@ test('Account details and inline cash preserve investments across phone and desk
   await page.keyboard.press('Control+h');
   await page.setViewportSize({width:1366,height:840});
   const alerts = page.getByRole('button',{name:'Diagnostics and alerts'});
+  const badge = alerts.getByText('1', {exact:true});
+  for (const toggle of ['Collapse sidebar', 'Expand sidebar']) {
+    await alerts.hover();
+    assert.ok(await badge.evaluate(el => {
+      const {top, left, width} = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(left + width / 2, top + 1));
+    }), 'the bell must not clip the top of the issue count');
+    await button(toggle).click();
+  }
   await alerts.press('Enter');
   await page.getByText('Diagnostics & Warnings').waitFor();
   await page.keyboard.press('Escape');
