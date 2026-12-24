@@ -14,7 +14,7 @@ import {
   TextInput,
 } from '@mantine/core';
 import type { AIConfigResponse } from '../../api';
-import { agentSettings, localSettings, type AISettings } from '../../utils/agentSettings';
+import { agentSettings, localSettings, runningLocalModel, type AISettings } from '../../utils/agentSettings';
 import type { AIModelInfo, OllamaModelInfo } from './api';
 import {
   listAIModels,
@@ -30,6 +30,7 @@ export function AISettingsModal({
   onClose,
   settings,
   config,
+  refreshAI,
   hasServerApiKey,
   onSave,
   onServerApiKeySaved,
@@ -38,6 +39,7 @@ export function AISettingsModal({
   onClose: () => void;
   settings: AISettings;
   config?: AIConfigResponse;
+  refreshAI: () => Promise<AIConfigResponse | undefined>;
   hasServerApiKey: boolean;
   onSave: (newSettings: AISettings) => void;
   onServerApiKeySaved: (hasKey: boolean) => void;
@@ -54,7 +56,6 @@ export function AISettingsModal({
   const [ollamaLoadNotice, setOllamaLoadNotice] = useState('');
   const [ollamaLoadError, setOllamaLoadError] = useState('');
   const [localServerLoading, setLocalServerLoading] = useState(false);
-  const [localServerNotice, setLocalServerNotice] = useState('');
   const [localServerError, setLocalServerError] = useState('');
   const [downloadInput, setDownloadInput] = useState('');
   const [downloading, setDownloading] = useState(false);
@@ -137,7 +138,6 @@ export function AISettingsModal({
     setServerSaveNotice('');
     setServerSaveError('');
     setLocalServerError('');
-    setLocalServerNotice('');
     void loadModels();
     if (settings.provider === 'ollama') {
       void fetchOllamaModels(settings.endpoint);
@@ -146,27 +146,37 @@ export function AISettingsModal({
       void loadModels();
     }, 1000);
     return () => clearInterval(interval);
-  }, [opened, settings]);
+  }, [opened]);
 
-  const handleRestartLocalServer = async () => {
-    const found = availableModels.find(m => m.id === model);
-    const filename = found?.filename ?? (model.endsWith('.gguf') ? model : model + '.gguf');
+  const selected = availableModels.find(m => m.id === model);
+  const local = provider === 'local';
+  const live = runningLocalModel(endpoint, config);
+  const changing = local && (live?.model !== model || live.contextSize !== contextSize);
+  const busy = localServerLoading || serverSaveLoading || downloading;
+
+  const saveForChat = async () => {
+    const next = { provider, endpoint, model, apiKey, contextSize };
+    if (!local) return onSave(next);
+    if (!selected?.is_downloaded) return;
     setLocalServerLoading(true);
     setLocalServerError('');
-    setLocalServerNotice('');
     try {
       const url = new URL(endpoint);
       if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(url.hostname) || !url.port || url.pathname.replace(/\/$/, '') !== '/v1' || url.search || url.hash || url.username || url.password) {
         throw new Error('Use a loopback URL such as ' + localSettings.endpoint);
       }
-      const res = await restartLocalServer(filename, contextSize, Number(url.port));
-      if (res.success) {
-        setLocalServerNotice(res.message);
-      } else {
-        setLocalServerError(res.message || 'Failed to restart server');
+      if (changing) {
+        const res = await restartLocalServer(selected.filename, contextSize, Number(url.port));
+        if (!res.success) throw new Error(res.message || 'Failed to load model');
       }
+      const ready = runningLocalModel(endpoint, await refreshAI());
+      if (ready?.model !== model || ready.contextSize !== contextSize) {
+        throw new Error('Could not confirm the loaded model and context. Check the local server and retry.');
+      }
+      onSave(next);
     } catch (cause) {
       setLocalServerError(cause instanceof Error ? cause.message : String(cause));
+      void refreshAI();
     } finally {
       setLocalServerLoading(false);
     }
@@ -217,20 +227,19 @@ export function AISettingsModal({
     }
   };
 
-  const selected = availableModels.find(m => m.id === model);
   const localModels = [true, false].map(installed => ({
     group: installed ? 'Installed' : 'Available to download',
     items: availableModels.filter(m => m.is_downloaded === installed).map(m => ({ value: m.id, label: m.name })),
   })).filter(group => group.items.length);
 
   return (
-    <Modal opened={opened} onClose={onClose} title="Agent settings" size="md">
+    <Modal opened={opened} onClose={() => { if (!localServerLoading) onClose(); }} withCloseButton={!localServerLoading} title="Agent settings" size="md">
       <Stack gap="md">
         {downloadError && <Alert color="red" withCloseButton onClose={() => setDownloadError('')}>{downloadError}</Alert>}
         {downloadNotice && <Alert color="teal" withCloseButton onClose={() => setDownloadNotice('')}>{downloadNotice}</Alert>}
 
         <Select
-          label="Provider" allowDeselect={false}
+          label="Provider" disabled={busy} allowDeselect={false}
           value={provider}
           data={[
             { value: 'local', label: 'Local · llama.cpp' },
@@ -242,12 +251,11 @@ export function AISettingsModal({
         />
 
         {provider === 'local' ? (
-          <Select label="Model" placeholder="Choose a local model" searchable allowDeselect={false}
+          <Select label="Model" disabled={busy} placeholder="Choose a local model" searchable allowDeselect={false}
             data={localModels} value={model}
             onChange={value => {
               if (value) setModel(value);
               setLocalServerError('');
-              setLocalServerNotice('');
             }}
           />
         ) : (
@@ -255,7 +263,7 @@ export function AISettingsModal({
             data={provider === 'ollama' ? ollamaModels.map(m => m.name) : ['gpt-4o-mini', 'gpt-4o']} />
         )}
         <Select
-          label="Context window"
+          label="Context window" disabled={busy}
           value={String(contextSize)}
           data={[
             { value: '4096', label: '4,096 Tokens (4K)' },
@@ -271,22 +279,19 @@ export function AISettingsModal({
         {provider === 'local' && (
           <Stack gap="xs">
             {localServerError && <Alert color="red">{localServerError}</Alert>}
-            {localServerNotice && <Alert color="teal">{localServerNotice}</Alert>}
-            {selected && !selected.is_downloaded ? (
+            {live && <Text size="xs" c="dimmed">Running · {live.model}{live.contextSize && ` · ${live.contextSize.toLocaleString()} tokens`}</Text>}
+            {selected && !selected.is_downloaded && (
               <>
                 <Button variant="light" loading={downloading || selected.is_downloading}
-                  disabled={config?.local_preparing} onClick={() => void handleDownload(model)}>
+                  disabled={busy || config?.local_preparing} onClick={() => void handleDownload(model)}>
                   Download model
                 </Button>
                 {selected.is_downloading && <Progress aria-label="Model download" value={selected.download_percent} animated />}
               </>
-            ) : (
-              <>
-                <Button variant="light" loading={localServerLoading} disabled={!selected || config?.local_preparing}
-                  onClick={handleRestartLocalServer}>Start or reload local model</Button>
-                <Text size="xs" c="dimmed">Changing models or context interrupts active chats. Save your selection below to use it in chat.</Text>
-              </>
             )}
+            {changing && selected?.is_downloaded && <Text size="xs" c="dimmed">
+              This changes the shared local server. Save to Config File to use it on startup.
+            </Text>}
           </Stack>
         )}
         {provider === 'ollama' && (
@@ -329,7 +334,7 @@ export function AISettingsModal({
           <summary style={{ cursor: 'pointer' }}>Connection and server defaults</summary>
           <Stack gap="sm" mt="sm">
             <TextInput
-              label="API endpoint"
+              label="API endpoint" disabled={busy}
               placeholder={localSettings.endpoint}
               value={endpoint}
               onChange={e => { setEndpoint(e.currentTarget.value); setApiKey(''); }}
@@ -352,6 +357,7 @@ export function AISettingsModal({
               size="sm"
               variant="default"
               loading={serverSaveLoading}
+              disabled={busy || (local && changing)}
               onClick={() => void handleSaveToServer()}
             >
               Save to Config File
@@ -371,7 +377,7 @@ export function AISettingsModal({
             <Button
               color="teal"
               loading={downloading}
-              disabled={!downloadInput.trim()}
+              disabled={!downloadInput.trim() || busy}
               onClick={() => handleDownload()}
             >
               Download
@@ -380,23 +386,11 @@ export function AISettingsModal({
         </details>}
 
         <Group justify="end">
-          <Button variant="default" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            color="teal"
-            disabled={!model.trim() || !endpoint.trim() || localServerLoading || downloading}
-            onClick={() =>
-              onSave({
-                provider,
-                endpoint,
-                model,
-                apiKey,
-                contextSize,
-              })
-            }
-          >
-            Save for chat
+          <Button variant="default" disabled={localServerLoading} onClick={onClose}>Cancel</Button>
+          <Button color="teal" loading={localServerLoading}
+            disabled={busy || !model.trim() || !endpoint.trim() || (local && (!selected?.is_downloaded || config?.local_preparing))}
+            onClick={() => void saveForChat()}>
+            {changing ? (live ? 'Switch model' : 'Start model') : 'Save for chat'}
           </Button>
         </Group>
       </Stack>

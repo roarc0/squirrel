@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 
 	"github.com/roarc0/squirrel/backend/internal/config"
 )
@@ -30,12 +31,24 @@ func (s Server) setup(ctx context.Context) error {
 	part := path + ".part"
 	if info, err := os.Stat(part); err != nil || info.Size() < size {
 		fmt.Fprintln(os.Stderr, "Downloading", m.Name)
-		cmd := exec.CommandContext(ctx, "curl", "--http1.1", "--fail", "--location", "--proto", "=https", "--proto-redir", "=https",
-			"--retry", "4", "--retry-all-errors", "--connect-timeout", "15", "--speed-limit", "1024", "--speed-time", "90",
-			"--continue-at", "-", "--output", part, m.SourceURL)
-		cmd.Stderr = os.Stderr
-		if err := cmd.Run(); err != nil {
-			return fmt.Errorf("model download interrupted, rerun just ai-setup to resume: %w", err)
+		// curl's built-in retries truncate back to the original resume offset.
+		for attempt := 0; ; attempt++ {
+			cmd := exec.CommandContext(ctx, "curl", "--http1.1", "--fail", "--location", "--proto", "=https", "--proto-redir", "=https",
+				"--connect-timeout", "15", "--speed-limit", "1024", "--speed-time", "90",
+				"--continue-at", "-", "--output", part, m.SourceURL)
+			cmd.Stderr = os.Stderr
+			err := cmd.Run()
+			if err == nil {
+				break
+			}
+			if attempt == 4 {
+				return fmt.Errorf("model download interrupted, rerun just ai-setup to resume: %w", err)
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Second << attempt):
+			}
 		}
 	}
 	file, err := os.Open(part)

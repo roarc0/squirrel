@@ -93,7 +93,11 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await page.getByText('+7.3% 1Y').waitFor();
   await page.getByText('-4.5%', { exact: true }).waitFor();
   await open('/advisor', 'Agent');
-  await page.getByText('gemma-4-12b-it', {exact:true}).waitFor();
+  await page.getByText('No model loaded', {exact:true}).waitFor();
+  assert.ok(await page.getByLabel('Search the web and justETF').isHidden());
+  await page.getByText('Options', {exact:true}).click();
+  await page.getByLabel('Search the web and justETF').waitFor();
+  await page.getByText('Options', {exact:true}).click();
   await page.getByText('Offline', {exact:true}).waitFor();
   await page.getByLabel('Ask the model').fill('Draft');
   assert.ok(await page.getByRole('button', {name:'Send Message'}).isDisabled());
@@ -129,10 +133,14 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await page.route('**/v1.SystemService/StreamChat', route => route.abort());
   await page.route('**/api/config/ai', async route => {
     const cfg = await (await route.fetch()).json();
-    await route.fulfill({ json: { ...cfg, local_ready: true, local_model: cfg.model, local_endpoint: cfg.endpoint } });
+    await route.fulfill({ json: { ...cfg, local_ready: true, local_model: 'loaded-model', local_context_size: 8192, local_endpoint: cfg.endpoint } });
   });
   await page.reload();
   await page.getByText('Ready', {exact:true}).waitFor();
+  await page.getByText('loaded-model',{exact:true}).waitFor();
+  await page.getByRole('button', {name:'Open navigation'}).click();
+  await page.locator('button[title="Local agent ready · loaded-model"]').waitFor();
+  await page.keyboard.press('Escape');
   const promptBox = page.getByLabel('Ask the model');
   await promptBox.fill('Follow-up question');
   await page.getByRole('button', {name:'Send Message'}).click();
@@ -680,6 +688,8 @@ test('investment workspace and local calculations', {timeout: 45000}, async t =>
   assert.equal(await page.getByLabel('Performance position').inputValue(), first);
   assert.deepEqual(await holdings(),before);
   await open('/agent','Agent');
+  assert.ok(await button('Most overlap').isHidden());
+  await button('Quick checks').click();
   await button('Most overlap').click();
   await page.getByText(/10.00% shared · 2 of 2 ETFs comparable/).waitFor();
   await button('PAC preview').click();
@@ -880,4 +890,36 @@ test('quick entry reconciles one statement, skips duplicate activity and checks 
   assert.equal(activity.length,4);
   assert.equal(activity.find(e => e.kind === 'dividend').amountMinor,'225');
   assert.deepEqual(errors,[]);
+});
+
+test('switching models only saves a verified live model and context', async t => {
+  const {page, open} = await portfolioOnPhone(t);
+  let live = 'first';
+  await page.route('**/api/config/ai', async route => {
+    const cfg = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...cfg, local_ready: true, local_model: live, local_context_size: 8192, local_endpoint: cfg.endpoint } });
+  });
+  await page.route('**/v1.SystemService/ListAIModels', route => route.fulfill({json:{
+    models:['first','second'].map(id => ({id, name:id, filename:id+'.gguf', isDownloaded:true})),
+  }}));
+  let attempts = 0;
+  await page.route('**/v1.SystemService/RestartLocalServer', async route => {
+    assert.equal(route.request().postDataJSON().modelFilename, 'second.gguf');
+    if (++attempts === 2) live = 'second';
+    await route.fulfill({json:{success:true, actualNCtx:8192}});
+  });
+  await open('/agent','Agent');
+  await page.getByText('first',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Settings',exact:true}).last().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Model',{exact:true}).click();
+  await page.getByRole('option',{name:'second'}).click();
+  const change = dialog.getByRole('button',{name:'Switch model'});
+  await change.click();
+  await dialog.getByText(/Could not confirm/).waitFor();
+  await dialog.getByText(/Running · first/).waitFor();
+  await change.click();
+  await dialog.waitFor({state:'hidden'});
+  await page.getByText('second',{exact:true}).waitFor();
+  await page.getByText('local · 8K',{exact:true}).waitFor();
 });

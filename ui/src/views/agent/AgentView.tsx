@@ -12,6 +12,8 @@ import {
   IconClock,
   IconArrowUp,
   IconLock,
+  IconAdjustmentsHorizontal,
+  IconChevronDown,
 } from '@tabler/icons-react';
 import {
   Accordion,
@@ -56,7 +58,7 @@ import { money, percent } from '../../utils/format';
 import { updateProfile, useProfile } from '../../hooks/useProfile';
 
 import { AISettingsModal } from './AISettingsModal';
-import { agentSettings, agentStatus, localSettings, type AISettings } from '../../utils/agentSettings';
+import { agentSettings, agentStatus, runningLocalModel, type AISettings } from '../../utils/agentSettings';
 
 type MCPToolCallRecord = {
   name: string;
@@ -75,6 +77,7 @@ type ChatMessage = {
 
 export function AgentView({
   config,
+  refreshAI,
   summary,
   snapshots,
   accounts,
@@ -82,6 +85,7 @@ export function AgentView({
   instruments,
 }: {
   config?: AIConfigResponse;
+  refreshAI: () => Promise<AIConfigResponse | undefined>;
   summary: Summary;
   snapshots: Snapshot[];
   accounts: Account[];
@@ -89,7 +93,10 @@ export function AgentView({
   instruments: Instrument[];
 }) {
   const [userProfile] = useProfile();
-  const [settings, setSettings] = useState(() => agentSettings(userProfile.ai_settings_json, config));
+  const [sessionKey, setSessionKey] = useState({ endpoint: '', apiKey: '' });
+  const settings = agentSettings(userProfile.ai_settings_json, config);
+  const apiKey = sessionKey.endpoint === settings.endpoint ? sessionKey.apiKey : '';
+  const [panel, setPanel] = useState<'options' | 'checks'>();
   const [settingsOpened, setSettingsOpened] = useState(false);
   const [hasServerApiKey, setHasServerApiKey] = useState(false);
   const [allowWebSearch, setAllowWebSearch] = useState(false);
@@ -299,7 +306,7 @@ export function AgentView({
   };
 
   const saveSettings = (newSettings: AISettings) => {
-    setSettings(newSettings);
+    setSessionKey({ endpoint: newSettings.endpoint, apiKey: newSettings.apiKey });
     const persisted = JSON.stringify({ ...newSettings, apiKey: '' });
     updateProfile({ ai_settings_json: persisted });
     setSettingsOpened(false);
@@ -308,8 +315,6 @@ export function AgentView({
   useEffect(() => {
     if (!config) return;
     setHasServerApiKey(config.has_api_key);
-    const next = agentSettings(userProfile.ai_settings_json, config);
-    setSettings(current => ({ ...next, apiKey: current.endpoint === next.endpoint ? current.apiKey : '' }));
     setDetectedNCtx(0);
   }, [userProfile.ai_settings_json, config?.provider, config?.endpoint, config?.model, config?.context_size, config?.has_api_key]);
 
@@ -371,9 +376,9 @@ export function AgentView({
 
   const status = agentStatus(userProfile.ai_settings_json, config);
   const local = settings.provider === 'local';
-  const managed = local && (settings.endpoint === localSettings.endpoint || config?.local_endpoint === settings.endpoint);
-  const waiting = managed && status.color !== 'green';
-  const context = detectedNCtx || settings.contextSize;
+  const live = local && runningLocalModel(settings.endpoint, config);
+  const waiting = local && !live;
+  const context = local ? live && live.contextSize : detectedNCtx || settings.contextSize;
 
   const askAI = async (queryText = prompt) => {
     const textToSend = queryText.trim();
@@ -412,7 +417,7 @@ export function AgentView({
           provider: settings.provider,
           endpoint: settings.endpoint,
           model: settings.model,
-          apiKey: settings.apiKey,
+          apiKey,
           contextSize: settings.contextSize,
           messages: updatedMessages.map(m => ({ role: m.role, content: m.content })),
           portfolioContextJson: contextJSON,
@@ -616,18 +621,28 @@ export function AgentView({
       )}
       {messages.length > 0 && <div ref={messagesEndRef} />}
 
-      <Paper withBorder p={{ base: 'sm', sm: 'lg' }} radius="md" className="section-card">
-        <Stack gap="md">
-          <Group justify="space-between" gap="xs">
-            <Group gap="xs">
-              <Text fw={650} size="md">{messages.length ? activeSessionTitle : 'Ask about your portfolio'}</Text>
-              {local && <Badge variant="light" color={status.color} title={status.label}>
-                {!config ? 'Checking' : config.local_preparing ? 'Starting' : status.color === 'green' ? 'Ready' : config.local_model ? 'Check settings' : 'Offline'}
+      <Paper withBorder p="xs" radius="md" className="section-card">
+        <Stack gap="xs">
+          <Group justify="space-between" gap={4}>
+            <Group gap={6} style={{ minWidth: 0 }}>
+              {messages.length > 0 && <Text fw={600} size="sm" truncate maw={220}>{activeSessionTitle}</Text>}
+              {local && <Badge size="sm" variant="light" color={status.color} title={status.label}>
+                {!config ? 'Checking' : config.local_preparing ? 'Starting' : live ? 'Ready' : config.local_model ? 'Check settings' : 'Offline'}
               </Badge>}
+              <Text size="xs" fw={600} style={{ overflowWrap: 'anywhere' }}>
+                {local ? (live ? live.model : !config || config.local_preparing ? 'Checking model…' : 'No model loaded') : settings.model}
+              </Text>
+              {context && <Text size="xs" c="dimmed">{settings.provider} · {Math.round(context / 1024)}K</Text>}
             </Group>
-            <Group gap={6}>
-              <Text size="xs" fw={600}>{settings.model}</Text>
-              <Text size="xs" c="dimmed">{settings.provider} · {Math.round(context / 1024)}K context</Text>
+            <Group gap={2}>
+              <Button size="compact-xs" variant="subtle" color={allowWebSearch || includeProfile ? 'teal' : 'gray'}
+                aria-expanded={panel === 'options'} leftSection={<IconAdjustmentsHorizontal size={14} />}
+                onClick={() => setPanel(panel === 'options' ? undefined : 'options')}>
+                Options{allowWebSearch && ' · Web'}{includeProfile && ' · Profile'}
+              </Button>
+              <Button size="compact-xs" variant="subtle" color="gray" aria-expanded={panel === 'checks'}
+                rightSection={<IconChevronDown size={13} style={{ transform: panel === 'checks' ? 'rotate(180deg)' : undefined }} />}
+                onClick={() => setPanel(panel === 'checks' ? undefined : 'checks')}>Quick checks</Button>
             </Group>
           </Group>
           {waiting && config && (
@@ -637,33 +652,33 @@ export function AgentView({
               </>}
             </Text>
           )}
-          <Textarea
-            aria-label="Ask the model"
-            placeholder="Ask about your holdings, allocation or fees…"
-            autosize
-            minRows={3}
-            maxRows={8}
-            disabled={Boolean(opening)}
-            value={prompt}
-            onChange={e => setPrompt(e.currentTarget.value)}
-            onKeyDown={handleKeyDown}
-          />
-          <Group justify="space-between" gap="sm">
+          <Group gap="xs" wrap="nowrap" align="end">
+            <Textarea
+              aria-label="Ask the model"
+              placeholder="Ask about your portfolio…"
+              autosize
+              minRows={1}
+              maxRows={8}
+              style={{ flex: 1, minWidth: 0 }}
+              disabled={Boolean(opening)}
+              value={prompt}
+              onChange={e => setPrompt(e.currentTarget.value)}
+              onKeyDown={handleKeyDown}
+            />
+            {loading ? (
+              <ActionIcon size={36} color="red" aria-label="Stop" title="Stop" onClick={stopAI}><IconSquareFilled size={14} /></ActionIcon>
+            ) : (
+              <ActionIcon size={36} aria-label="Send Message" title="Send message"
+                disabled={!config || waiting || Boolean(opening) || !prompt.trim()} onClick={() => void askAI()}>
+                <IconArrowUp size={18} />
+              </ActionIcon>
+            )}
+          </Group>
+          {panel === 'options' && <Stack gap="xs">
             <Group gap="md">
               <Checkbox size="xs" disabled={loading} label="Search the web and justETF" checked={allowWebSearch} onChange={e => setAllowWebSearch(e.currentTarget.checked)} />
               {userProfile.user_description.trim() && <Checkbox size="xs" disabled={loading} label="Include investor profile" checked={includeProfile} onChange={e => setIncludeProfile(e.currentTarget.checked)} />}
             </Group>
-            {loading ? (
-              <Button color="red" size="sm" leftSection={<IconSquareFilled size={14} />} onClick={stopAI}>Stop</Button>
-            ) : (
-              <Button size="sm" rightSection={<IconArrowUp size={16} />} aria-label="Send Message"
-                disabled={!config || waiting || Boolean(opening) || !prompt.trim()} onClick={() => void askAI()}>
-                Send
-              </Button>
-            )}
-          </Group>
-          <Divider />
-          <Stack gap={6}>
             <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
               {settings.endpoint} receives your chat, portfolio summary, positions and tool results. Account and holding notes stay private.
             </Text>
@@ -676,13 +691,11 @@ export function AgentView({
               </Text>}
               <Code block mt="xs" mah={220} style={{ overflow: 'auto' }}>{contextJSON}</Code>
             </details>
-          </Stack>
+            <Text size="xs" c="dimmed">Verify figures independently. AI answers are for information only.</Text>
+          </Stack>}
+          {panel === 'checks' && <LocalAnswers currency={primaryCurrency} accounts={accounts} holdings={holdings} snapshots={snapshots} instruments={instruments} />}
         </Stack>
       </Paper>
-      <LocalAnswers currency={primaryCurrency} accounts={accounts} holdings={holdings} snapshots={snapshots} instruments={instruments} />
-      <Text size="xs" c="dimmed">
-        AI answers are for information only. Verify figures independently and consult a professional for financial, legal or tax advice.
-      </Text>
 
       <Drawer
         opened={historyOpened}
@@ -827,8 +840,9 @@ export function AgentView({
       <AISettingsModal
         opened={settingsOpened}
         onClose={() => setSettingsOpened(false)}
-        settings={settings}
+        settings={{ ...settings, apiKey }}
         config={config}
+        refreshAI={refreshAI}
         hasServerApiKey={hasServerApiKey}
         onSave={saveSettings}
         onServerApiKeySaved={saved => setHasServerApiKey(saved)}
