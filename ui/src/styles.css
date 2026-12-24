@@ -6,6 +6,8 @@
   --ink: light-dark(#172234, #edf2f8);
   --secondary: light-dark(#52647a, #a9b8cb);
   --accent-ink: light-dark(var(--mantine-primary-color-9), var(--mantine-primary-color-3));
+  --gain: light-dark(#08785a, #54d6ad);
+  --loss: light-dark(#c12d43, #ff8592);
   --card-radius: 12px;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -36,8 +38,13 @@ body {
 }
 
 html[data-mantine-color-scheme] {
-  --mantine-color-dimmed: var(--secondary);
   --mantine-color-default-border: var(--line);
+}
+
+.mantine-Input-input:not([data-variant="unstyled"]) {
+  background-color: var(--surface);
+  color: var(--ink);
+  --input-bd: var(--line);
 }
 
 .mantine-Title-root { letter-spacing: -.03em; line-height: 1.22; }
@@ -276,6 +283,7 @@ body,
 }
 
 .mantine-Paper-root:is(.metric, .section-card),
+.accounts-list .mantine-Card-root,
 .mantine-Paper-root.data-table-card {
   background: var(--surface);
   border: 1px solid var(--line);

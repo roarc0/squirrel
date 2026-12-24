@@ -37,7 +37,7 @@ export function InvestmentSummary({ currency, groups, selected, details, assetCl
   const planTER = groups.reduce((sum, g) => sum + g.plan.allocated * g.plan.weightedTER, 0);
 
   return (
-    <Card withBorder className="section-card investment-summary" radius="md">
+    <Card component="section" aria-label={'Investment summary in ' + currency} withBorder className="section-card investment-summary" radius="md">
       <Group justify="space-between" gap={4}>
         <Group gap={6}>
           <Badge variant="light" color="gray" radius="sm">{currency}</Badge>
@@ -52,7 +52,7 @@ export function InvestmentSummary({ currency, groups, selected, details, assetCl
       <div className="investment-metrics">
         <Box>
           <Text size="xs" c="dimmed">Market value · {positions.length} {positions.length === 1 ? 'position' : 'positions'}</Text>
-          <Text size="1.45rem" fw={750} lh={1.2}>{format(value)}</Text>
+          <Text className="investment-value" fw={750} lh={1.2}>{format(value)}</Text>
         </Box>
         <Box>
           <Text size="xs" c="dimmed">Unrealized gain / loss</Text>
@@ -75,9 +75,12 @@ export function InvestmentSummary({ currency, groups, selected, details, assetCl
         {value > 0 && ` · Weighted TER ${percent(weightedTER / value)}`}
         {monthly && allocated > 0 && ` · PAC weighted TER ${percent(planTER / allocated)}`}
       </Text>}
-      {value > 0 && <AllocationBar currency={currency} total={value}
-        segments={[...classes].map(([key, amount]) => ({ label: label(key), value: amount, key }))}
-        selectedKey={assetClass} onSelectKey={onSelectClass} />}
+      {value > 0 && <div className="current-allocation">
+        <Text fw={650} size="sm">Current allocation</Text>
+        <AllocationBar currency={currency} total={value}
+          segments={[...classes].sort((a,b) => b[1] - a[1]).map(([key, amount]) => ({ label: label(key), value: amount, key }))}
+          selectedKey={assetClass} onSelectKey={onSelectClass} />
+      </div>}
     </Card>
   );
 }

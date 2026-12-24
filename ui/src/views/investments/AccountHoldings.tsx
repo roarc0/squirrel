@@ -7,7 +7,7 @@ import { accountClient, updateHolding, type Account, type Holding, type Instrume
 import { ISINBadge, TickerBadge } from '../../components/Chip';
 import { DataTable, TableAction, type DataColumn, type SortDirection } from '../../components/DataTable';
 import { LastCheck } from '../../components/LastCheck';
-import { instrumentLabels, label, money, percent } from '../../utils/format';
+import { getHideBalancesState, instrumentLabels, label, money, percent } from '../../utils/format';
 import { allocationLabels } from './dashboard';
 import { reviewPortfolio, startReview } from './review/review';
 import { saveReview } from './review/saveReview';
@@ -46,6 +46,7 @@ export function AccountHoldings({
     await reload();
   };
   const editor = (h: Holding, field: 'pac_bps' | 'value_minor' | 'invested_minor', title: string) => (
+    field !== 'pac_bps' && getHideBalancesState() ? money(h[field], currency) :
     <InlineAmount label={`${title} for ${h.instrument_name || h.instrument_isin} in ${account.name}`}
       amount={h[field] ?? 0} unit={field === 'pac_bps' ? '%' : currency}
       onSave={async amount => {
@@ -86,7 +87,7 @@ export function AccountHoldings({
           {isin && <ISINBadge isin={isin} />}
         </Group>
         <LastCheck holding={h} />
-        {h.notes && <Text size="xs" c="dimmed" fs="italic">{h.notes}</Text>}
+        {h.notes && !getHideBalancesState() && <Text size="xs" c="dimmed" fs="italic">{h.notes}</Text>}
       </Stack>
     );
   };
@@ -108,7 +109,7 @@ export function AccountHoldings({
     { key: 'profit', label: 'Gain / loss', sortable: true, render: h => {
       if (!h.invested_minor) return <Text size="xs" c="dimmed">{h.value_minor ? 'No cost basis' : '—'}</Text>;
       const gain = h.value_minor - h.invested_minor;
-      return <Box c={gain > 0 ? 'teal' : gain < 0 ? 'red' : 'dimmed'}>
+      return <Box c={gain > 0 ? 'var(--gain)' : gain < 0 ? 'var(--loss)' : 'dimmed'}>
         <Text size="sm" fw={650}>{money(gain, currency)}</Text>
         <Text size="xs">{(gain / h.invested_minor * 100).toFixed(2)}%</Text>
       </Box>;
@@ -159,7 +160,7 @@ export function AccountHoldings({
       <Group my="sm" gap="md" align="center">
         <Box>
           <Text size="xs" c="dimmed" title="Set a PAC share to zero to stop contributions and keep the position.">Monthly PAC budget</Text>
-          <InlineAmount label={`Monthly budget for ${account.name}`} amount={plan.budget} unit={currency} onSave={setBudget} />
+          {getHideBalancesState() ? money(plan.budget, currency) : <InlineAmount label={`Monthly budget for ${account.name}`} amount={plan.budget} unit={currency} onSave={setBudget} />}
         </Box>
         <Stack gap={5} style={{ flex: '1 1 255px' }}>
           <Group justify="space-between" gap={4}>

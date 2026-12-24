@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Badge, Box, Button, Group, Text, TextInput, Title } from '@mantine/core';
-import { IconSearch } from '@tabler/icons-react';
+import { Badge, Box, Button, Group, Text, TextInput } from '@mantine/core';
+import { IconPencil, IconPlus, IconSearch } from '@tabler/icons-react';
 import { useRefreshInstrument } from './useRefreshInstrument';
 import {
   listHoldings,
@@ -19,6 +19,7 @@ import { useBackendRows } from '../../hooks/useBackendRows';
 import { useConfirmDelete } from '../../components/ConfirmDeleteModal';
 import { useLocalStorage } from '@mantine/hooks';
 import { HoldingColumns, defaultColumns, allColumns } from './HoldingColumns';
+import { SectionHeader } from '../../components/SectionHeader';
 import { ViewShell } from '../../components/ViewShell';
 import { HoldingModal } from './HoldingModal';
 import { accountPlan } from './pac';
@@ -110,15 +111,15 @@ export function InvestmentsView({
 
   return (
     <ViewShell error={error || table.sortError} onCloseError={() => setError('')}>
-      <Group justify="space-between" gap="xs">
-        <Title order={2}>Investments</Title>
-        <Group gap="xs">
-          <Button size="xs" onClick={updateSelection} disabled={!visibleAccounts.length || (filtering && !shown.length)}>
-            {scoped ? 'Update selection' : 'Update values'}
-          </Button>
-          <Button size="xs" variant="default" disabled={!ready} onClick={() => open()}>Add investment</Button>
-        </Group>
-      </Group>
+      <SectionHeader title="Investments" actions={<>
+        <Button size="xs" leftSection={<IconPencil size={14} />} onClick={updateSelection}
+          disabled={!visibleAccounts.length || (filtering && !shown.length)}>
+          {scoped ? 'Update selection' : 'Update values'}
+        </Button>
+        <Button size="xs" variant="default" leftSection={<IconPlus size={14} />} disabled={!ready} onClick={() => open()}>
+          Add investment
+        </Button>
+      </>} />
       {(currencies.length > 0 || history.length > 0) && (
         <div className="investment-dashboard">
           <div className="investment-overview">
@@ -133,7 +134,7 @@ export function InvestmentsView({
           </div>
         </div>
       )}
-      <Box>
+      <Box className="holdings-toolbar">
         <Group gap="xs">
           <TextInput size="xs" style={{ flex: '1 1 200px', minWidth: 0 }} type="search" aria-label="Search holdings" placeholder="Search name, ticker or ISIN"
             leftSection={<IconSearch size={15} />} value={filterQuery} onChange={e => setFilterQuery(e.currentTarget.value)} />

@@ -1,6 +1,6 @@
 import { Group, Text } from '@mantine/core';
 import { IconTrendingDown, IconTrendingUp } from '@tabler/icons-react';
-import { money } from '../utils/format';
+import { getHideBalancesState, money } from '../utils/format';
 import { performanceMood } from '../utils/visual';
 
 export function PerformanceResult({
@@ -15,6 +15,7 @@ export function PerformanceResult({
   mood?: boolean;
 }) {
   if (invested <= 0) return <Text size="sm" c="dimmed">—</Text>;
+  if (getHideBalancesState()) return <Text size="sm">••••••</Text>;
   const change = value - invested;
   const changePercent = (change / invested) * 100;
   const state = performanceMood(changePercent);
@@ -22,11 +23,11 @@ export function PerformanceResult({
     <Group gap={4} wrap="nowrap" align="center">
       {mood && <Text title={state.label} size="lg" lh={1}>{state.emoji}</Text>}
       {change >= 0 ? (
-        <IconTrendingUp size={14} color="var(--mantine-color-teal-6)" />
+        <IconTrendingUp size={14} color="var(--gain)" />
       ) : (
-        <IconTrendingDown size={14} color="var(--mantine-color-red-6)" />
+        <IconTrendingDown size={14} color="var(--loss)" />
       )}
-      <Text size="sm" fw={700} c={change >= 0 ? 'teal' : 'red'}>
+      <Text size="sm" fw={700} c={change >= 0 ? 'var(--gain)' : 'var(--loss)'}>
         {change >= 0 ? '+' : ''}{money(change, currency)} · {change >= 0 ? '+' : ''}{changePercent.toFixed(1)}%
       </Text>
     </Group>

@@ -2000,3 +2000,27 @@ test('Search opens the right account, reviews a zero position and hands the ETF 
   await page.getByText('1 Selected',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
 });
+
+test('Investment allocation stays scoped to the whole account while filtering and masking', async t => {
+  const { page, origin, open } = await portfolioOnPhone(t);
+  const holdings = ['Equities','Bonds','Zero'].map((instrumentName,i)=>({
+    id:String(i+1),accountId:'1',instrumentId:String(i+1),instrumentName,currency:'EUR',
+    assetClass:i===1?'bond':'equity',valueMinor:['80000','20000','0'][i],investedMinor:['70000','15000','0'][i],
+  }));
+  await page.route('**/v1.HoldingService/ListHoldings',route=>route.fulfill({json:{holdings}}));
+  await page.route('**/v1.AccountService/ListAccounts',route=>route.fulfill({json:{accounts:[{id:'1',currency:'EUR',name:'Atlas'}]}}));
+  await open('/investments','Investments');
+  const summary = page.getByRole('region',{name:'Investment summary in EUR'});
+  const equity = summary.getByRole('button',{name:'Filter by Equity · 80.0%'});
+  await equity.press('Enter');
+  await page.getByText('Zero',{exact:true}).waitFor();
+  await page.getByText('1 position hidden by filters').waitFor();
+  assert.equal(await equity.getAttribute('aria-pressed'),'true');
+  await summary.getByText('€1,000.00',{exact:true}).waitFor();
+  await page.keyboard.press('Control+h');
+  await page.getByRole('button',{name:/Edit Current value/}).first().waitFor({state:'hidden'});
+  assert.doesNotMatch(await summary.innerText(),/€[0-9]/);
+  await page.getByRole('button',{name:'Clear filters'}).click();
+  await page.getByText('Bonds',{exact:true}).waitFor();
+  assert.equal(new URL(page.url()).origin, origin);
+});

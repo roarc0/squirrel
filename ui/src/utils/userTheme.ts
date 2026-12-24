@@ -77,8 +77,8 @@ export const themeCssResolver: CSSVariablesResolver = (theme) => {
       '--mantine-color-teal-outline': p[6],
       '--mantine-color-teal-outline-hover': `color-mix(in srgb, ${p[5]} 8%, transparent)`,
     },
-    light: {},
-    dark: {},
+    light: { '--mantine-color-dimmed': '#52647a', '--mantine-color-placeholder': '#607187' },
+    dark: { '--mantine-color-dimmed': '#a9b8cb', '--mantine-color-placeholder': '#9eafc4' },
   };
 };
 
