@@ -1,0 +1,73 @@
+# Squirrel UI refresh
+
+Make a monthly review easy on a laptop or phone. Start with the shared visual language, then Investments, Accounts and tables. Refine navigation and Performance around those screens. Check both themes throughout. Keep the work list in [todo.md](../todo.md).
+
+Examples use invented data. Preserve existing storage, account ownership, amount confirmations, snapshots and calculations. Always show saved zeros. Keep currency totals separate, label filtered views, and protect hidden amounts in every interaction.
+
+## 1. Visual design
+
+Use consistent type, spacing, borders, surface depth, headers, toolbars and action hierarchy. Line up financial figures with tabular digits and right-aligned amounts. Reserve strong color for the primary action and meaningful status. Keep all accent options, readable light and dark themes, keyboard focus, gentle transitions and reduced motion. Match loading geometry to the finished workspace.
+
+## 2. Investments
+
+Keep holdings and PAC together. Compare current weights, target weights and future contributions using distinct labels. Keep the chart and primary totals high on the page. Put account and currency scope where it applies to all four tabs. The sketch shows selected rows.
+
+```
+Investments                                 Update values   + Add
+All accounts ▾    EUR ▾                             3 need review
+
+€124,530               +€14,530             €1,200/mo
+Market value           Unrealized gain      Monthly PAC
+
+╭─────────────────────────────┬──────────────────╮
+│ Portfolio history           │ Allocation       │
+│                             │ Equity     72%   │
+│                             │ Bonds      23%   │
+│                             │ Other       5%   │
+╰─────────────────────────────┴──────────────────╯
+
+Holdings & PAC    Analysis    Performance    Targets
+Search investments…                         Filters   Columns
+
+Trade Republic                                         €84,530
+Investment       Value      Gain     PAC      Checked
+VWCE           €42,000      +12%     €600     Today
+EIMI           €12,300       +8%     €200     12d ago
+AGGH                €0         —       €0     Unknown
+```
+
+Search must leave the underlying allocation unchanged. Clearly distinguish all-account snapshot history from current filtered totals. A zero value, no PAC and a missing confirmation are three different states.
+
+## 3. Accounts
+
+Replace the wide default table on phones with compact expandable account rows. Keep cash, investments, total assets, net monthly interest, effective rate and last confirmation easy to find. Show tier thresholds, references, spreads, source dates, taxes and available fees on demand. Reuse reviewed amount writes for inline cash editing. Keep bulk Update cash, restore and archive available. Test an explicit zero and cancellation.
+
+## 4. Contextual navigation
+
+Search accounts, holdings and catalog instruments in the command palette. Offer relevant actions such as **Update this account**, **Compare this ETF** and **Open in Backtest**. Preserve scope and return navigation. Keep phone and desktop shortcuts consistent. Avoid leaking data across user switches or silently replacing a simulation draft.
+
+## 5. Explain the result
+
+Use the [monthly review example](brainstorms/squirrel-next.md#1-explain-my-month). A balance moving from €10,000 to €10,420 can still mean a loss. With reviewed flows, show these steps as a waterfall.
+
+```
+Balance increase          +€420     €420
+Contributions             −€500     −€80
+External dividends         +€20     −€60
+External fees               −€5     −€65
+Net investment result               −€65
+```
+
+Each step opens its supporting entries. Reuse the existing calculation. If the closing value is missing, offer the dated entry form instead. A snapshot difference alone cannot establish performance.
+
+## 6. Tables
+
+Use shared sorting, column selection, active filters, spacing and responsive behavior. Keep the identity column in view while scrolling wide tables. Check keyboard operation, narrow screens and clearing filters. Keep feature-specific rules beside their owners.
+
+## 7. Visual regression and accessibility
+
+Compare deterministic screenshots in Chromium on desktop and phone, in light and dark modes. Use disposable fixtures, disable animation during capture, check accessible names, focus and keyboard navigation. Leave failures in ignored local artifacts. Review any baseline change before accepting it.
+
+## 8. Frontend organization and startup
+
+Split routing and startup data responsibilities out of App where practical. Simplify Sidebar and move private styles out of global CSS. Inspect the roughly 726 KB minified entry and measure the cold path before retaining another split. Keep the 240,000 byte gzip budget and prevent additional requests for unused data. Run focused tests, then just verify, just smoke and just check-ui.

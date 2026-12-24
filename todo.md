@@ -56,8 +56,19 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] **Instrument Finder.** Compact toolbar, advanced filters, dense table with a pinned identity column. Isolate catalog matching, import and sync. Generate repeated filters from one definition.
 - [x] **Navigation.** Restore list scroll, sort, selection and draft backtests on return. Respect Back and Forward. Keep temporary state in memory and isolate users.
 - [x] **Startup.** Overview skips catalog and rates. Navigation warms page code on hover and focus. Five local Chromium loads with disposable data gave a median of 376 ms before and 77 ms after until Overview appeared in the DOM. With an 800 ms catalog delay the medians were 1,150 ms and 82 ms. The [browser checks](ui/browser.test.mjs) cover request counts, retry, an empty catalog and a delayed PAC handoff.
-- [ ] Profile the remaining 726 KB minified entry chunk. Keep initial JS below 240 KB gzip and compare cold loads before retaining another split.
-- [ ] Extend the layout checks with stable visual comparisons on phone and desktop and a broader accessibility audit of the main workflows.
+
+## UI refresh
+
+See [the full plan and worked examples](docs/ui-refresh.md) for behavior and acceptance checks.
+
+- [ ] 1. Align visual hierarchy, surfaces, typography, focus and motion across themes.
+- [ ] 2. Refresh Investments with a compact summary, history, allocation and visible zero positions.
+- [ ] 3. Make Accounts responsive, with expandable details and inline cash edits.
+- [ ] 4. Add account and holding actions to search and improve cross-navigation.
+- [ ] 5. Explain a reviewed period with an interactive waterfall and linked entries.
+- [ ] 6. Unify table controls, sorting, selection and responsive behavior.
+- [ ] 7. Compare screenshots in both themes and check keyboard access on desktop and phone.
+- [ ] 8. Separate App, Sidebar and global style responsibilities and profile initial JS.
 
 ## Next decisions
 
