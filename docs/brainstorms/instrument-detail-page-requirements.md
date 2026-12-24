@@ -195,7 +195,7 @@ rpc RefreshInstrumentPerformance(isin) → { series, fetched_at, point_count }
 ### Charting library
 **Extend the existing custom SVG chart system — no new library.**
 
-The app already has a custom SVG chart in `ui/src/views/OverviewView.tsx` (`WealthChart`) backed by `ui/src/visual.ts` (`chartGeometry`, `filterChartRange`, `ChartRange`). The `PerformanceChart` component reuses this:
+Overview and Investments share `SnapshotPlot` in `ui/src/components/SnapshotChart.tsx` and the chart helpers in `ui/src/utils/visual.ts`. Instrument charts can reuse the same helpers.
 
 - `chartGeometry()` maps any number array to SVG coordinates — works at 6,000 points (single `<polyline>`)
 - `filterChartRange()` handles all period windows — needs a thin adapter for `date` field instead of `observed_on`, and `'ytd'` added to `ChartRange`

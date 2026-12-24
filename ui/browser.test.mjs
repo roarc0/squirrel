@@ -114,7 +114,8 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   assert.equal(await description.inputValue(), 'Demo preferences');
   const backup = { version: 1, app: 'squirrel', snapshots: [], accounts: ['EUR', 'USD'].map(currency =>
     ({
-      name: currency + ' test', currency, account_type: 'bank', balance_minor: 12000, pac_amount_minor: currency === 'EUR' ? 10000 : 0,
+      name: currency + ' test', currency, account_type: 'bank', balance_minor: 12000,
+      annual_fee_minor: 100, tax_bps: 2000, interest_tiers: [{position:0, fixed_rate_bps:500}], pac_amount_minor: currency === 'EUR' ? 10000 : 0,
       holdings: [{
         instrument_isin: 'IE00BK5BQT80', instrument_name: 'Example Zero ETF', instrument_type: 'etf',
         updated_at: '2020-01-02T00:00:00Z', invested_minor: 0, value_minor: 0, pac_frequency: 'monthly',
@@ -153,6 +154,7 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await dialog.waitFor({state:'hidden'});
   const remove = page.getByRole('button', {name:'Delete snapshot'});
   await remove.first().waitFor();
+  await page.getByRole('group', {name:'Chart series'}).getByText('Net worth €151.00').waitFor();
   assert.equal(await remove.count(), 2);
   const prompt = page.waitForEvent('dialog');
   const click = save.click();
@@ -225,6 +227,60 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await page.getByText('Save another snapshot to see the trend.').waitFor();
   const earlier = await page.request.post(origin + '/v1.SnapshotService/CreateSnapshot', {data:{observedOn:'2020-01-02'}});
   assert.equal(earlier.status(), 200);
+  await open('/overview', 'Overview');
+  const wealth = page.getByRole('img', {name:/Wealth history/});
+  await wealth.waitFor();
+  const checkChart = async (width, height) => {
+    await page.setViewportSize({width, height});
+    await page.waitForFunction(([w, h]) => {
+      const chart = document.querySelector('svg[aria-label^="Wealth history"]');
+      const box = chart?.getBoundingClientRect();
+      return window.scrollY === 0 && document.documentElement.scrollWidth === w &&
+        box && box.top >= 0 && box.bottom <= h && box.height >= 150 && box.right <= w;
+    }, [width, height]);
+  };
+  await checkChart(360, 640);
+  await checkChart(1366, 768);
+  const series = page.getByRole('group', {name:'Chart series'});
+  assert.equal(await series.getByRole('button', {pressed:true}).count(), 4);
+  const income = page.getByRole('heading', {name:'Annual cash income'}).locator('..');
+  assert.match(await income.innerText(), /€5.04/);
+  assert.match(await income.innerText(), /-€1.51/);
+  assert.match(await income.innerText(), /-€1.00/);
+  assert.match(await wealth.getAttribute('aria-label'), /EUR.*Net worth €151.00/);
+  await page.getByLabel('Overview currency').selectOption('USD');
+  const tip = page.getByRole('tooltip');
+  const bounds = await wealth.boundingBox();
+  await wealth.hover({position:{x:80, y:95}});
+  await tip.waitFor();
+  assert.match(await tip.innerText(), /2020-01-02/);
+  for (const amount of ['$245.00', '$125.00', '$100.00', '$120.00']) {
+    assert.ok((await tip.innerText()).includes(amount), 'tooltip missing ' + amount);
+  }
+  await wealth.hover({position:{x:bounds.width - 18, y:95}});
+  await tip.getByText('$0.00', {exact:true}).first().waitFor();
+  const box = await tip.boundingBox();
+  assert.ok(box.x >= bounds.x && box.x + box.width <= bounds.x + bounds.width + 1);
+  await page.keyboard.press('Control+h');
+  await tip.getByText('••••••', {exact:true}).first().waitFor();
+  assert.doesNotMatch(await tip.innerText(), /[$€]/);
+  assert.doesNotMatch(await wealth.getAttribute('aria-label'), /[$€]/);
+  await page.keyboard.press('Control+h');
+  await tip.getByText('$120.00', {exact:true}).first().waitFor();
+  await page.mouse.move(1,1);
+  await tip.waitFor({state:'hidden'});
+  await checkChart(390, 844);
+  await wealth.press('ArrowLeft');
+  assert.match(await wealth.getAttribute('aria-label'), /USD, 2020-01-02.*Net worth \$245.00/);
+  await tip.getByText('$245.00', {exact:true}).waitFor();
+  await wealth.press('Escape');
+  await tip.waitFor({state:'hidden'});
+  await series.getByRole('button', {name:'Cash', exact:true}).click();
+  assert.doesNotMatch(await wealth.getAttribute('aria-label'), /Cash/);
+  await page.getByRole('button', {name:'Update values', exact:true}).click();
+  await dialog.getByLabel('Cash balance for EUR test').waitFor();
+  await dialog.getByRole('button', {name:'Cancel'}).click();
+  await dialog.waitFor({state:'hidden'});
   await open('/investments', 'Investments');
   const chart = page.getByRole('img', {name:/Investment history/});
   await chart.waitFor();

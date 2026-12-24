@@ -43,7 +43,7 @@ import { SquirrelIcon, SquirrelBrandLogo } from './components/SquirrelLogo';
 
 const UpdateSituationModal = lazy(() => import('./views/investments/review/UpdateSituationModal').then(m => ({ default: m.UpdateSituationModal })));
 const QuickSearchModal = lazy(() => import('./components/QuickSearchModal').then(m => ({ default: m.QuickSearchModal })));
-const OverviewView = lazy(() => import('./views/OverviewView').then(m => ({ default: m.OverviewView })));
+const OverviewView = lazy(() => import('./views/overview/OverviewView').then(m => ({ default: m.OverviewView })));
 const AccountsView = lazy(() => import('./views/AccountsView').then(m => ({ default: m.AccountsView })));
 const RadarView = lazy(() => import('./views/radar/RadarView').then(m => ({ default: m.RadarView })));
 const BacktestView = lazy(() => import('./views/backtest/BacktestView').then(m => ({ default: m.BacktestView })));
@@ -406,6 +406,7 @@ export default function App() {
             <Tabs value={activeTab} onChange={handleSidebarNavigate} keepMounted={false}>
             <Tabs.Panel value="overview" className="tab-content">
               <OverviewView
+                onUpdateValues={() => setUpdateMode('values')}
                 data={data}
                 reload={load}
                 onSwitchTab={handleSidebarNavigate}

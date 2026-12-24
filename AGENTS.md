@@ -29,6 +29,7 @@ Start with the feature that owns the behavior. A developer should be able to fol
 
 | Feature | UI under `ui/src/views` | Backend under `backend/internal` |
 | --- | --- | --- |
+| Overview | `overview/` owns current balances, planning, diagnostics and the snapshot ledger. Keep `components/SnapshotChart.tsx` shared with Investments. | The summary service provides per-currency balances, interest, tax, fees and reserve inputs. The ledger uses the snapshot service. |
 | Investments | `investments/` owns a single holding list, PAC allocation and position editing. Keep the shared value and snapshot editor, draft calculations and tests in `investments/review/`. The Radar tab uses `radar/` and reads summary data. Calculate account weights and budgets before search or class filters. | `portfolio/` calculates values. Account, holding and snapshot RPCs call the corresponding stores. Snapshot writes share one transaction. |
 | Tools | Market Context, optional BTP Rank, Backtest and Sandbox have independent routes. Keep sidebar and quick search aligned through `components/tools.ts`. | Backtests use the backtest service and package. Drafts belong to the user profile. |
 | Market context | `market/` owns its API mapping, charts and signal cards. | `ecb/` collects observations. `service/market_context_service.go` manages refresh and `store/market_context_store.go` owns the cache. |

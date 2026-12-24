@@ -1,0 +1,25 @@
+.overview { font-variant-numeric: tabular-nums; }
+.overview .wealth-row {
+  display: grid;
+  grid-template-columns: minmax(280px, 30%) minmax(0, 1fr);
+  gap: var(--mantine-spacing-md);
+}
+.wealth-current { overflow-wrap: anywhere; }
+.wealth-current .wealth-amount {
+  font-size: clamp(1.7rem, 2.45vw, 2.25rem);
+  letter-spacing: -0.035em;
+  line-height: 1.3;
+  margin-top: 6px;
+}
+.wealth-balances, .wealth-gain {
+  border-top: 1px solid var(--mantine-color-default-border);
+  padding-top: var(--mantine-spacing-sm);
+  margin-top: var(--mantine-spacing-sm);
+}
+.wealth-balances { display: grid; gap: var(--mantine-spacing-xs); }
+@media (max-width: 62em) {
+  .overview .wealth-row { grid-template-columns: minmax(0, 1fr); gap: var(--mantine-spacing-xs); }
+  .wealth-balances { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wealth-balances, .wealth-gain { padding-top: 6px; margin-top: 6px; }
+  .wealth-gain { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+}

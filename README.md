@@ -2,6 +2,14 @@
 
 Local portfolio and cash-yield dashboard. The React/TypeScript UI is embedded in a single CGo-free Go binary.
 
+## Overview
+
+The currency selector switches current balances, wealth history, allocation and annual cash income together. Net worth shows the change from the latest saved snapshot in that currency. This difference can include deposits, withdrawals and corrections. Cash income shows estimated annual interest after tax and account fees. The reserve and optional financial independence calculator use the base currency.
+
+**Wealth history** starts with all four curves visible. Click a legend button to toggle net worth, investments, invested capital or cash. Hover over the chart, tap it or focus it and use the arrow keys to inspect a date. Press Escape to dismiss the values. The percentage view uses the first date in the selected range as its baseline. A zero starting amount has no percentage change.
+
+**Update values** opens the shared review. The snapshots table below the dashboard always includes all currencies. Saving a date records all active accounts.
+
 ## Investments and tools
 
 Investments groups all positions by active account. **Account %** measures the position against all investments in that account. **PAC share** controls its slice of the monthly budget. Click the pencil to edit either a budget or a share. A budget with no shares stays unallocated. Shares without a budget remain visible. New holdings start at zero PAC share.

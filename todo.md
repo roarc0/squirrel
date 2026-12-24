@@ -51,6 +51,7 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 
 - [x] **Make the default test suite hermetic.** ECB and MCP defaults use local fixtures/`httptest`, live probes require `SQUIRREL_INTEGRATION=1`, and `just test` builds the required embedded assets first.
 - [x] **Add financial golden cases.** Locked down tiered interest/tax rounding, boundary transitions, BTP zero-coupon closed form, matured/invalid bond boundaries, and multi-currency separation.
+- [x] Keep the Overview wealth chart in the initial viewport, with all curves enabled. [Browser tests](ui/browser.test.mjs) cover three screen sizes, pointer and keyboard inspection, hidden balances and separate tax and account fees.
 - [x] [Phone journey](ui/browser.test.mjs) covers profile save failure and retry, backup preview/cancel/restore, snapshot confirmation and legacy navigation.
 - [ ] Extend the browser journey with partial catalog imports. Interrupted replies, failed session loads and title-only renames are covered. The service tests cover provider failures separately.
 

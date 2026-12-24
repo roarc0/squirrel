@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Badge, Button, Card, Group, SimpleGrid, Text } from '@mantine/core';
-import type { Diagnostic } from '../api';
-import { Empty } from '../components/Empty';
-import { label } from '../utils/format';
-import { ViewShell } from '../components/ViewShell';
-import { SectionHeader } from '../components/SectionHeader';
-import { handleLinkClick } from '../utils/navigation';
+import type { Diagnostic } from '../../api';
+import { Empty } from '../../components/Empty';
+import { label } from '../../utils/format';
+import { ViewShell } from '../../components/ViewShell';
+import { SectionHeader } from '../../components/SectionHeader';
+import { handleLinkClick } from '../../utils/navigation';
 
 export function DiagnosticsView({
   diagnostics,
@@ -27,7 +27,7 @@ export function DiagnosticsView({
     <ViewShell>
       <SectionHeader
         title="Portfolio Diagnostics"
-        subtitle="Deterministic rule-based observations to keep your portfolio optimized."
+        subtitle="Review flagged balances, costs and portfolio data."
         actions={
           <Group gap="xs">
             {categories.map(cat => {
@@ -51,7 +51,7 @@ export function DiagnosticsView({
 
       {diagnostics.length === 0 ? (
         <Empty
-          title="All systems optimal"
+          title="No warnings"
           text="No diagnostic warnings or allocation issues detected across your portfolio."
         />
       ) : (
