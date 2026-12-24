@@ -41,6 +41,23 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   };
   await open('/holdings', 'Investments');
   await page.getByRole('button', {name:'Open navigation'}).click();
+  const enable = page.getByTitle('Enable auto-refresh');
+  const disable = page.getByTitle('Disable auto-refresh');
+  await enable.click();
+  await disable.waitFor();
+  let resumeWatch;
+  const waiting = new Promise(resolve => { resumeWatch = resolve; });
+  await page.route('**/v1.InstrumentService/WatchContinuousRefresh', async route => {
+    await waiting;
+    await route.continue();
+  }, {times: 1});
+  await page.reload();
+  await page.getByRole('button', {name:'Open navigation'}).click();
+  await page.getByText('ETF Refresh', {exact:true}).waitFor();
+  assert.equal(await enable.count(), 0, 'pending refresh status must not appear paused');
+  resumeWatch();
+  await disable.click();
+  await enable.waitFor();
   await page.getByRole('button', {name:'Tools', exact:true}).click();
   await page.getByRole('link', {name:'Market Context', exact:true}).waitFor();
   assert.equal(await page.getByRole('link', {name:'Geo & FX Radar'}).count(), 0);

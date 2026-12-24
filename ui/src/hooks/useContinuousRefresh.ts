@@ -23,6 +23,7 @@ export function useContinuousRefresh(userId?: string) {
           // Reconnect to observe the server’s current state.
         }
         if (!abortController.signal.aborted) {
+          setTick(null);
           await new Promise(resolve => setTimeout(resolve, 3000));
         }
       }
@@ -32,10 +33,10 @@ export function useContinuousRefresh(userId?: string) {
   }, [userId]);
 
   const toggle = async () => {
-    const newEnabled = !(tick?.enabled ?? false);
+    if (!tick) return;
 
     try {
-      await setContinuousRefresh(newEnabled);
+      await setContinuousRefresh(!tick.enabled);
     } catch (error) {
       notifications.show({ color: 'red', message: error instanceof Error ? error.message : String(error) });
     }

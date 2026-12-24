@@ -111,7 +111,11 @@ ETF selection first applies hard filters such as index, distribution policy, rep
 
 Search justETF by ISIN or exact ticker. Ambiguous results require an ISIN. Bulk imports validate and deduplicate requests before fetching. Successful rows remain available and failed ISINs can be retried.
 
-Catalog sync requests up to 4,000 rows in pages of at most 500 and reports partial results. It protects enriched profiles and never infers delisting. The optional continuous worker prioritizes missing profiles, then older ones, and waits five minutes before retrying failed attempts. It starts disabled. Authenticated deployments require an administrator to enable it. Relative performance history must overlap and agree with saved dates. Conflicting or disjoint observations leave the prior series intact.
+Catalog sync requests up to 4,000 rows in pages of at most 500 and reports partial results. It protects enriched profiles and never infers delisting. Relative performance history must overlap and agree with saved dates. Conflicting or disjoint observations leave the prior series intact.
+
+**ETF Refresh** in the sidebar controls the shared background worker. It defaults to off. With Google login enabled, only the admin can change it. The worker prioritizes missing profiles, then older ones, and waits five minutes before retrying failed attempts.
+
+When you run with `-config`, the server saves the switch as `continuous_etf_refresh` in that file. If enabled, refresh resumes on restart even with no tabs open. Without a config file, the switch lasts until the server stops.
 
 Profile refresh collects published top holdings, countries and sectors from justETF. It uses expanded country and sector tables when available. For profiles saved before security coverage was added, use **Refresh** beside an ETF in **Portfolio Analysis**. Refreshing a profile updates shared research and leaves account values, confirmations and PACs alone. A missing or older top holdings table leaves the last usable list and its own reporting date intact.
 
