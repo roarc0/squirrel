@@ -23,18 +23,24 @@ const (
 type refreshState struct {
 	enabled atomic.Bool
 	mu      sync.Mutex
+	latest  *portv1.RefreshTick
 	subs    map[chan *portv1.RefreshTick]struct{}
 }
 
 func newRefreshState() *refreshState {
 	return &refreshState{
-		subs: make(map[chan *portv1.RefreshTick]struct{}),
+		latest: &portv1.RefreshTick{Phase: "idle"},
+		subs:   make(map[chan *portv1.RefreshTick]struct{}),
 	}
 }
 
-func (rs *refreshState) subscribe() chan *portv1.RefreshTick {
+func (rs *refreshState) subscribe(count int32) chan *portv1.RefreshTick {
 	ch := make(chan *portv1.RefreshTick, 4)
 	rs.mu.Lock()
+	initial := proto.CloneOf(rs.latest)
+	initial.Enabled = rs.enabled.Load()
+	initial.RefreshedToday = count
+	ch <- initial
 	rs.subs[ch] = struct{}{}
 	rs.mu.Unlock()
 	return ch
@@ -51,11 +57,16 @@ func (rs *refreshState) broadcast(tick *portv1.RefreshTick) {
 	defer rs.mu.Unlock()
 	snapshot := proto.CloneOf(tick)
 	snapshot.Enabled = rs.enabled.Load()
+	rs.latest = snapshot
 	for ch := range rs.subs {
-		select {
-		case ch <- snapshot:
-		default:
+		// A paused worker may never send another tick. Always queue the newest state.
+		if len(ch) == cap(ch) {
+			select {
+			case <-ch:
+			default:
+			}
 		}
+		ch <- snapshot
 	}
 }
 
@@ -143,17 +154,9 @@ func (s *Server) SetContinuousRefresh(ctx context.Context, req *connect.Request[
 }
 
 func (s *Server) WatchContinuousRefresh(ctx context.Context, _ *connect.Request[portv1.WatchContinuousRefreshRequest], stream *connect.ServerStream[portv1.RefreshTick]) error {
-	ch := s.refresh.subscribe()
-	defer s.refresh.unsubscribe(ch)
-
 	count, _ := s.store.CountRefreshedToday(ctx)
-	if err := stream.Send(&portv1.RefreshTick{
-		Enabled:        s.refresh.enabled.Load(),
-		Phase:          "idle",
-		RefreshedToday: count,
-	}); err != nil {
-		return err
-	}
+	ch := s.refresh.subscribe(count)
+	defer s.refresh.unsubscribe(ch)
 
 	for {
 		select {
