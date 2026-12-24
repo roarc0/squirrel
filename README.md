@@ -6,6 +6,8 @@ Local portfolio and cash-yield dashboard. The React/TypeScript UI is embedded in
 
 Investments groups all positions by active account. **Account %** measures the position against all investments in that account. **PAC share** controls its slice of the monthly budget. Click the pencil to edit either a budget or a share. A budget with no shares stays unallocated. Shares without a budget remain visible. New holdings start at zero PAC share.
 
+**Investment history** compares the recorded value and invested capital across all accounts in one currency. Cash is excluded. Pick a date range and move over the chart or use the arrow keys to inspect a snapshot. Account and asset filters apply to current positions. Changes in invested capital can include sales and corrections, so they cannot establish contributions or a time-weighted return.
+
 Use **Show details** for the weight across all active accounts in the same currency, fund size, costs and taxes. Search and asset filters narrow the rows while the totals still cover the selected accounts. Use **Geo & FX Radar** beside **Holdings & PAC** to inspect your exposure. **Tools** contains Market Context, BTP Rank (when enabled in Settings), Backtest and Sandbox. Existing links into Investments still open the corresponding pages.
 
 ## Reviewing balances

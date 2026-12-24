@@ -29,6 +29,12 @@ test('chart geometry stays finite for a flat series', () => {
   assert.ok(chartGeometry([-1, 1], undefined, false).low < 0);
 });
 
+test('irregular snapshots are spaced by elapsed time', () => {
+  const { points } = chartGeometry([1, 2, 3], undefined, true, 194, { dates: [10, 11, 20] });
+  assert.deepEqual(points.map(p => p.x), [74, 84, 174]);
+  assert.equal(chartGeometry([0], undefined, true, 194, { dates: [10] }).points[0].x, 124);
+});
+
 test('chart ranges use the latest snapshot as their endpoint', () => {
   const snapshots = ['2025-01-01', '2026-01-01', '2026-01-07', '2026-01-08'].map(observed_on => ({ observed_on }));
   assert.deepEqual(filterChartRange(snapshots, '1w').map(item => item.observed_on), ['2026-01-01', '2026-01-07', '2026-01-08']);

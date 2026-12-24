@@ -9,7 +9,6 @@ import {
   Modal,
   NumberInput,
   Progress,
-  SegmentedControl,
   SimpleGrid,
   Stack,
   Text,
@@ -17,15 +16,14 @@ import {
 } from '@mantine/core';
 import { confirmReplacement } from '../utils/snapshot';
 import { listSnapshots, createSnapshot, updateSnapshot, deleteSnapshot, type Holding, type Instrument, type Snapshot, type Summary } from '../api';
-import { useElementSize } from '@mantine/hooks';
+import { SnapshotChart } from '../components/SnapshotChart';
 import { AllocationBar } from '../components/AllocationBar';
 
 import { useBackendRows } from '../hooks/useBackendRows';
 import { Empty } from '../components/Empty';
 import { DataTable, TableAction, TableActions, type DataColumn } from '../components/DataTable';
 import { IconAlertTriangle, IconChartPie, IconPencil, IconTrash } from '@tabler/icons-react';
-import { compactMoney, currencySymbol, label, localDateISO, money } from '../utils/format';
-import { chartGeometry, filterChartRange, nearestChartIndex, type ChartRange } from '../utils/visual';
+import { label, localDateISO, money } from '../utils/format';
 import { useConfirmDelete } from '../components/ConfirmDeleteModal';
 import { useProfile } from '../hooks/useProfile';
 import { ViewShell } from '../components/ViewShell';
@@ -395,7 +393,6 @@ function SnapshotHistory({ snapshots, currency, reload }: { snapshots: Snapshot[
   const [error, setError] = useState('');
   const { confirmDelete, modal: confirmDeleteModal } = useConfirmDelete();
   const table = useBackendRows(listSnapshots, snapshots, 'date', 'desc');
-  const current = snapshots.filter(item => item.currency === currency).sort((a, b) => a.observed_on.localeCompare(b.observed_on));
 
   const displayRows = useMemo(() => {
     const rows = [...table.rows];
@@ -512,12 +509,7 @@ function SnapshotHistory({ snapshots, currency, reload }: { snapshots: Snapshot[
 
   return (
     <Stack gap="lg">
-      {/* Area 4: Wealth Evolution Chart */}
-      {current.length > 1 ? (
-        <WealthChart snapshots={current} currency={currency} />
-      ) : current.length === 1 ? (
-        <Alert color="gray">Save one more snapshot to see the wealth trend over time.</Alert>
-      ) : null}
+      <SnapshotChart snapshots={snapshots} defaultCurrency={currency} />
 
       {/* Area 5: Snapshots History Ledger */}
       <Card withBorder className="section-card" p="md" radius="md">
@@ -579,165 +571,4 @@ function SnapshotModal({ snapshot, close, saved }: { snapshot?: Snapshot; close:
   const [form, setForm] = useState<{ date: string; cash: Numeric; invested: Numeric; portfolio: Numeric }>(() => snapshot ? { date: snapshot.observed_on, cash: snapshot.cash_minor / 100, invested: snapshot.invested_minor / 100, portfolio: snapshot.portfolio_minor / 100 } : { date: '', cash: 0, invested: 0, portfolio: 0 }); const [error, setError] = useState('');
   const save = async () => { if (!snapshot) return; try { await updateSnapshot(snapshot.id, { observed_on: form.date, currency: snapshot.currency, cash_minor: minor(form.cash), invested_minor: minor(form.invested), portfolio_minor: minor(form.portfolio) }); await saved(); } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); } };
   return <Modal opened={Boolean(snapshot)} onClose={close} title="Correct snapshot"><Stack>{error && <Alert color="red">{error}</Alert>}<SimpleGrid cols={2}><TextInput type="date" label="Date" value={form.date} onChange={event => setForm({ ...form, date: event.currentTarget.value })} /><TextInput readOnly label="Currency" value={snapshot?.currency ?? ''} /><NumberInput min={0} decimalScale={2} label="Cash" value={form.cash} onChange={value => setForm({ ...form, cash: value })} /><NumberInput min={0} decimalScale={2} label="Amount invested" value={form.invested} onChange={value => setForm({ ...form, invested: value })} /><NumberInput min={0} decimalScale={2} label="Investments" value={form.portfolio} onChange={value => setForm({ ...form, portfolio: value })} /></SimpleGrid><Group justify="space-between"><Text size="sm" c="dimmed">Corrected total</Text><Text fw={700}>{money(minor(form.cash) + minor(form.portfolio), snapshot?.currency ?? 'EUR')}</Text></Group><Text size="xs" c="dimmed">The date applies to every currency in this snapshot. Changing amounts replaces the breakdown for this currency with corrected totals.</Text><Group justify="end"><Button onClick={() => void save()}>Save correction</Button></Group></Stack></Modal>;
-}
-
-function WealthChart({ snapshots, currency }: { snapshots: Snapshot[]; currency: string }) {
-  type MetricKey = 'total' | 'invested' | 'portfolio' | 'cash';
-  const metrics: Record<MetricKey, { label: string; color: string; value: (snapshot: Snapshot) => number }> = {
-    total: { label: 'Total', color: 'teal', value: snapshot => snapshot.total_minor },
-    invested: { label: 'Invested', color: 'orange', value: snapshot => snapshot.invested_minor },
-    portfolio: { label: 'Investment value', color: 'blue', value: snapshot => snapshot.portfolio_minor },
-    cash: { label: 'Cash', color: 'cyan', value: snapshot => snapshot.cash_minor },
-  };
-  const metricKeys = Object.keys(metrics) as MetricKey[];
-  const [range, setRange] = useState<ChartRange>('max');
-  const [visible, setVisible] = useState<MetricKey[]>(metricKeys);
-  const [hovered, setHovered] = useState<number>();
-  const [yMode, setYMode] = useState<'abs' | 'pct'>('abs');
-  const { ref: containerRef, width: containerWidth } = useElementSize();
-  const chartWidth = Math.max(600, Math.round(containerWidth || 760));
-
-  const shown = filterChartRange(snapshots, range);
-  const active = metricKeys.filter(key => visible.includes(key));
-
-  const getDisplayValues = (key: MetricKey) => {
-    const raw = shown.map(metrics[key].value);
-    if (yMode === 'pct') {
-      const base = raw[0] ?? 0;
-      return raw.map(v => base === 0 ? 0 : ((v - base) / base) * 100);
-    }
-    return raw;
-  };
-
-  const scaleValues = (active.length ? active : metricKeys).flatMap(getDisplayValues);
-  const geometry = chartGeometry(scaleValues, undefined, true, chartWidth);
-  const xPoints = chartGeometry(shown.map(() => 0), scaleValues, true, chartWidth).points;
-  const hoverIndex = hovered === undefined ? undefined : Math.min(hovered, shown.length - 1);
-  const hoverX = hoverIndex === undefined ? 0 : xPoints[hoverIndex].x;
-  const dates = [0, Math.floor((shown.length - 1) / 2), shown.length - 1].filter((index, position, all) => all.indexOf(index) === position);
-
-  const formatY = (value: number) => yMode === 'pct' ? `${value >= 0 ? '+' : ''}${value.toFixed(1)}%` : compactMoney(value, currency);
-  const formatTooltip = (displayValue: number, rawValue: number) =>
-    yMode === 'pct'
-      ? `${displayValue >= 0 ? '+' : ''}${displayValue.toFixed(2)}% (${money(rawValue, currency)})`
-      : money(rawValue, currency);
-
-  return (
-    <Card withBorder className="section-card" p="md" radius="md">
-      <div className="section-card-header">
-        <div>
-          <h2 className="section-card-title">Wealth Evolution</h2>
-          <p className="section-card-meta">
-            Historical net worth progression over time
-          </p>
-        </div>
-        <Group gap="xs">
-          <SegmentedControl size="xs" value={yMode} onChange={value => setYMode(value as 'abs' | 'pct')} data={[{ label: currencySymbol(currency), value: 'abs' }, { label: '%', value: 'pct' }]} />
-          <SegmentedControl size="xs" value={range} onChange={value => setRange(value as ChartRange)} data={['1w', '2w', '1m', '3m', '6m', '1y', '3y', '5y', 'max']} />
-        </Group>
-      </div>
-      <Card withBorder className="solid-inner-card" p="md" radius="md">
-        <Stack gap="sm" ref={containerRef}>
-          <Group gap="xs" role="group" aria-label="Chart series">
-          {metricKeys.map(key => (
-            <Button
-              key={key}
-              size="compact-xs"
-              variant={visible.includes(key) ? 'light' : 'subtle'}
-              color={visible.includes(key) ? 'violet' : 'gray'}
-              aria-pressed={visible.includes(key)}
-              style={{ opacity: visible.includes(key) ? 1 : 0.45 }}
-              leftSection={<Box w={14} h={2} bg={`${metrics[key].color}.5`} />}
-              onClick={() => setVisible(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key])}
-            >
-              {metrics[key].label}
-            </Button>
-          ))}
-        </Group>
-        <svg
-          className="wealth-chart"
-          viewBox={`0 0 ${chartWidth} 260`}
-          role="img"
-          tabIndex={0}
-          aria-label={hoverIndex === undefined ? 'Wealth history. Hover or use arrow keys to inspect snapshots.' : `${shown[hoverIndex].observed_on}: ${active.map(key => `${metrics[key].label} ${money(metrics[key].value(shown[hoverIndex]), currency)}`).join(', ')}`}
-          style={{ width: '100%', height: 260, display: 'block', cursor: 'crosshair' }}
-          onPointerMove={event => {
-            const bounds = event.currentTarget.getBoundingClientRect();
-            setHovered(nearestChartIndex(((event.clientX - bounds.left) / bounds.width) * chartWidth, shown.length, chartWidth));
-          }}
-          onPointerLeave={() => setHovered(undefined)}
-          onFocus={() => setHovered(current => current ?? shown.length - 1)}
-          onBlur={() => setHovered(undefined)}
-          onKeyDown={event => {
-            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-            event.preventDefault();
-            setHovered(current => Math.min(shown.length - 1, Math.max(0, (current ?? shown.length - 1) + (event.key === 'ArrowLeft' ? -1 : 1))));
-          }}
-        >
-          {active.length === 0 ? (
-            <text x={chartWidth / 2} y="130" textAnchor="middle">Enable a series to show it</text>
-          ) : (
-            <>
-              {[0, 1, 2, 3].map(index => {
-                const ratio = index / 3;
-                const y = 24 + ratio * 196;
-                const value = geometry.high - ratio * (geometry.high - geometry.low);
-                return (
-                  <g key={index}>
-                    <line x1="74" x2={chartWidth - 20} y1={y} y2={y} stroke="currentColor" opacity="0.12" />
-                    <text x="66" y={y + 4} textAnchor="end">{formatY(value)}</text>
-                  </g>
-                );
-              })}
-              {active.map(key => {
-                const displayValues = getDisplayValues(key);
-                const rawValues = shown.map(metrics[key].value);
-                const series = chartGeometry(displayValues, scaleValues, true, chartWidth);
-                const points = series.points.map(point => `${point.x},${point.y}`).join(' ');
-                return (
-                  <g key={key}>
-                    <polyline points={points} fill="none" stroke={`var(--mantine-color-${metrics[key].color}-5)`} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                    {series.points.map((point, index) => (
-                      <circle key={shown[index].observed_on} cx={point.x} cy={point.y} r="3" fill="var(--mantine-color-body)" stroke={`var(--mantine-color-${metrics[key].color}-5)`} strokeWidth="2">
-                        <title>{`${metrics[key].label} · ${shown[index].observed_on}: ${formatTooltip(displayValues[index], rawValues[index])}`}</title>
-                      </circle>
-                    ))}
-                  </g>
-                );
-              })}
-              {dates.map(index => (
-                <text key={index} x={xPoints[index].x} y="248" textAnchor={shown.length === 1 ? 'middle' : index === 0 ? 'start' : index === shown.length - 1 ? 'end' : 'middle'}>
-                  {new Date(`${shown[index].observed_on}T00:00:00`).toLocaleDateString()}
-                </text>
-              ))}
-              {hoverIndex !== undefined && (
-                <>
-                  <line x1={hoverX} x2={hoverX} y1="24" y2="220" stroke="currentColor" strokeDasharray="4 4" opacity="0.45" />
-                  {active.map(key => {
-                    const point = chartGeometry(getDisplayValues(key), scaleValues, true, chartWidth).points[hoverIndex];
-                    return <circle key={key} cx={point.x} cy={point.y} r="5" fill="var(--mantine-color-body)" stroke={`var(--mantine-color-${metrics[key].color}-5)`} strokeWidth="2" />;
-                  })}
-                  <g transform={`translate(${hoverX > chartWidth - 230 ? hoverX - 212 : hoverX + 12} 32)`} style={{ pointerEvents: 'none' }}>
-                    <rect width="200" height={32 + active.length * 20} rx="8" fill="var(--mantine-color-body)" stroke="currentColor" strokeOpacity="0.25" />
-                    <text x="12" y="20" style={{ fontWeight: 700 }}>{new Date(`${shown[hoverIndex].observed_on}T00:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' })}</text>
-                    {active.map((key, index) => {
-                      const displayVals = getDisplayValues(key);
-                      const rawVals = shown.map(metrics[key].value);
-                      return (
-                        <g key={key}>
-                          <line x1="12" x2="24" y1={42 + index * 20} y2={42 + index * 20} stroke={`var(--mantine-color-${metrics[key].color}-5)`} strokeWidth="2" />
-                          <text x="30" y={46 + index * 20}>{metrics[key].label}: {formatTooltip(displayVals[hoverIndex], rawVals[hoverIndex])}</text>
-                        </g>
-                      );
-                    })}
-                  </g>
-                </>
-              )}
-            </>
-          )}
-        </svg>
-      </Stack>
-      </Card>
-    </Card>
-  );
 }

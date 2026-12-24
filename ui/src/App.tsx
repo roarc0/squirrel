@@ -424,6 +424,7 @@ export default function App() {
                 onChange={tab => handleSidebarNavigate(tab === 'radar' ? 'investments/radar' : 'investments')}
                 tabs={[{ value: 'holdings', label: 'Holdings & PAC' }, { value: 'radar', label: 'Geo & FX Radar' }]} />
               {route.subtab === 'radar' ? <RadarView /> : <InvestmentsView
+                snapshots={data.snapshots}
                 onUpdateValues={() => setUpdateMode('values')}
                 holdings={data.holdings}
                 accounts={data.accounts}

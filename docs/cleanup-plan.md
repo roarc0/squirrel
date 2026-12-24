@@ -4,7 +4,7 @@ Reviewed 24 December 2026 at `b26dacf` · Original findings · No migration appl
 
 ## Implementation status
 
-The numbered findings below describe the original baseline. The [work list](../todo.md) tracks remaining decisions. No personal database migration or production rollout is part of this branch.
+The numbered findings below describe the original baseline. The [work list](../todo.md) tracks remaining decisions. Local rollout verified the pre-restart copy and preserved portfolio records. No schema migration was required.
 
 | Area | Changes and checks |
 | --- | --- |
@@ -17,7 +17,7 @@ The numbered findings below describe the original baseline. The [work list](../t
 | Research | [Provider fixtures](../backend/internal/justetf/justetf_test.go) cover pagination, ambiguous matches and partial profiles. [Persistence tests](../backend/internal/service/refresh_persistence_test.go) cover imports, conflicting histories, failed writes and restart. Missing facts for newly discovered funds can still use legacy inference where the schema requires a value. |
 | Agent and UI | [Fake model](../backend/internal/service/chat_stream_test.go) covers denied search, interruption, replay and expired jobs. [Route tests](../ui/src/utils/routes.test.ts) keep old paths working. TypeScript rejects unused declarations. |
 
-The initial changes keep migrations 1–15, RPC paths, historical data, the legacy REST entry point and old links. Holdings and PAC shares now share one list. Defer bank-specific schedules and the historical chart until reconciliation.
+The initial changes keep migrations 1–15, RPC paths, historical data, the legacy REST entry point and old links. Holdings and PAC shares now share one list. Snapshot history compares market value to invested capital. Defer bank-specific schedules until reconciliation.
 
 Squirrel records manually maintained cash, investments and dated snapshots. justETF supplies shared product research and historical returns. It cannot tell us what the bank bought, how much was invested or how the bank now handles recurring contributions (PACs). Keep those sources separate.
 

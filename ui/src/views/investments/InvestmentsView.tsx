@@ -7,10 +7,12 @@ import {
   deleteHolding,
   importInstruments,
   type Account,
+  type Snapshot,
   type Holding,
   type Instrument,
   type TaxRate,
 } from '../../api';
+import { SnapshotChart } from '../../components/SnapshotChart';
 import { AllocationBar } from '../../components/AllocationBar';
 import { Empty } from '../../components/Empty';
 import { PerformanceResult } from '../../components/PerformanceResult';
@@ -26,6 +28,7 @@ import { AccountHoldings } from './AccountHoldings';
 
 export function InvestmentsView({
   onUpdateValues,
+  snapshots,
   holdings,
   accounts,
   instruments,
@@ -34,6 +37,7 @@ export function InvestmentsView({
   onOpenDetail,
 }: {
   onUpdateValues: () => void;
+  snapshots: Snapshot[];
   holdings: Holding[];
   accounts: Account[];
   instruments: Instrument[];
@@ -138,6 +142,7 @@ export function InvestmentsView({
     totals.set(account.currency, summary);
   }
 
+  const summaryCount = totals.size + (snapshots.length ? 1 : 0);
   return (
     <ViewShell error={error || table.sortError} onCloseError={() => setError('')}>
       <SectionHeader
@@ -161,14 +166,14 @@ export function InvestmentsView({
           </Button>
         )}
       </Group>
-      {totals.size > 0 && (
-        <SimpleGrid cols={{ base: 1, md: Math.min(2, Math.max(1, totals.size)) }}>
+      {summaryCount > 0 && (
+        <SimpleGrid cols={{ base: 1, md: Math.min(summaryCount, 2) }}>
           {[...totals].map(([currency, summary]) => (
             <Card key={currency} withBorder className="section-card" p="md" radius="md">
               <Group justify="space-between" align="start">
                 <Box>
                   <Text size="xs" c="dimmed">{accountIDs.length ? 'Selected accounts' : 'All active accounts'} · {currency}</Text>
-                  <Text size="xl" fw={750}>{money(summary.value, currency)}</Text>
+                  <Text size="1.75rem" fw={750}>{money(summary.value, currency)}</Text>
                 </Box>
                 <Text size="sm" c="dimmed">{summary.count} {summary.count === 1 ? 'investment' : 'investments'}</Text>
               </Group>
@@ -176,11 +181,11 @@ export function InvestmentsView({
                 <Text size="xs" c="dimmed">Invested {money(summary.invested, currency)}</Text>
                 <PerformanceResult value={summary.value} invested={summary.invested} currency={currency} />
               </Group>
-              <Group justify="space-between" align="center" mt={3}>
+              <Group justify="space-between" align="center" mt="sm">
                 <Text size="xs" c="dimmed">Weighted TER <Text span fw={700} c="dimmed">{summary.value > 0 ? `${(summary.weightedTERNum / summary.value / 100).toFixed(2)}%` : '—'}</Text></Text>
                 <Text size="xs" c="dimmed">Annual fees <Text span fw={700} c="orange">{money(Math.round(summary.weightedTERNum / 10000), currency)}</Text></Text>
               </Group>
-              <Group justify="space-between" mt={4} gap={4}>
+              <Group justify="space-between" mt="xs" gap={4}>
                 <Text size="xs" c="dimmed">Monthly PAC</Text>
                 <Text size="xs" fw={600}>{summary.monthly
                   ? `${money(summary.allocated, currency)} of ${money(summary.budget, currency)} assigned`
@@ -198,6 +203,9 @@ export function InvestmentsView({
               />}
             </Card>
           ))}
+          {snapshots.length > 0 && <Box style={{ gridColumn: totals.size % 2 ? undefined : '1 / -1', minWidth: 0 }}>
+            <SnapshotChart snapshots={snapshots} investments />
+          </Box>}
         </SimpleGrid>
       )}
 

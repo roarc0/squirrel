@@ -55,19 +55,24 @@ export function filterChartRange<T extends { observed_on: string }>(items: T[], 
   return items.filter(item => Date.parse(toIso(item.observed_on)) >= cutoffTime);
 }
 
-export function chartGeometry(values: number[], scaleValues = values, floorAtZero = true, width = 760) {
+export function chartGeometry(values: number[], scaleValues = values, floorAtZero = true, width = 760, { dates, height = 260 }: { dates?: number[]; height?: number } = {}) {
   const minimum = Math.min(...scaleValues);
   const maximum = Math.max(...scaleValues);
   const padding = Math.max((maximum - minimum) * 0.08, Math.abs(maximum) * 0.01, 1);
   const low = floorAtZero ? Math.max(0, minimum - padding) : minimum - padding;
   const high = maximum + padding;
   const plotWidth = width - 94;
+  const span = dates && dates[dates.length - 1] - dates[0];
+  const fraction = (i: number) => {
+    if (dates && span) return (dates[i] - dates[0]) / span;
+    return values.length === 1 ? 0.5 : i / (values.length - 1);
+  };
   return {
     low,
     high,
     points: values.map((value, index) => ({
-      x: values.length === 1 ? 74 + plotWidth / 2 : 74 + (index * plotWidth) / (values.length - 1),
-      y: 24 + ((high - value) / (high - low)) * 196,
+      x: 74 + plotWidth * fraction(index),
+      y: 24 + ((high - value) / (high - low)) * (height - 64),
     })),
   };
 }

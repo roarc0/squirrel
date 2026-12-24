@@ -8,7 +8,7 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] Add **Update values** on Accounts and Investments. Show compact record edits on each row and in the editor. Flag records at seven days or with unknown dates. Save only changed amounts and make the dated snapshot optional.
 - [ ] Track confirmed cash, position value and invested capital separately. Add a **Confirm unchanged** action and an optional review queue. Show the older input date for gain/loss, and flag missing inputs. Test a note edit, a PAC change, a price-only edit, a justETF refresh and a backdated snapshot. None should advance an unrelated confirmation. Start existing confirmations as unknown and preserve them in backup round trips.
 - [x] Combine holdings and PACs in one account view. Keep Geo & FX Radar with Investments. Group Market Context, optional BTP Rank, Backtest and Sandbox under Tools.
-- [ ] Add a dated history chart to Investments with separate currencies and a clear distinction between contributions and performance. Keep the existing snapshot dialog while prototyping an in-place review.
+- [x] Compare dated investment values with invested capital per currency. Distinguish the all-account snapshot series from the filtered live balances. Do not infer net contributions or investment performance from changes in value alone.
 - [ ] Stage edits to cash, current value and cost basis alongside additions and removals. Distinguish stopping a PAC, closing a position and deleting an erroneous entry. Show a before/after review by account and currency. Cancel must leave the database unchanged.
 - [ ] Save the reviewed changes and optional dated snapshot together. Confirm replacements explicitly. Keep historical entries and shared instrument metadata unchanged when a position is removed. Test a failed write, a zero-value position with no PAC and the same ISIN in multiple accounts.
 - [ ] Make archived positions inspectable separately from active totals. Show which rows account, search and asset-class filters exclude. Validate the design with a redacted old/new bank example before committing to the schedule and fee model.
@@ -16,7 +16,7 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 ## Next decisions
 
 - Rehearse rollout and rollback on private copies. Preserve the legacy PAC amount column and existing identifiers. Stop on any nonzero legacy amounts.
-- Obtain a redacted old/new bank example before changing contribution schedules or building the combined investments view. Reconcile the bank's fees, timing, rounding, missed orders and cash handling.
+- Obtain a redacted old/new bank example before changing contribution schedules. Reconcile the bank's fees, timing, rounding, missed orders and cash handling.
 - Check external use before retiring REST reclassification. Measure the Vite entry chunk on a cold load. Verify provider parsing against a small opt-in live sample.
 
 ## P0 — Security and data integrity
