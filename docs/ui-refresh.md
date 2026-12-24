@@ -48,7 +48,7 @@ Search accounts, holdings and catalog instruments in the command palette. Offer 
 
 ## 5. Explain the result
 
-Use the [monthly review example](brainstorms/squirrel-next.md#1-explain-my-month). A balance moving from €10,000 to €10,420 can still mean a loss. With reviewed flows, show these steps as a waterfall.
+Use the monthly review example from brainstorm #1. A balance moving from €10,000 to €10,420 can still mean a loss. With reviewed flows, show these steps as a waterfall.
 
 ```
 Balance increase          +€420     €420

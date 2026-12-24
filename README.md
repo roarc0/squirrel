@@ -6,6 +6,12 @@ Open **Resources** in the sidebar or search for a term such as “XIRR” with �
 
 To link to a topic, use its published ID, for example `/investments/targets?resource=allocation`. Keep the group table and second-level headings in sync when editing the guide. Preserve the IDs in the table so existing links continue to work.
 
+## Finding and updating a position
+
+Use ⌘K, Ctrl+K or the search icon on a phone. Search an account name to open its investments or review its cash and holdings. If the same ETF appears in several accounts, type `update` followed by the account name and ISIN to review one position, including a zero balance. Search results omit balances and notes.
+
+Type `compare` followed by a ticker or ISIN to select a fund in Finder. You can compare two to five funds. From an instrument page, **Compare in Finder** adds that fund to your current selection. **Open in Backtest** starts a temporary portfolio with 100% in that fund. Check the monthly amount before running the simulation.
+
 ## Overview
 
 The currency selector switches current balances, wealth history, allocation and annual cash income together. Net worth shows the change since the last recorded day before today in that currency. This difference can include deposits, withdrawals and corrections. Cash income shows estimated annual interest after tax and account fees. The reserve and optional financial independence calculator use the base currency.
@@ -20,7 +26,7 @@ If you manually corrected today’s totals, or a previously recorded currency is
 
 Investments groups all positions by active account. **Account %** measures the position against all investments in that account. **Target** is the saved weight for that account. **Drift** is current weight minus target in percentage points. An unset target is different from 0%. **PAC share** controls its slice of the monthly budget. Click the pencil to edit either a budget or a share. A budget with no shares stays unallocated. Shares without a budget remain visible. New holdings start at zero PAC share.
 
-The summary groups current holdings by currency. Select the orange check count to update overdue positions. **Missing cost basis** opens positive positions with zero invested capital. Until those amounts are available, the summary shows only known invested capital and leaves the combined gain blank.
+The summary groups current holdings by currency. Select an asset class under **Current allocation** to filter the positions. Its percentage stays relative to all investments in the selected accounts and currency. Select it again to clear the filter. Select the orange check count to update overdue positions. **Missing cost basis** opens positive positions with zero invested capital. Until those amounts are available, the summary shows only known invested capital and leaves the combined gain blank.
 
 **Investment history** covers all accounts in one currency and excludes cash. Choose **Value**, **Gain / loss** or **Weight**. Search by name or ISIN to follow a single fund across accounts. The weight chart keeps the four largest positions from the last detailed snapshot with positive value in the range and groups the rest under **Others**. Hover or use the arrow keys to inspect dates. A gap means the data needed for that point was unavailable.
 
@@ -66,11 +72,15 @@ Use **Performance** to record one daily total per account, ISIN and activity kin
 
 Choose a custom range, calendar month or calendar year. Both closing values are required for every included instrument, including explicit zeros for unopened or closed positions. Select a missing close to prefill the position and date. Enter the amount from your statement. Review the flows before showing results. Select a result to inspect its dated entries or **Show calculation** for a running total. Net gain equals closing value less opening value and contributions, plus withdrawals and distributed dividends, less external fees. The [Modified Dietz estimate](https://www.gipsstandards.org/standards/gips-standards-for-firms/gips-standards-handbook-for-firms/) uses end-of-day flows and calendar-day weights. It is a period estimate. It can be less accurate with large flows and volatile prices. A nonpositive weighted capital amount leaves the rate unavailable.
 
+The waterfall shows how each item changes the result. For example, a €420 increase after €500 of deposits, €20 of dividends paid out and €5 of external fees means a €65 loss. Select a step to inspect its entries. Hiding balances also hides the chart.
+
 With **All positions** selected, confirm the cash flows to see **Contributors** for accounts with multiple positions. Gains and losses add up to the account result. The bars compare amounts on the same scale, with losses to the left of zero. Expand any row to see how cash flows, paid dividends and separate fees affected the result. **View position** opens its individual report.
 
 Compare a EUR period to a justETF total-return series using the same opening amount and dated cash flows. A missing price on a required date or an uncovered withdrawal prevents comparison. Historical activity stays attached to the account when positions are removed. Archive an account with activity to preserve its currency and history.
 
 ## Quick entry
+
+In **Accounts**, expand a row to see interest tiers, linked rate dates, taxes and fees. The effective net rate divides projected annual net interest by current cash. It stays blank when cash is zero. For a single balance, select the pencil beside cash, enter the new amount and press Enter to save or Escape to cancel.
 
 In **Accounts → Update cash**, enter balances for any active accounts, including brokerage cash. Enter zero to clear a balance. Tap a saved amount to confirm it unchanged. Leave a row empty to skip it. Enter and Shift+Enter move between rows. Check the totals by currency, then choose **Save cash**. **Full review** carries your edits into the portfolio editor.
 
@@ -199,7 +209,7 @@ The bank projection applies each account's marginal interest tiers, then subtrac
 
 Open **Tools → Backtest**. **My portfolio** replays one or more EUR monthly PACs together or runs a custom allocation. Initial capital is split across accounts according to their monthly budgets, or equally if all budgets are zero.
 
-**Compare strategies** gives two or three alternatives the same opening amount, monthly deposit, dates and rebalancing schedule. Start with a PAC, search for a single ETF, or choose **Compare in Backtest** in Sandbox. Pick target weights or recurring PAC shares and match any unresolved investments to the catalog. Backtest keeps edits when you switch sections in the same tab. Reloading, switching users or opening a new Sandbox comparison clears the temporary run. **Advanced assumptions → Reset draft from saved PACs** starts fresh. Saved PACs and drafts stay unchanged.
+**Compare strategies** gives two or three alternatives the same opening amount, monthly deposit, dates and rebalancing schedule. Start with a PAC, search for a single ETF, or choose **Compare in Backtest** in Sandbox. Pick target weights or recurring PAC shares and match any unresolved investments to the catalog. Backtest keeps edits when you switch sections in the same tab. Reloading or switching users clears the temporary run. Opening a new Sandbox comparison or a single fund from its detail page asks before replacing an existing Backtest. **Advanced assumptions → Reset draft from saved PACs** starts fresh. Saved PACs and drafts stay unchanged.
 
 The chart shows balances with deposits, time-weighted returns, drawdowns or **Lead vs A**. Lead is relative growth. If B grew to 1.20 and A to 1.10, B leads by 1.20 / 1.10 − 1, or 9.09%. Open the individual analyses for investor XIRR, risk metrics, calendar heatmaps, rolling returns, drawdowns, holding-period outcomes and instrument correlations.
 
