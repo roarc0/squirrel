@@ -12,7 +12,15 @@ Use **Show details** for the weight across all active accounts in the same curre
 
 ## Reviewing balances
 
-Open **Update values** on Accounts or Investments to edit cash, market values and returns across active accounts. Each account shows cash and positions together. Review the changed entries and before/after totals by currency. Only changed amounts are saved. Select **Save dated snapshot** to record history as part of the update. A price change keeps the invested amount. Entering a different return recalculates it.
+Open **Update values** on Accounts or Investments to edit cash, market values and invested capital across active accounts. A price change keeps the invested amount. Entering a different return recalculates it. Review totals by account and currency. A missing cost basis makes the gain or loss incomplete.
+
+Use **Add position** to search the catalog by ISIN, ticker or name. Enter both amounts, including explicit zeros, and check the suggested tax rate. New positions have no PAC allocation. The **…** menu on an existing position offers three actions.
+
+- **Stop PAC** clears the contribution share and keeps both amounts.
+- **Close position** stops the PAC and keeps a visible row with zero value, zero invested and the existing notes.
+- **Remove entry** deletes this account’s current row and notes. Other accounts, the shared instrument and earlier snapshots stay intact.
+
+Cash changes only when you edit it. Undo individual actions or cancel the review before saving. Confirm the list of position changes and optionally select **Save dated snapshot**. The app saves the review and snapshot together. If a reviewed amount changed elsewhere, reload and review it again.
 
 **Checked** shows when you last changed or confirmed the amount. The position date uses the older check of market value and invested capital. Tap or focus it for both dates and the last record edit. **Needs review** filters to positions with any missing check or one at least seven days old. Older installations start with all checks unknown because a note or PAC edit could have set the previous date.
 

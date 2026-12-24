@@ -249,6 +249,16 @@ export declare type AccountCashUpdate = Message<"v1.AccountCashUpdate"> & {
    * @generated from field: bool confirm_unchanged = 3;
    */
   confirmUnchanged: boolean;
+
+  /**
+   * @generated from field: optional int64 expected_balance_minor = 4;
+   */
+  expectedBalanceMinor?: bigint | undefined;
+
+  /**
+   * @generated from field: optional string expected_currency = 5;
+   */
+  expectedCurrency?: string | undefined;
 };
 
 /**
@@ -282,6 +292,33 @@ export declare type HoldingValueUpdate = Message<"v1.HoldingValueUpdate"> & {
    * @generated from field: bool confirm_unchanged = 4;
    */
   confirmUnchanged: boolean;
+
+  /**
+   * Compare the reviewed amounts and identity before writing from an open editor.
+   *
+   * @generated from field: optional int64 expected_value_minor = 5;
+   */
+  expectedValueMinor?: bigint | undefined;
+
+  /**
+   * @generated from field: optional int64 expected_invested_minor = 6;
+   */
+  expectedInvestedMinor?: bigint | undefined;
+
+  /**
+   * @generated from field: optional int64 expected_account_id = 7;
+   */
+  expectedAccountId?: bigint | undefined;
+
+  /**
+   * @generated from field: optional int64 expected_instrument_id = 8;
+   */
+  expectedInstrumentId?: bigint | undefined;
+
+  /**
+   * @generated from field: optional string expected_currency = 9;
+   */
+  expectedCurrency?: string | undefined;
 };
 
 /**
@@ -289,6 +326,109 @@ export declare type HoldingValueUpdate = Message<"v1.HoldingValueUpdate"> & {
  * Use `create(HoldingValueUpdateSchema)` to create a new message.
  */
 export declare const HoldingValueUpdateSchema: GenMessage<HoldingValueUpdate>;
+
+/**
+ * A new position in an active account. The instrument must already exist.
+ *
+ * @generated from message v1.HoldingAddition
+ */
+export declare type HoldingAddition = Message<"v1.HoldingAddition"> & {
+  /**
+   * @generated from field: int64 account_id = 1;
+   */
+  accountId: bigint;
+
+  /**
+   * @generated from field: int64 instrument_id = 2;
+   */
+  instrumentId: bigint;
+
+  /**
+   * @generated from field: int64 value_minor = 3;
+   */
+  valueMinor: bigint;
+
+  /**
+   * @generated from field: int64 invested_minor = 4;
+   */
+  investedMinor: bigint;
+
+  /**
+   * @generated from field: int64 tax_bps = 5;
+   */
+  taxBps: bigint;
+
+  /**
+   * @generated from field: string currency = 6;
+   */
+  currency: string;
+};
+
+/**
+ * Describes the message v1.HoldingAddition.
+ * Use `create(HoldingAdditionSchema)` to create a new message.
+ */
+export declare const HoldingAdditionSchema: GenMessage<HoldingAddition>;
+
+/**
+ * Compare the reviewed position with storage before changing its PAC or removing it.
+ *
+ * @generated from message v1.HoldingAction
+ */
+export declare type HoldingAction = Message<"v1.HoldingAction"> & {
+  /**
+   * @generated from field: int64 holding_id = 1;
+   */
+  holdingId: bigint;
+
+  /**
+   * @generated from field: int64 account_id = 2;
+   */
+  accountId: bigint;
+
+  /**
+   * @generated from field: int64 instrument_id = 3;
+   */
+  instrumentId: bigint;
+
+  /**
+   * @generated from field: int64 value_minor = 4;
+   */
+  valueMinor: bigint;
+
+  /**
+   * @generated from field: int64 invested_minor = 5;
+   */
+  investedMinor: bigint;
+
+  /**
+   * @generated from field: int64 pac_bps = 6;
+   */
+  pacBps: bigint;
+
+  /**
+   * @generated from field: string updated_at = 7;
+   */
+  updatedAt: string;
+
+  /**
+   * @generated from field: string currency = 8;
+   */
+  currency: string;
+
+  /**
+   * stop_pac keeps amounts, close keeps a zero position, remove deletes the current entry.
+   *
+   * @generated from field: string kind = 9;
+   */
+  kind: string;
+};
+
+/**
+ * Describes the message v1.HoldingAction.
+ * Use `create(HoldingActionSchema)` to create a new message.
+ */
+export declare const HoldingActionSchema: GenMessage<HoldingAction>;
 
 /**
  * @generated from message v1.UpdateSituationRequest
@@ -318,6 +458,16 @@ export declare type UpdateSituationRequest = Message<"v1.UpdateSituationRequest"
    * @generated from field: optional string observed_on = 4;
    */
   observedOn?: string | undefined;
+
+  /**
+   * @generated from field: repeated v1.HoldingAddition additions = 6;
+   */
+  additions: HoldingAddition[];
+
+  /**
+   * @generated from field: repeated v1.HoldingAction actions = 7;
+   */
+  actions: HoldingAction[];
 };
 
 /**
@@ -389,7 +539,7 @@ export declare const SnapshotService: GenService<{
     output: typeof DeleteSnapshotResponseSchema;
   },
   /**
-   * Bulk update current account cash balances and holding market values with optional snapshot recording.
+   * Reconcile cash, holdings and PAC changes with an optional snapshot in one transaction.
    *
    * @generated from rpc v1.SnapshotService.UpdateSituation
    */

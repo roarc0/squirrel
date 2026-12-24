@@ -269,8 +269,12 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await page.getByText('$80.00 of $80.00 assigned', {exact:true}).waitFor();
   await page.getByRole('button', {name:'Clear filters'}).click();
   assert.equal(await zeroRows.count(), 2);
-  const rows = await page.request.post(origin + '/v1.HoldingService/ListHoldings', {data:{}});
-  const positions = (await rows.json()).holdings;
+  const readPositions = async () => {
+    const rows = await page.request.post(origin + '/v1.HoldingService/ListHoldings', {data:{}});
+    assert.equal(rows.status(), 200);
+    return (await rows.json()).holdings;
+  };
+  const positions = await readPositions();
   assert.equal(positions.length, 2);
   assert.equal(Number(positions.find(h => h.currency === 'USD').investedMinor), 10000);
   assert.equal(Number(positions.find(h => h.currency === 'EUR').pacBps ?? 0), 0);
@@ -288,5 +292,89 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await dialog.getByText('Investments', {exact:true}).click();
   await page.getByText('Keep this row').waitFor();
   assert.equal(new URL(page.url()).pathname, '/investments');
+
+  await page.setViewportSize({width:390, height:844});
+  const editValues = () => page.getByRole('button', {name:'Update values', exact:true}).click();
+  const manage = async (currency, action) => {
+    await dialog.getByRole('button', {name:`Manage Example Zero ETF in ${currency} test`}).click();
+    await page.getByRole('menuitem', {name:action}).click();
+  };
+  const reviewAndSave = async (button = 'Update values') => {
+    const submit = dialog.getByRole('button', {name:button, exact:true});
+    assert.ok(await submit.isDisabled(), 'structural changes require review');
+    await dialog.getByRole('checkbox', {name:/I reviewed/}).check();
+    await submit.click();
+    await dialog.waitFor({state:'hidden'});
+  };
+  const eur = positions.find(h => h.currency === 'EUR');
+  const usd = positions.find(h => h.currency === 'USD');
+  const eurValue = dialog.getByLabel('Value for Example Zero ETF in EUR test');
+  const eurInvested = dialog.getByLabel('Invested for Example Zero ETF in EUR test');
+  const amounts = row => [Number(row.valueMinor ?? 0), Number(row.investedMinor ?? 0), Number(row.pacBps ?? 0)];
+  assert.deepEqual(amounts(usd), [12500, 10000, 10000]);
+
+  await editValues();
+  await manage('EUR', 'Remove entry');
+  await dialog.getByRole('button', {name:'Undo Example Zero ETF in EUR test'}).click();
+  await eurInvested.fill('40');
+  await manage('USD', 'Close position');
+  await dialog.getByRole('button', {name:'Cancel'}).click();
+  await dialog.waitFor({state:'hidden'});
+  assert.deepEqual(await readPositions(), positions, 'cancel leaves both accounts unchanged');
+
+  await editValues();
+  await manage('USD', 'Stop PAC');
+  await eurValue.fill('48.75');
+  await eurInvested.fill('40.25');
+  await reviewAndSave();
+  const stopped = await readPositions();
+  assert.deepEqual(amounts(stopped.find(h => h.id === usd.id)), [12500, 10000, 0]);
+  assert.deepEqual(amounts(stopped.find(h => h.id === eur.id)), [4875, 4025, 0]);
+
+  await editValues();
+  await manage('USD', 'Close position');
+  await manage('EUR', 'Remove entry');
+  await reviewAndSave();
+  const closed = await readPositions();
+  assert.equal(closed.length, 1);
+  assert.equal(closed[0].id, usd.id);
+  assert.deepEqual(amounts(closed[0]), [0, 0, 0]);
+  assert.equal(await zeroRows.count(), 1, 'closed positions remain visible');
+
+  await editValues();
+  await dialog.getByRole('button', {name:'Add position to EUR test'}).click();
+  await dialog.getByLabel('Instrument for EUR test').fill(eur.instrumentIsin);
+  await page.getByRole('option', {name:/Example Zero ETF/}).click();
+  assert.equal(await eurValue.inputValue(), '');
+  assert.equal(await eurInvested.inputValue(), '');
+  await eurValue.fill('61.23');
+  await eurInvested.fill('50');
+  await dialog.getByRole('checkbox', {name:/Save dated snapshot/}).check();
+  await dialog.getByLabel('Snapshot date').fill('2021-01-02');
+  await reviewAndSave('Save snapshot');
+  const restored = await readPositions();
+  assert.equal(restored.length, 2);
+  const added = restored.find(h => h.accountId === eur.accountId);
+  assert.equal(added.instrumentId, eur.instrumentId);
+  assert.deepEqual(amounts(added), [6123, 5000, 0]);
+  const history = await page.request.post(origin + '/v1.SnapshotService/ListSnapshots', {data:{}});
+  assert.equal(history.status(), 200);
+  const ledger = (await history.json()).snapshots;
+  const recorded = (date, currency) => ledger.find(s => s.observedOn === date && s.currency === currency);
+  const current = recorded('2021-01-02', 'EUR');
+  assert.equal(Number(current.portfolioMinor), 6123);
+  assert.equal(Number(current.investedMinor), 5000);
+  assert.equal(Number(recorded('2021-01-02', 'USD').portfolioMinor ?? 0), 0);
+  assert.equal(Number(recorded('2020-01-02', 'USD').portfolioMinor), 12500, 'closing preserves history');
+
+  await editValues();
+  await eurInvested.fill('75');
+  const concurrent = await page.request.post(origin + '/v1.SnapshotService/UpdateSituation', {
+    data: {holdingUpdates: [{holdingId: added.id, valueMinor: '7000'}]},
+  });
+  assert.equal(concurrent.status(), 200);
+  await dialog.getByRole('button', {name:'Update values', exact:true}).click();
+  await dialog.getByText(/holding changed or unavailable/).waitFor();
+  assert.deepEqual(amounts((await readPositions()).find(h => h.id === added.id)), [7000, 5000, 0]);
   assert.deepEqual(errors, []);
 });

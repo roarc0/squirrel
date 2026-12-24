@@ -160,17 +160,87 @@ func (s *Store) DeleteSnapshot(ctx context.Context, id int64, userID string, all
 }
 
 type CashUpdate struct {
-	BalanceMinor     int64
-	ConfirmUnchanged bool
+	ExpectedBalanceMinor *int64
+	ExpectedCurrency     *string
+	BalanceMinor         int64
+	ConfirmUnchanged     bool
 }
 
 type PositionUpdate struct {
-	ValueMinor       int64
-	InvestedMinor    *int64
-	ConfirmUnchanged bool
+	ExpectedValueMinor, ExpectedInvestedMinor *int64
+	ExpectedAccountID, ExpectedInstrumentID   *int64
+	ExpectedCurrency                          *string
+	ValueMinor                                int64
+	InvestedMinor                             *int64
+	ConfirmUnchanged                          bool
 }
 
-func (s *Store) UpdateSituation(ctx context.Context, userID string, cash map[int64]CashUpdate, positions map[int64]PositionUpdate, saveSnapshot bool, observedOn string, replaceID int64) (bool, error) {
+type HoldingChange struct {
+	Kind    string
+	Holding portfolio.Holding
+}
+
+func applyHoldingChanges(ctx context.Context, tx *sql.Tx, userID, now string, positions map[int64]PositionUpdate, changes []HoldingChange) error {
+	seen := make(map[[2]int64]bool, len(changes))
+	for _, change := range changes {
+		h := change.Holding
+		pair := [2]int64{h.AccountID, h.InstrumentID}
+		if seen[pair] {
+			return errors.New("only one action per account and instrument is allowed")
+		}
+		seen[pair] = true
+		if change.Kind == "add" {
+			if err := portfolio.ValidateHolding(h); err != nil {
+				return err
+			}
+			result, err := tx.ExecContext(ctx, `
+				INSERT INTO holdings (account_id, instrument_id, value_minor, invested_minor, tax_bps,
+					is_pac, pac_bps, pac_frequency, updated_at, value_confirmed_at, invested_confirmed_at)
+				SELECT a.id, i.id, ?, ?, ?, 0, 0, 'monthly', ?, ?, ?
+				FROM accounts a JOIN instruments i ON i.id=?
+				WHERE a.id=? AND a.currency=? AND a.user_id=? AND a.archived=0
+				ON CONFLICT(account_id, instrument_id) DO NOTHING`,
+				h.ValueMinor, h.InvestedMinor, h.TaxBPS, now, now, now, h.InstrumentID, h.AccountID, h.Currency, userID)
+			if err != nil {
+				return fmt.Errorf("add holding: %w", err)
+			}
+			if n, err := result.RowsAffected(); err != nil || n != 1 {
+				return errors.New("position already exists or the account or instrument is unavailable, reload before saving")
+			}
+			continue
+		}
+		if _, overlap := positions[h.ID]; overlap {
+			return errors.New("cannot update amounts and apply an action to the same holding")
+		}
+		// Check the full reviewed state because two edits can share a timestamp.
+		const match = ` WHERE id=?1 AND account_id=?2 AND instrument_id=?3 AND value_minor=?4
+			AND invested_minor=?5 AND pac_bps=?6 AND updated_at=?7
+			AND account_id IN (SELECT id FROM accounts WHERE user_id=?8 AND currency=?9 AND archived=0)`
+		args := []any{h.ID, h.AccountID, h.InstrumentID, h.ValueMinor, h.InvestedMinor, h.PACBPS, h.UpdatedAt, userID, h.Currency}
+		var result sql.Result
+		var err error
+		switch change.Kind {
+		case "stop_pac":
+			result, err = tx.ExecContext(ctx, `UPDATE holdings SET is_pac=0, pac_bps=0, updated_at=?10`+match, append(args, now)...)
+		case "close":
+			result, err = tx.ExecContext(ctx, `UPDATE holdings SET is_pac=0, pac_bps=0, updated_at=?10,
+				value_minor=0, invested_minor=0, value_confirmed_at=?10, invested_confirmed_at=?10`+match, append(args, now)...)
+		case "remove":
+			result, err = tx.ExecContext(ctx, `DELETE FROM holdings`+match, args...)
+		default:
+			return errors.New("unknown holding action")
+		}
+		if err != nil {
+			return fmt.Errorf("change holding %d: %w", h.ID, err)
+		}
+		if n, err := result.RowsAffected(); err != nil || n != 1 {
+			return errors.New("holding changed or unavailable, reload before saving")
+		}
+	}
+	return nil
+}
+
+func (s *Store) UpdateSituation(ctx context.Context, userID string, cash map[int64]CashUpdate, positions map[int64]PositionUpdate, saveSnapshot bool, observedOn string, replaceID int64, changes ...HoldingChange) (bool, error) {
 	if saveSnapshot {
 		if observedOn == "" {
 			observedOn = time.Now().Format(time.DateOnly)
@@ -194,7 +264,9 @@ func (s *Store) UpdateSituation(ctx context.Context, userID string, cash map[int
 		result, err := tx.ExecContext(ctx, `UPDATE accounts SET
 			balance_confirmed_at=CASE WHEN ?1 OR balance_minor<>?2 THEN ?3 ELSE balance_confirmed_at END,
 			updated_at=CASE WHEN ?1 THEN updated_at ELSE ?3 END, balance_minor=?2
-			WHERE id=?4 AND user_id=?5 AND archived=0 AND (NOT ?1 OR balance_minor=?2)`, u.ConfirmUnchanged, u.BalanceMinor, now, id, userID)
+			WHERE id=?4 AND user_id=?5 AND archived=0 AND (NOT ?1 OR balance_minor=?2)
+      AND balance_minor=COALESCE(?6, balance_minor) AND currency=COALESCE(?7, currency)`,
+			u.ConfirmUnchanged, u.BalanceMinor, now, id, userID, u.ExpectedBalanceMinor, u.ExpectedCurrency)
 		if err != nil {
 			return false, fmt.Errorf("update account %d cash: %w", id, err)
 		}
@@ -214,9 +286,13 @@ func (s *Store) UpdateSituation(ctx context.Context, userID string, cash map[int
 			value_confirmed_at=CASE WHEN ?1 OR value_minor<>?2 THEN ?4 ELSE value_confirmed_at END,
 			invested_confirmed_at=CASE WHEN ?1 OR invested_minor<>?3 THEN ?4 ELSE invested_confirmed_at END,
 			updated_at=CASE WHEN ?1 THEN updated_at ELSE ?4 END, value_minor=?2, invested_minor=COALESCE(?3, invested_minor)
-			WHERE id=?5 AND account_id IN (SELECT id FROM accounts WHERE user_id=?6 AND archived=0)
-			AND (NOT ?1 OR (value_minor=?2 AND invested_minor=?3))`,
-			u.ConfirmUnchanged, u.ValueMinor, u.InvestedMinor, now, id, userID)
+			WHERE id=?5 AND account_id IN (SELECT id FROM accounts WHERE user_id=?6 AND archived=0
+        AND currency=COALESCE(?7, currency))
+      AND account_id=COALESCE(?8, account_id) AND instrument_id=COALESCE(?9, instrument_id)
+      AND value_minor=COALESCE(?10, value_minor) AND invested_minor=COALESCE(?11, invested_minor)
+      AND (NOT ?1 OR (value_minor=?2 AND invested_minor=?3))`,
+			u.ConfirmUnchanged, u.ValueMinor, u.InvestedMinor, now, id, userID,
+			u.ExpectedCurrency, u.ExpectedAccountID, u.ExpectedInstrumentID, u.ExpectedValueMinor, u.ExpectedInvestedMinor)
 		if err != nil {
 			return false, fmt.Errorf("update holding %d: %w", id, err)
 		}
@@ -225,6 +301,9 @@ func (s *Store) UpdateSituation(ctx context.Context, userID string, cash map[int
 		}
 	}
 
+	if err := applyHoldingChanges(ctx, tx, userID, now, positions, changes); err != nil {
+		return false, err
+	}
 	if saveSnapshot {
 		if err := saveSnapshotTx(ctx, tx, observedOn, userID, replaceID); err != nil {
 			return false, fmt.Errorf("save snapshot: %w", err)

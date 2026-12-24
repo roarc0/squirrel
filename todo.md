@@ -10,8 +10,8 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] Combine holdings and PACs in one account view. Keep Geo & FX Radar with Investments. Group Market Context, optional BTP Rank, Backtest and Sandbox under Tools.
 - [x] Compare dated investment values with invested capital per currency. Distinguish the all-account snapshot series from the filtered live balances. Do not infer net contributions or investment performance from changes in value alone.
 - [x] Group cash and investment values by account, keep the controls on screen on phones and preview changes and totals per currency.
-- [ ] Extend the review to direct cost basis edits, additions and removals. Distinguish stopping a PAC, closing a position and deleting an erroneous entry. Show a before/after review by account and currency. Cancel must leave the database unchanged.
-- [ ] Extend the atomic amount and snapshot update to changes in the set of positions. Keep historical entries and shared instrument metadata unchanged when a position is removed. Test a failed write, a zero-value position with no PAC and the same ISIN in multiple accounts.
+- [x] Extend the [review](ui/src/views/investments/review/) to direct cost basis edits, additions and removals. Distinguish stopping a PAC, closing a position and deleting an erroneous entry. Show a before/after review by account and currency. Cancel must leave the database unchanged.
+- [x] Extend the [atomic amount and snapshot update](backend/internal/service/snapshot_service_test.go) to changes in the set of positions. Keep historical entries and shared instrument metadata unchanged when a position is removed. Test rollback, [concurrent edits](ui/browser.test.mjs), a zero-value position with no PAC and the same ISIN in multiple accounts.
 - [x] Show which positions the account, search, asset class and review filters exclude.
 - [ ] Make archived positions inspectable separately from active totals.
 

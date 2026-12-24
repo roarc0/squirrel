@@ -21,7 +21,8 @@ import {
   type TaxRate,
 } from '../../api';
 import { availablePacPercent, monthlyAllocations } from './pac';
-import { bps, instrumentLabels, minor, money, percent } from '../../utils/format';
+import { InstrumentSelect } from './InstrumentSelect';
+import { bps, minor, money, percent } from '../../utils/format';
 
 type Numeric = string | number;
 
@@ -154,18 +155,8 @@ export function HoldingModal({
           onChange={value => setForm(f => ({ ...f, accountID: value ?? '' }))}
         />
 
-        <Select
-          searchable
-          required
-          label="Instrument"
-          nothingFoundMessage="No ticker, name, or ISIN match"
-          value={form.instrumentID}
-          data={instruments.map(item => ({
-            value: String(item.id),
-            label: [item.ticker, item.name, instrumentLabels[item.instrument_type], item.isin].filter(Boolean).join(' · '),
-          }))}
-          onChange={value => setForm(f => ({ ...f, instrumentID: value ?? '' }))}
-        />
+        <InstrumentSelect instruments={instruments} value={form.instrumentID}
+          onChange={value => setForm(f => ({ ...f, instrumentID: value ?? '' }))} />
 
         <SimpleGrid cols={2}>
           <NumberInput

@@ -602,23 +602,6 @@ export async function refreshReferenceRates(): Promise<ReferenceRate[]> {
   return (res.rates ?? []).map(protoToReferenceRate);
 }
 
-export async function updateSituation(params: {
-  accountUpdates: { accountId: bigint; balanceMinor: bigint; confirmUnchanged?: boolean }[];
-  holdingUpdates: { holdingId: bigint; valueMinor: bigint; investedMinor?: bigint; confirmUnchanged?: boolean }[];
-  saveSnapshot: boolean;
-  replaceId: number;
-  observedOn?: string;
-}): Promise<boolean> {
-  const res = await snapshotClient.updateSituation({
-    accountUpdates: params.accountUpdates,
-    holdingUpdates: params.holdingUpdates,
-    saveSnapshot: params.saveSnapshot,
-    replaceId: BigInt(params.replaceId),
-    observedOn: params.observedOn,
-  });
-  return Boolean(res.snapshotSaved);
-}
-
 export async function exportBackup(): Promise<{ data: Uint8Array; filename: string }> {
   const res = await systemClient.exportBackup({});
   return { data: res.backupData, filename: res.filename || 'squirrel-backup.json' };

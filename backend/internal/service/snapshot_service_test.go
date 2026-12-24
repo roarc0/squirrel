@@ -1,0 +1,180 @@
+package service
+
+import (
+	"reflect"
+	"testing"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/roarc0/squirrel/backend/internal/auth"
+	"github.com/roarc0/squirrel/backend/internal/portfolio"
+	"github.com/roarc0/squirrel/backend/internal/store"
+	portv1 "github.com/roarc0/squirrel/proto/gen/go/v1"
+)
+
+func TestReconcileHoldingsWithSnapshot(t *testing.T) {
+	db, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	srv := &Server{store: db}
+	const owner = "owner"
+	ctx := auth.WithUser(t.Context(), auth.User{GoogleID: owner})
+	account := func(name, user string, archived bool) int64 {
+		t.Helper()
+		a := portfolio.Account{Name: name, Currency: "EUR", Archived: archived, BalanceMinor: 123}
+		if err := db.SaveAccount(ctx, &a, user); err != nil {
+			t.Fatal(err)
+		}
+		return a.ID
+	}
+	a, b := account("A", owner, false), account("B", owner, false)
+	other, archived := account("Other", "second", false), account("Archived", owner, true)
+	inst := portfolio.Instrument{ISIN: "IE00B4L5Y983", Name: "Demo", FundCurrency: "USD", Distribution: "accumulating", Replication: "physical_full"}
+	if err := db.SaveInstrument(ctx, &inst); err != nil {
+		t.Fatal(err)
+	}
+	original, err := db.GetInstrumentByID(ctx, inst.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed := func(id int64) *portv1.HoldingAction {
+		t.Helper()
+		h := portfolio.Holding{AccountID: id, InstrumentID: inst.ID, ValueMinor: 900, InvestedMinor: 800, PACBPS: 5000, TaxBPS: 2600, Notes: "keep"}
+		if err := db.SaveHolding(ctx, &h); err != nil {
+			t.Fatal(err)
+		}
+		return &portv1.HoldingAction{Kind: "remove", HoldingId: h.ID, AccountId: id, InstrumentId: inst.ID, ValueMinor: h.ValueMinor, InvestedMinor: h.InvestedMinor, PacBps: h.PACBPS, UpdatedAt: h.UpdatedAt, Currency: "EUR"}
+	}
+	remove := seed(a)
+	foreign, inactive := seed(other), seed(archived)
+	if _, err := db.DB().Exec("UPDATE holdings SET value_confirmed_at='', invested_confirmed_at=''"); err != nil {
+		t.Fatal(err)
+	}
+	const date = "2024-01-01"
+	if err := db.SaveSnapshot(ctx, date, owner, 0); err != nil {
+		t.Fatal(err)
+	}
+	read := func() []portfolio.Holding {
+		t.Helper()
+		rows, err := db.ListHoldings(ctx, owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	before := read()
+	add := &portv1.HoldingAddition{AccountId: b, InstrumentId: inst.ID, Currency: "EUR", ValueMinor: 500, InvestedMinor: 600, TaxBps: 0}
+	fail := func(req *portv1.UpdateSituationRequest) {
+		t.Helper()
+		if len(req.AccountUpdates) == 0 {
+			req.AccountUpdates = []*portv1.AccountCashUpdate{{AccountId: a, BalanceMinor: 999}}
+		}
+		if _, err := srv.UpdateSituation(ctx, connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Fatalf("expected rejection for %v, got %v", req, err)
+		}
+		accounts, err := db.ListAccounts(ctx, owner)
+		if err != nil || !reflect.DeepEqual(before, read()) {
+			t.Fatalf("failed request changed positions: %v", err)
+		}
+		for _, acc := range accounts {
+			if acc.BalanceMinor != 123 {
+				t.Fatal("cash update was not rolled back")
+			}
+		}
+	}
+	fail(&portv1.UpdateSituationRequest{AccountUpdates: []*portv1.AccountCashUpdate{{AccountId: a, BalanceMinor: 999, ExpectedBalanceMinor: proto.Int64(0)}}})
+	fail(&portv1.UpdateSituationRequest{AccountUpdates: []*portv1.AccountCashUpdate{{AccountId: a, BalanceMinor: 999, ExpectedCurrency: proto.String("USD")}}})
+	for _, edit := range []*portv1.HoldingValueUpdate{
+		{ExpectedValueMinor: proto.Int64(0)}, {ExpectedInvestedMinor: proto.Int64(0)},
+		{ExpectedAccountId: proto.Int64(b)}, {ExpectedInstrumentId: proto.Int64(inst.ID + 1)},
+		{ExpectedCurrency: proto.String("USD")},
+	} {
+		edit.HoldingId = remove.HoldingId
+		edit.ValueMinor = 1500
+		fail(&portv1.UpdateSituationRequest{HoldingUpdates: []*portv1.HoldingValueUpdate{edit}})
+	}
+	for _, action := range []*portv1.HoldingAction{foreign, inactive, nil} {
+		fail(&portv1.UpdateSituationRequest{Actions: []*portv1.HoldingAction{action}})
+	}
+	for _, edit := range []func(*portv1.HoldingAction){
+		func(h *portv1.HoldingAction) { h.Kind = "unknown" },
+		func(h *portv1.HoldingAction) { h.Kind, h.AccountId = "add", b },
+		func(h *portv1.HoldingAction) { h.AccountId = b },
+		func(h *portv1.HoldingAction) { h.InstrumentId++ },
+		func(h *portv1.HoldingAction) { h.ValueMinor++ },
+		func(h *portv1.HoldingAction) { h.InvestedMinor++ },
+		func(h *portv1.HoldingAction) { h.PacBps++ },
+		func(h *portv1.HoldingAction) { h.UpdatedAt = "stale" },
+		func(h *portv1.HoldingAction) { h.Currency = "USD" },
+	} {
+		h := proto.CloneOf(remove)
+		edit(h)
+		fail(&portv1.UpdateSituationRequest{Actions: []*portv1.HoldingAction{h}})
+	}
+	fail(&portv1.UpdateSituationRequest{Actions: []*portv1.HoldingAction{remove, remove}})
+	fail(&portv1.UpdateSituationRequest{Actions: []*portv1.HoldingAction{remove}, HoldingUpdates: []*portv1.HoldingValueUpdate{{HoldingId: remove.HoldingId}}})
+	fail(&portv1.UpdateSituationRequest{Additions: []*portv1.HoldingAddition{add, add}})
+	for _, id := range []int64{a, account("Other empty", "second", false), account("Archived empty", owner, true)} {
+		fail(&portv1.UpdateSituationRequest{Actions: []*portv1.HoldingAction{remove}, Additions: []*portv1.HoldingAddition{{AccountId: id, InstrumentId: inst.ID, Currency: "EUR"}}})
+	}
+	for _, edit := range []func(*portv1.HoldingAddition){
+		func(h *portv1.HoldingAddition) { h.Currency = "USD" },
+		func(h *portv1.HoldingAddition) { h.InstrumentId++ },
+		func(h *portv1.HoldingAddition) { h.TaxBps = 10001 },
+		func(h *portv1.HoldingAddition) { h.ValueMinor = -1 },
+		func(h *portv1.HoldingAddition) { h.InvestedMinor = -1 },
+	} {
+		h := proto.CloneOf(add)
+		edit(h)
+		fail(&portv1.UpdateSituationRequest{Additions: []*portv1.HoldingAddition{h}})
+	}
+	fail(&portv1.UpdateSituationRequest{Actions: []*portv1.HoldingAction{remove}, Additions: []*portv1.HoldingAddition{add}, SaveSnapshot: true, ObservedOn: proto.String(date)})
+	save := func(req *portv1.UpdateSituationRequest) {
+		t.Helper()
+		res, err := srv.UpdateSituation(ctx, connect.NewRequest(req))
+		if err != nil || res.Msg.SnapshotSaved != req.SaveSnapshot {
+			t.Fatalf("reconcile: %v, %v", res, err)
+		}
+	}
+	remove.Kind = "stop_pac"
+	save(&portv1.UpdateSituationRequest{Actions: []*portv1.HoldingAction{remove}, Additions: []*portv1.HoldingAddition{add}})
+	stopped, err := db.GetHolding(ctx, remove.HoldingId, owner)
+	if err != nil || stopped.IsPAC || stopped.PACBPS != 0 || stopped.ValueMinor != 900 || stopped.InvestedMinor != 800 || stopped.ValueConfirmedAt != "" || stopped.InvestedConfirmedAt != "" || stopped.Notes != "keep" {
+		t.Fatalf("stop PAC: %+v %v", stopped, err)
+	}
+	rows := read()
+	if len(rows) != 2 || rows[1].AccountID != b || rows[1].InstrumentID != inst.ID || rows[1].IsPAC || rows[1].PACBPS != 0 || rows[1].PACFrequency != "monthly" || rows[1].ValueMinor != 500 || rows[1].InvestedMinor != 600 || rows[1].TaxBPS != 0 || rows[1].ValueConfirmedAt == "" || rows[1].InvestedConfirmedAt == "" {
+		t.Fatalf("added holding: %+v", rows)
+	}
+	stopped.PACBPS = 5000
+	if err := db.SaveHolding(ctx, stopped); err != nil {
+		t.Fatal(err)
+	}
+	remove.Kind = "close"
+	remove.UpdatedAt = stopped.UpdatedAt
+	save(&portv1.UpdateSituationRequest{Actions: []*portv1.HoldingAction{remove}, SaveSnapshot: true, ObservedOn: proto.String("2024-01-02")})
+	closed, err := db.GetHolding(ctx, remove.HoldingId, owner)
+	if err != nil || closed.IsPAC || closed.PACBPS != 0 || closed.ValueMinor != 0 || closed.InvestedMinor != 0 || closed.ValueConfirmedAt == "" || closed.InvestedConfirmedAt == "" || closed.Notes != "keep" {
+		t.Fatalf("close: %+v %v", closed, err)
+	}
+	remove.Kind = "remove"
+	remove.ValueMinor, remove.InvestedMinor, remove.PacBps, remove.UpdatedAt = 0, 0, 0, closed.UpdatedAt
+	save(&portv1.UpdateSituationRequest{Actions: []*portv1.HoldingAction{remove}})
+	if rows := read(); len(rows) != 1 || rows[0].AccountID != b || rows[0].ValueMinor != 500 {
+		t.Fatalf("remove affected another account: %+v", rows)
+	}
+	save(&portv1.UpdateSituationRequest{Additions: []*portv1.HoldingAddition{{AccountId: a, InstrumentId: inst.ID, Currency: "EUR", TaxBps: 1250}}})
+	if rows := read(); len(rows) != 2 || rows[1].AccountID != a || rows[1].ValueMinor != 0 || rows[1].InvestedMinor != 0 || rows[1].IsPAC || rows[1].TaxBPS != 1250 {
+		t.Fatalf("zero position was not preserved: %+v", rows)
+	}
+	snaps, err := db.ListSnapshots(ctx, owner)
+	if err != nil || len(snaps) != 2 || snaps[0].PortfolioMinor != 900 || snaps[0].InvestedMinor != 800 || snaps[1].PortfolioMinor != 500 || snaps[1].InvestedMinor != 600 || snaps[0].CashMinor != 246 || snaps[1].CashMinor != 246 {
+		t.Fatalf("history changed: %+v %v", snaps, err)
+	}
+	if current, err := db.GetInstrumentByID(ctx, inst.ID); err != nil || !reflect.DeepEqual(original, current) {
+		t.Fatalf("shared instrument changed: %+v %v", current, err)
+	}
+}

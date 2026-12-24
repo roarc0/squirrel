@@ -90,17 +90,41 @@ func (s *Server) UpdateSituation(ctx context.Context, req *connect.Request[portv
 		if _, duplicate := cash[u.GetAccountId()]; duplicate || u.GetAccountId() <= 0 {
 			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid or duplicate account"))
 		}
-		cash[u.AccountId] = store.CashUpdate{BalanceMinor: u.BalanceMinor, ConfirmUnchanged: u.ConfirmUnchanged}
+		cash[u.AccountId] = store.CashUpdate{
+			BalanceMinor: u.BalanceMinor, ConfirmUnchanged: u.ConfirmUnchanged,
+			ExpectedBalanceMinor: u.ExpectedBalanceMinor, ExpectedCurrency: u.ExpectedCurrency,
+		}
 	}
 	positions := make(map[int64]store.PositionUpdate, len(req.Msg.HoldingUpdates))
 	for _, u := range req.Msg.HoldingUpdates {
 		if _, duplicate := positions[u.GetHoldingId()]; duplicate || u.GetHoldingId() <= 0 {
 			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid or duplicate holding"))
 		}
-		positions[u.HoldingId] = store.PositionUpdate{ValueMinor: u.ValueMinor, InvestedMinor: u.InvestedMinor, ConfirmUnchanged: u.ConfirmUnchanged}
+		positions[u.HoldingId] = store.PositionUpdate{
+			ValueMinor: u.ValueMinor, InvestedMinor: u.InvestedMinor, ConfirmUnchanged: u.ConfirmUnchanged,
+			ExpectedValueMinor: u.ExpectedValueMinor, ExpectedInvestedMinor: u.ExpectedInvestedMinor,
+			ExpectedAccountID: u.ExpectedAccountId, ExpectedInstrumentID: u.ExpectedInstrumentId, ExpectedCurrency: u.ExpectedCurrency,
+		}
 	}
 
-	saved, err := s.store.UpdateSituation(ctx, auth.UserIDOrEmpty(ctx), cash, positions, req.Msg.SaveSnapshot, req.Msg.GetObservedOn(), req.Msg.ReplaceId)
+	changes := make([]store.HoldingChange, 0, len(req.Msg.Actions)+len(req.Msg.Additions))
+	// Insert before any removals so SQLite cannot reuse a reviewed holding ID in this update.
+	for _, a := range req.Msg.Additions {
+		changes = append(changes, store.HoldingChange{Kind: "add", Holding: portfolio.Holding{
+			AccountID: a.GetAccountId(), InstrumentID: a.GetInstrumentId(), Currency: a.GetCurrency(),
+			ValueMinor: a.GetValueMinor(), InvestedMinor: a.GetInvestedMinor(), TaxBPS: a.GetTaxBps(),
+		}})
+	}
+	for _, a := range req.Msg.Actions {
+		if a.GetHoldingId() <= 0 || a.Kind == "add" {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid holding action"))
+		}
+		changes = append(changes, store.HoldingChange{Kind: a.Kind, Holding: portfolio.Holding{
+			ID: a.HoldingId, AccountID: a.AccountId, InstrumentID: a.InstrumentId, Currency: a.Currency,
+			ValueMinor: a.ValueMinor, InvestedMinor: a.InvestedMinor, PACBPS: a.PacBps, UpdatedAt: a.UpdatedAt,
+		}})
+	}
+	saved, err := s.store.UpdateSituation(ctx, auth.UserIDOrEmpty(ctx), cash, positions, req.Msg.SaveSnapshot, req.Msg.GetObservedOn(), req.Msg.ReplaceId, changes...)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}

@@ -29,7 +29,7 @@ Start with the feature that owns the behavior. A developer should be able to fol
 
 | Feature | UI under `ui/src/views` | Backend under `backend/internal` |
 | --- | --- | --- |
-| Investments | `investments/` owns a single holding list, PAC allocation and position editing. The Radar tab uses `radar/` and reads summary data. Calculate account weights and budgets before search or class filters. | `portfolio/` calculates values. Account, holding and snapshot RPCs call the corresponding stores. Snapshot writes share one transaction. |
+| Investments | `investments/` owns a single holding list, PAC allocation and position editing. Keep the shared value and snapshot editor, draft calculations and tests in `investments/review/`. The Radar tab uses `radar/` and reads summary data. Calculate account weights and budgets before search or class filters. | `portfolio/` calculates values. Account, holding and snapshot RPCs call the corresponding stores. Snapshot writes share one transaction. |
 | Tools | Market Context, optional BTP Rank, Backtest and Sandbox have independent routes. Keep sidebar and quick search aligned through `components/tools.ts`. | Backtests use the backtest service and package. Drafts belong to the user profile. |
 | Market context | `market/` owns its API mapping, charts and signal cards. | `ecb/` collects observations. `service/market_context_service.go` manages refresh and `store/market_context_store.go` owns the cache. |
 | Agent | `agent/` owns chat, settings, rendering and model requests. | `service/chat_service.go` owns sessions and streaming. Keep model access in the config and Ollama services, tool authorization in `mcp/` and persistence in `store/chat_store.go`. |

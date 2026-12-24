@@ -519,9 +519,11 @@ type AccountCashUpdate struct {
 	AccountId    int64                  `protobuf:"varint,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	BalanceMinor int64                  `protobuf:"varint,2,opt,name=balance_minor,json=balanceMinor,proto3" json:"balance_minor,omitempty"`
 	// Verify the stored amount matches without overwriting it.
-	ConfirmUnchanged bool `protobuf:"varint,3,opt,name=confirm_unchanged,json=confirmUnchanged,proto3" json:"confirm_unchanged,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	ConfirmUnchanged     bool    `protobuf:"varint,3,opt,name=confirm_unchanged,json=confirmUnchanged,proto3" json:"confirm_unchanged,omitempty"`
+	ExpectedBalanceMinor *int64  `protobuf:"varint,4,opt,name=expected_balance_minor,json=expectedBalanceMinor,proto3,oneof" json:"expected_balance_minor,omitempty"`
+	ExpectedCurrency     *string `protobuf:"bytes,5,opt,name=expected_currency,json=expectedCurrency,proto3,oneof" json:"expected_currency,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *AccountCashUpdate) Reset() {
@@ -575,6 +577,20 @@ func (x *AccountCashUpdate) GetConfirmUnchanged() bool {
 	return false
 }
 
+func (x *AccountCashUpdate) GetExpectedBalanceMinor() int64 {
+	if x != nil && x.ExpectedBalanceMinor != nil {
+		return *x.ExpectedBalanceMinor
+	}
+	return 0
+}
+
+func (x *AccountCashUpdate) GetExpectedCurrency() string {
+	if x != nil && x.ExpectedCurrency != nil {
+		return *x.ExpectedCurrency
+	}
+	return ""
+}
+
 type HoldingValueUpdate struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	HoldingId     int64                  `protobuf:"varint,1,opt,name=holding_id,json=holdingId,proto3" json:"holding_id,omitempty"`
@@ -582,8 +598,14 @@ type HoldingValueUpdate struct {
 	InvestedMinor *int64                 `protobuf:"varint,3,opt,name=invested_minor,json=investedMinor,proto3,oneof" json:"invested_minor,omitempty"`
 	// Verify both stored amounts match without overwriting them.
 	ConfirmUnchanged bool `protobuf:"varint,4,opt,name=confirm_unchanged,json=confirmUnchanged,proto3" json:"confirm_unchanged,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Compare the reviewed amounts and identity before writing from an open editor.
+	ExpectedValueMinor    *int64  `protobuf:"varint,5,opt,name=expected_value_minor,json=expectedValueMinor,proto3,oneof" json:"expected_value_minor,omitempty"`
+	ExpectedInvestedMinor *int64  `protobuf:"varint,6,opt,name=expected_invested_minor,json=expectedInvestedMinor,proto3,oneof" json:"expected_invested_minor,omitempty"`
+	ExpectedAccountId     *int64  `protobuf:"varint,7,opt,name=expected_account_id,json=expectedAccountId,proto3,oneof" json:"expected_account_id,omitempty"`
+	ExpectedInstrumentId  *int64  `protobuf:"varint,8,opt,name=expected_instrument_id,json=expectedInstrumentId,proto3,oneof" json:"expected_instrument_id,omitempty"`
+	ExpectedCurrency      *string `protobuf:"bytes,9,opt,name=expected_currency,json=expectedCurrency,proto3,oneof" json:"expected_currency,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *HoldingValueUpdate) Reset() {
@@ -644,6 +666,236 @@ func (x *HoldingValueUpdate) GetConfirmUnchanged() bool {
 	return false
 }
 
+func (x *HoldingValueUpdate) GetExpectedValueMinor() int64 {
+	if x != nil && x.ExpectedValueMinor != nil {
+		return *x.ExpectedValueMinor
+	}
+	return 0
+}
+
+func (x *HoldingValueUpdate) GetExpectedInvestedMinor() int64 {
+	if x != nil && x.ExpectedInvestedMinor != nil {
+		return *x.ExpectedInvestedMinor
+	}
+	return 0
+}
+
+func (x *HoldingValueUpdate) GetExpectedAccountId() int64 {
+	if x != nil && x.ExpectedAccountId != nil {
+		return *x.ExpectedAccountId
+	}
+	return 0
+}
+
+func (x *HoldingValueUpdate) GetExpectedInstrumentId() int64 {
+	if x != nil && x.ExpectedInstrumentId != nil {
+		return *x.ExpectedInstrumentId
+	}
+	return 0
+}
+
+func (x *HoldingValueUpdate) GetExpectedCurrency() string {
+	if x != nil && x.ExpectedCurrency != nil {
+		return *x.ExpectedCurrency
+	}
+	return ""
+}
+
+// A new position in an active account. The instrument must already exist.
+type HoldingAddition struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AccountId     int64                  `protobuf:"varint,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	InstrumentId  int64                  `protobuf:"varint,2,opt,name=instrument_id,json=instrumentId,proto3" json:"instrument_id,omitempty"`
+	ValueMinor    int64                  `protobuf:"varint,3,opt,name=value_minor,json=valueMinor,proto3" json:"value_minor,omitempty"`
+	InvestedMinor int64                  `protobuf:"varint,4,opt,name=invested_minor,json=investedMinor,proto3" json:"invested_minor,omitempty"`
+	TaxBps        int64                  `protobuf:"varint,5,opt,name=tax_bps,json=taxBps,proto3" json:"tax_bps,omitempty"`
+	Currency      string                 `protobuf:"bytes,6,opt,name=currency,proto3" json:"currency,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HoldingAddition) Reset() {
+	*x = HoldingAddition{}
+	mi := &file_v1_snapshot_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HoldingAddition) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HoldingAddition) ProtoMessage() {}
+
+func (x *HoldingAddition) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_snapshot_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HoldingAddition.ProtoReflect.Descriptor instead.
+func (*HoldingAddition) Descriptor() ([]byte, []int) {
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *HoldingAddition) GetAccountId() int64 {
+	if x != nil {
+		return x.AccountId
+	}
+	return 0
+}
+
+func (x *HoldingAddition) GetInstrumentId() int64 {
+	if x != nil {
+		return x.InstrumentId
+	}
+	return 0
+}
+
+func (x *HoldingAddition) GetValueMinor() int64 {
+	if x != nil {
+		return x.ValueMinor
+	}
+	return 0
+}
+
+func (x *HoldingAddition) GetInvestedMinor() int64 {
+	if x != nil {
+		return x.InvestedMinor
+	}
+	return 0
+}
+
+func (x *HoldingAddition) GetTaxBps() int64 {
+	if x != nil {
+		return x.TaxBps
+	}
+	return 0
+}
+
+func (x *HoldingAddition) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+// Compare the reviewed position with storage before changing its PAC or removing it.
+type HoldingAction struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	HoldingId     int64                  `protobuf:"varint,1,opt,name=holding_id,json=holdingId,proto3" json:"holding_id,omitempty"`
+	AccountId     int64                  `protobuf:"varint,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	InstrumentId  int64                  `protobuf:"varint,3,opt,name=instrument_id,json=instrumentId,proto3" json:"instrument_id,omitempty"`
+	ValueMinor    int64                  `protobuf:"varint,4,opt,name=value_minor,json=valueMinor,proto3" json:"value_minor,omitempty"`
+	InvestedMinor int64                  `protobuf:"varint,5,opt,name=invested_minor,json=investedMinor,proto3" json:"invested_minor,omitempty"`
+	PacBps        int64                  `protobuf:"varint,6,opt,name=pac_bps,json=pacBps,proto3" json:"pac_bps,omitempty"`
+	UpdatedAt     string                 `protobuf:"bytes,7,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	Currency      string                 `protobuf:"bytes,8,opt,name=currency,proto3" json:"currency,omitempty"`
+	// stop_pac keeps amounts, close keeps a zero position, remove deletes the current entry.
+	Kind          string `protobuf:"bytes,9,opt,name=kind,proto3" json:"kind,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HoldingAction) Reset() {
+	*x = HoldingAction{}
+	mi := &file_v1_snapshot_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HoldingAction) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HoldingAction) ProtoMessage() {}
+
+func (x *HoldingAction) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_snapshot_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HoldingAction.ProtoReflect.Descriptor instead.
+func (*HoldingAction) Descriptor() ([]byte, []int) {
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *HoldingAction) GetHoldingId() int64 {
+	if x != nil {
+		return x.HoldingId
+	}
+	return 0
+}
+
+func (x *HoldingAction) GetAccountId() int64 {
+	if x != nil {
+		return x.AccountId
+	}
+	return 0
+}
+
+func (x *HoldingAction) GetInstrumentId() int64 {
+	if x != nil {
+		return x.InstrumentId
+	}
+	return 0
+}
+
+func (x *HoldingAction) GetValueMinor() int64 {
+	if x != nil {
+		return x.ValueMinor
+	}
+	return 0
+}
+
+func (x *HoldingAction) GetInvestedMinor() int64 {
+	if x != nil {
+		return x.InvestedMinor
+	}
+	return 0
+}
+
+func (x *HoldingAction) GetPacBps() int64 {
+	if x != nil {
+		return x.PacBps
+	}
+	return 0
+}
+
+func (x *HoldingAction) GetUpdatedAt() string {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return ""
+}
+
+func (x *HoldingAction) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *HoldingAction) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
 type UpdateSituationRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	ReplaceId      int64                  `protobuf:"varint,5,opt,name=replace_id,json=replaceId,proto3" json:"replace_id,omitempty"`
@@ -651,13 +903,15 @@ type UpdateSituationRequest struct {
 	HoldingUpdates []*HoldingValueUpdate  `protobuf:"bytes,2,rep,name=holding_updates,json=holdingUpdates,proto3" json:"holding_updates,omitempty"`
 	SaveSnapshot   bool                   `protobuf:"varint,3,opt,name=save_snapshot,json=saveSnapshot,proto3" json:"save_snapshot,omitempty"`
 	ObservedOn     *string                `protobuf:"bytes,4,opt,name=observed_on,json=observedOn,proto3,oneof" json:"observed_on,omitempty"`
+	Additions      []*HoldingAddition     `protobuf:"bytes,6,rep,name=additions,proto3" json:"additions,omitempty"`
+	Actions        []*HoldingAction       `protobuf:"bytes,7,rep,name=actions,proto3" json:"actions,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
 
 func (x *UpdateSituationRequest) Reset() {
 	*x = UpdateSituationRequest{}
-	mi := &file_v1_snapshot_proto_msgTypes[11]
+	mi := &file_v1_snapshot_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -669,7 +923,7 @@ func (x *UpdateSituationRequest) String() string {
 func (*UpdateSituationRequest) ProtoMessage() {}
 
 func (x *UpdateSituationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_snapshot_proto_msgTypes[11]
+	mi := &file_v1_snapshot_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -682,7 +936,7 @@ func (x *UpdateSituationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSituationRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSituationRequest) Descriptor() ([]byte, []int) {
-	return file_v1_snapshot_proto_rawDescGZIP(), []int{11}
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *UpdateSituationRequest) GetReplaceId() int64 {
@@ -720,6 +974,20 @@ func (x *UpdateSituationRequest) GetObservedOn() string {
 	return ""
 }
 
+func (x *UpdateSituationRequest) GetAdditions() []*HoldingAddition {
+	if x != nil {
+		return x.Additions
+	}
+	return nil
+}
+
+func (x *UpdateSituationRequest) GetActions() []*HoldingAction {
+	if x != nil {
+		return x.Actions
+	}
+	return nil
+}
+
 type UpdateSituationResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SnapshotSaved bool                   `protobuf:"varint,1,opt,name=snapshot_saved,json=snapshotSaved,proto3" json:"snapshot_saved,omitempty"`
@@ -729,7 +997,7 @@ type UpdateSituationResponse struct {
 
 func (x *UpdateSituationResponse) Reset() {
 	*x = UpdateSituationResponse{}
-	mi := &file_v1_snapshot_proto_msgTypes[12]
+	mi := &file_v1_snapshot_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -741,7 +1009,7 @@ func (x *UpdateSituationResponse) String() string {
 func (*UpdateSituationResponse) ProtoMessage() {}
 
 func (x *UpdateSituationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_snapshot_proto_msgTypes[12]
+	mi := &file_v1_snapshot_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -754,7 +1022,7 @@ func (x *UpdateSituationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSituationResponse.ProtoReflect.Descriptor instead.
 func (*UpdateSituationResponse) Descriptor() ([]byte, []int) {
-	return file_v1_snapshot_proto_rawDescGZIP(), []int{12}
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *UpdateSituationResponse) GetSnapshotSaved() bool {
@@ -805,20 +1073,57 @@ const file_v1_snapshot_proto_rawDesc = "" +
 	"\x15DeleteSnapshotRequest\x12%\n" +
 	"\x0eall_currencies\x18\x02 \x01(\bR\rallCurrencies\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\"\x18\n" +
-	"\x16DeleteSnapshotResponse\"\x84\x01\n" +
+	"\x16DeleteSnapshotResponse\"\xa2\x02\n" +
 	"\x11AccountCashUpdate\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\x03R\taccountId\x12#\n" +
 	"\rbalance_minor\x18\x02 \x01(\x03R\fbalanceMinor\x12+\n" +
-	"\x11confirm_unchanged\x18\x03 \x01(\bR\x10confirmUnchanged\"\xc0\x01\n" +
+	"\x11confirm_unchanged\x18\x03 \x01(\bR\x10confirmUnchanged\x129\n" +
+	"\x16expected_balance_minor\x18\x04 \x01(\x03H\x00R\x14expectedBalanceMinor\x88\x01\x01\x120\n" +
+	"\x11expected_currency\x18\x05 \x01(\tH\x01R\x10expectedCurrency\x88\x01\x01B\x19\n" +
+	"\x17_expected_balance_minorB\x14\n" +
+	"\x12_expected_currency\"\xd4\x04\n" +
 	"\x12HoldingValueUpdate\x12\x1d\n" +
 	"\n" +
 	"holding_id\x18\x01 \x01(\x03R\tholdingId\x12\x1f\n" +
 	"\vvalue_minor\x18\x02 \x01(\x03R\n" +
 	"valueMinor\x12*\n" +
 	"\x0einvested_minor\x18\x03 \x01(\x03H\x00R\rinvestedMinor\x88\x01\x01\x12+\n" +
-	"\x11confirm_unchanged\x18\x04 \x01(\bR\x10confirmUnchangedB\x11\n" +
-	"\x0f_invested_minor\"\x93\x02\n" +
+	"\x11confirm_unchanged\x18\x04 \x01(\bR\x10confirmUnchanged\x125\n" +
+	"\x14expected_value_minor\x18\x05 \x01(\x03H\x01R\x12expectedValueMinor\x88\x01\x01\x12;\n" +
+	"\x17expected_invested_minor\x18\x06 \x01(\x03H\x02R\x15expectedInvestedMinor\x88\x01\x01\x123\n" +
+	"\x13expected_account_id\x18\a \x01(\x03H\x03R\x11expectedAccountId\x88\x01\x01\x129\n" +
+	"\x16expected_instrument_id\x18\b \x01(\x03H\x04R\x14expectedInstrumentId\x88\x01\x01\x120\n" +
+	"\x11expected_currency\x18\t \x01(\tH\x05R\x10expectedCurrency\x88\x01\x01B\x11\n" +
+	"\x0f_invested_minorB\x17\n" +
+	"\x15_expected_value_minorB\x1a\n" +
+	"\x18_expected_invested_minorB\x16\n" +
+	"\x14_expected_account_idB\x19\n" +
+	"\x17_expected_instrument_idB\x14\n" +
+	"\x12_expected_currency\"\xd2\x01\n" +
+	"\x0fHoldingAddition\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\x03R\taccountId\x12#\n" +
+	"\rinstrument_id\x18\x02 \x01(\x03R\finstrumentId\x12\x1f\n" +
+	"\vvalue_minor\x18\x03 \x01(\x03R\n" +
+	"valueMinor\x12%\n" +
+	"\x0einvested_minor\x18\x04 \x01(\x03R\rinvestedMinor\x12\x17\n" +
+	"\atax_bps\x18\x05 \x01(\x03R\x06taxBps\x12\x1a\n" +
+	"\bcurrency\x18\x06 \x01(\tR\bcurrency\"\xa2\x02\n" +
+	"\rHoldingAction\x12\x1d\n" +
+	"\n" +
+	"holding_id\x18\x01 \x01(\x03R\tholdingId\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x02 \x01(\x03R\taccountId\x12#\n" +
+	"\rinstrument_id\x18\x03 \x01(\x03R\finstrumentId\x12\x1f\n" +
+	"\vvalue_minor\x18\x04 \x01(\x03R\n" +
+	"valueMinor\x12%\n" +
+	"\x0einvested_minor\x18\x05 \x01(\x03R\rinvestedMinor\x12\x17\n" +
+	"\apac_bps\x18\x06 \x01(\x03R\x06pacBps\x12\x1d\n" +
+	"\n" +
+	"updated_at\x18\a \x01(\tR\tupdatedAt\x12\x1a\n" +
+	"\bcurrency\x18\b \x01(\tR\bcurrency\x12\x12\n" +
+	"\x04kind\x18\t \x01(\tR\x04kind\"\xf3\x02\n" +
 	"\x16UpdateSituationRequest\x12\x1d\n" +
 	"\n" +
 	"replace_id\x18\x05 \x01(\x03R\treplaceId\x12>\n" +
@@ -826,7 +1131,9 @@ const file_v1_snapshot_proto_rawDesc = "" +
 	"\x0fholding_updates\x18\x02 \x03(\v2\x16.v1.HoldingValueUpdateR\x0eholdingUpdates\x12#\n" +
 	"\rsave_snapshot\x18\x03 \x01(\bR\fsaveSnapshot\x12$\n" +
 	"\vobserved_on\x18\x04 \x01(\tH\x00R\n" +
-	"observedOn\x88\x01\x01B\x0e\n" +
+	"observedOn\x88\x01\x01\x121\n" +
+	"\tadditions\x18\x06 \x03(\v2\x13.v1.HoldingAdditionR\tadditions\x12+\n" +
+	"\aactions\x18\a \x03(\v2\x11.v1.HoldingActionR\aactionsB\x0e\n" +
 	"\f_observed_on\"@\n" +
 	"\x17UpdateSituationResponse\x12%\n" +
 	"\x0esnapshot_saved\x18\x01 \x01(\bR\rsnapshotSaved2\xfe\x02\n" +
@@ -849,7 +1156,7 @@ func file_v1_snapshot_proto_rawDescGZIP() []byte {
 	return file_v1_snapshot_proto_rawDescData
 }
 
-var file_v1_snapshot_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_v1_snapshot_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_v1_snapshot_proto_goTypes = []any{
 	(*Snapshot)(nil),                // 0: v1.Snapshot
 	(*ListSnapshotsRequest)(nil),    // 1: v1.ListSnapshotsRequest
@@ -862,29 +1169,33 @@ var file_v1_snapshot_proto_goTypes = []any{
 	(*DeleteSnapshotResponse)(nil),  // 8: v1.DeleteSnapshotResponse
 	(*AccountCashUpdate)(nil),       // 9: v1.AccountCashUpdate
 	(*HoldingValueUpdate)(nil),      // 10: v1.HoldingValueUpdate
-	(*UpdateSituationRequest)(nil),  // 11: v1.UpdateSituationRequest
-	(*UpdateSituationResponse)(nil), // 12: v1.UpdateSituationResponse
+	(*HoldingAddition)(nil),         // 11: v1.HoldingAddition
+	(*HoldingAction)(nil),           // 12: v1.HoldingAction
+	(*UpdateSituationRequest)(nil),  // 13: v1.UpdateSituationRequest
+	(*UpdateSituationResponse)(nil), // 14: v1.UpdateSituationResponse
 }
 var file_v1_snapshot_proto_depIdxs = []int32{
 	0,  // 0: v1.ListSnapshotsResponse.snapshots:type_name -> v1.Snapshot
 	0,  // 1: v1.UpdateSnapshotResponse.snapshot:type_name -> v1.Snapshot
 	9,  // 2: v1.UpdateSituationRequest.account_updates:type_name -> v1.AccountCashUpdate
 	10, // 3: v1.UpdateSituationRequest.holding_updates:type_name -> v1.HoldingValueUpdate
-	1,  // 4: v1.SnapshotService.ListSnapshots:input_type -> v1.ListSnapshotsRequest
-	3,  // 5: v1.SnapshotService.CreateSnapshot:input_type -> v1.CreateSnapshotRequest
-	5,  // 6: v1.SnapshotService.UpdateSnapshot:input_type -> v1.UpdateSnapshotRequest
-	7,  // 7: v1.SnapshotService.DeleteSnapshot:input_type -> v1.DeleteSnapshotRequest
-	11, // 8: v1.SnapshotService.UpdateSituation:input_type -> v1.UpdateSituationRequest
-	2,  // 9: v1.SnapshotService.ListSnapshots:output_type -> v1.ListSnapshotsResponse
-	4,  // 10: v1.SnapshotService.CreateSnapshot:output_type -> v1.CreateSnapshotResponse
-	6,  // 11: v1.SnapshotService.UpdateSnapshot:output_type -> v1.UpdateSnapshotResponse
-	8,  // 12: v1.SnapshotService.DeleteSnapshot:output_type -> v1.DeleteSnapshotResponse
-	12, // 13: v1.SnapshotService.UpdateSituation:output_type -> v1.UpdateSituationResponse
-	9,  // [9:14] is the sub-list for method output_type
-	4,  // [4:9] is the sub-list for method input_type
-	4,  // [4:4] is the sub-list for extension type_name
-	4,  // [4:4] is the sub-list for extension extendee
-	0,  // [0:4] is the sub-list for field type_name
+	11, // 4: v1.UpdateSituationRequest.additions:type_name -> v1.HoldingAddition
+	12, // 5: v1.UpdateSituationRequest.actions:type_name -> v1.HoldingAction
+	1,  // 6: v1.SnapshotService.ListSnapshots:input_type -> v1.ListSnapshotsRequest
+	3,  // 7: v1.SnapshotService.CreateSnapshot:input_type -> v1.CreateSnapshotRequest
+	5,  // 8: v1.SnapshotService.UpdateSnapshot:input_type -> v1.UpdateSnapshotRequest
+	7,  // 9: v1.SnapshotService.DeleteSnapshot:input_type -> v1.DeleteSnapshotRequest
+	13, // 10: v1.SnapshotService.UpdateSituation:input_type -> v1.UpdateSituationRequest
+	2,  // 11: v1.SnapshotService.ListSnapshots:output_type -> v1.ListSnapshotsResponse
+	4,  // 12: v1.SnapshotService.CreateSnapshot:output_type -> v1.CreateSnapshotResponse
+	6,  // 13: v1.SnapshotService.UpdateSnapshot:output_type -> v1.UpdateSnapshotResponse
+	8,  // 14: v1.SnapshotService.DeleteSnapshot:output_type -> v1.DeleteSnapshotResponse
+	14, // 15: v1.SnapshotService.UpdateSituation:output_type -> v1.UpdateSituationResponse
+	11, // [11:16] is the sub-list for method output_type
+	6,  // [6:11] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_v1_snapshot_proto_init() }
@@ -893,15 +1204,16 @@ func file_v1_snapshot_proto_init() {
 		return
 	}
 	file_v1_snapshot_proto_msgTypes[1].OneofWrappers = []any{}
+	file_v1_snapshot_proto_msgTypes[9].OneofWrappers = []any{}
 	file_v1_snapshot_proto_msgTypes[10].OneofWrappers = []any{}
-	file_v1_snapshot_proto_msgTypes[11].OneofWrappers = []any{}
+	file_v1_snapshot_proto_msgTypes[13].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_v1_snapshot_proto_rawDesc), len(file_v1_snapshot_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   13,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

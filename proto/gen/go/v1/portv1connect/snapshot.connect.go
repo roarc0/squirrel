@@ -60,7 +60,7 @@ type SnapshotServiceClient interface {
 	UpdateSnapshot(context.Context, *connect.Request[v1.UpdateSnapshotRequest]) (*connect.Response[v1.UpdateSnapshotResponse], error)
 	// Delete a historical snapshot record.
 	DeleteSnapshot(context.Context, *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error)
-	// Bulk update current account cash balances and holding market values with optional snapshot recording.
+	// Reconcile cash, holdings and PAC changes with an optional snapshot in one transaction.
 	UpdateSituation(context.Context, *connect.Request[v1.UpdateSituationRequest]) (*connect.Response[v1.UpdateSituationResponse], error)
 }
 
@@ -152,7 +152,7 @@ type SnapshotServiceHandler interface {
 	UpdateSnapshot(context.Context, *connect.Request[v1.UpdateSnapshotRequest]) (*connect.Response[v1.UpdateSnapshotResponse], error)
 	// Delete a historical snapshot record.
 	DeleteSnapshot(context.Context, *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error)
-	// Bulk update current account cash balances and holding market values with optional snapshot recording.
+	// Reconcile cash, holdings and PAC changes with an optional snapshot in one transaction.
 	UpdateSituation(context.Context, *connect.Request[v1.UpdateSituationRequest]) (*connect.Response[v1.UpdateSituationResponse], error)
 }
 

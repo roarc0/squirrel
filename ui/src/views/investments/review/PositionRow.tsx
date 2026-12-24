@@ -1,0 +1,98 @@
+import { ActionIcon, Badge, Box, Button, Checkbox, Group, Menu, NumberInput, SimpleGrid, Stack, Text, Tooltip } from '@mantine/core';
+import { IconDots, IconPlayerPause, IconTrash, IconX } from '@tabler/icons-react';
+import type { Account } from '../../../api';
+import { LastCheck } from '../../../components/LastCheck';
+import { money, percent } from '../../../utils/format';
+import { actionLabels, editReturn, existingPosition, validAmount, type PositionDraft, type previewPosition } from './review';
+
+export function PositionRow({ account, position, onChange }: {
+  account: Account;
+  position: ReturnType<typeof previewPosition>;
+  onChange: (draft: PositionDraft | null) => void;
+}) {
+  const { draft, value, invested, pct, changed, invalid, invalidReturn } = position;
+  const { original, action, name, confirmed } = draft;
+  const label = `${name} in ${account.name}`;
+  const fmt = (n: number) => money(n, account.currency);
+  const patch = (fields: Partial<PositionDraft>) => onChange({ ...draft, ...fields });
+  const pnl = value - invested;
+  const changes = [
+    value !== original?.value_minor && `Value ${original ? fmt(original.value_minor) + ' → ' : ''}${fmt(value)}`,
+    invested !== original?.invested_minor && `Invested ${original ? fmt(original.invested_minor) + ' → ' : ''}${fmt(invested)}`,
+  ].filter(Boolean);
+  const canConfirm = original && !changed && !invalid && !action;
+  return (
+    <Stack gap={6}>
+      <Group justify="space-between" align="start" wrap="nowrap" gap="xs">
+        <Box style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+          <Text size="sm" fw={650}>{name}</Text>
+          <Group gap={6}>
+            <Text size="xs" c="dimmed">{draft.isin}</Text>
+            {original ? <LastCheck holding={original} /> : <Badge size="xs" color="teal">New · no PAC</Badge>}
+            {original?.pac_bps ? <Badge size="xs">PAC {percent(original.pac_bps)}</Badge> : null}
+          </Group>
+        </Box>
+        {!original || action || changed || confirmed || invalid ? (
+          <Button size="compact-xs" variant="subtle" color="gray" aria-label={`Undo ${label}`}
+            onClick={() => onChange(original ? existingPosition(original) : null)}>
+            {original ? 'Undo' : 'Discard'}
+          </Button>
+        ) : (
+          <Menu withinPortal={false} position="bottom-end" shadow="md">
+            <Menu.Target>
+              <ActionIcon size="md" variant="default" aria-label={`Manage ${label}`}><IconDots size={16} /></ActionIcon>
+            </Menu.Target>
+            <Menu.Dropdown>
+              {original.pac_bps ? <Menu.Item leftSection={<IconPlayerPause size={15} />} onClick={() => patch({ action: 'stop_pac' })}>Stop PAC</Menu.Item> : null}
+              <Menu.Item leftSection={<IconX size={15} />} onClick={() => patch({ action: 'close' })}>Close position</Menu.Item>
+              <Menu.Item leftSection={<IconTrash size={15} />} color="red" onClick={() => patch({ action: 'remove' })}>Remove entry</Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+        )}
+      </Group>
+      {original && action ? (
+        <Box>
+          <Text size="sm" fw={600} c={action === 'remove' ? 'red' : 'orange'}>{actionLabels[action]}</Text>
+          <Text size="xs">
+            {action === 'remove' ? 'Delete this current row, its notes and PAC share. Earlier snapshots stay intact.'
+              : action === 'close' ? 'Stop the PAC and keep the row with zero value and zero invested.'
+              : 'Set the PAC share to zero. Keep the current position and its amounts.'}
+          </Text>
+          <Text size="xs" c="dimmed" mt={4}>Value {fmt(original.value_minor)} · Invested {fmt(original.invested_minor)}</Text>
+        </Box>
+      ) : (
+        <>
+          <SimpleGrid cols={{ base: 2, sm: original ? 3 : 4 }} spacing="xs">
+            <NumberInput size="xs" min={0} decimalScale={2} fixedDecimalScale hideControls
+              disabled={confirmed} label="Value" aria-label={`Value for ${label}`}
+              value={draft.value} error={!validAmount(draft.value) && 'Enter a value or zero'}
+              onChange={v => patch({ value: v, returnEdit: undefined })} />
+            <NumberInput size="xs" min={0} decimalScale={2} fixedDecimalScale hideControls
+              disabled={confirmed} label="Invested" aria-label={`Invested for ${label}`}
+              value={draft.invested} error={!validAmount(draft.invested) && 'Enter a cost basis or zero'}
+              onChange={v => patch({ invested: v, returnEdit: undefined })} />
+            <NumberInput size="xs" decimalScale={2} placeholder="—" suffix="%" hideControls
+              disabled={confirmed} label="Return" aria-label={`Return for ${label}`} value={pct}
+              error={invalidReturn && 'Use a positive value and a return above −100%, or enter invested capital directly.'}
+              onChange={v => onChange(editReturn(draft, v))}
+              rightSection={<Tooltip label="Toggle gain or loss">
+                <ActionIcon size={20} variant="subtle" aria-label={`Toggle gain or loss for ${label}`}
+                  disabled={!pct || confirmed} onClick={() => onChange(editReturn(draft, -Number(pct)))}>±</ActionIcon>
+              </Tooltip>} />
+            {!original && <NumberInput label="Tax" aria-label={`Tax for ${label}`} value={draft.tax} size="xs"
+              min={0} max={100} decimalScale={2} suffix="%" hideControls
+              error={!validAmount(draft.tax, 10000) && 'Use 0–100%'} onChange={tax => patch({ tax })} />}
+          </SimpleGrid>
+          {!invalid && <Group gap="xs" justify="space-between">
+            {canConfirm && <Checkbox size="xs" label="Confirm unchanged" aria-label={`Confirm unchanged ${label}`}
+              checked={!!confirmed} onChange={e => patch({ confirmed: e.currentTarget.checked })} />}
+            {changed && <Text size="xs" c="dimmed">{changes.join(' · ')}</Text>}
+            <Text size="xs" fw={600} c={!invested ? 'dimmed' : pnl >= 0 ? 'teal' : 'red'}>
+              {invested ? `Gain / loss ${fmt(pnl)}` : 'No cost basis'}
+            </Text>
+          </Group>}
+        </>
+      )}
+    </Stack>
+  );
+}

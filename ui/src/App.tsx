@@ -40,7 +40,7 @@ import { Sidebar, type ThemeAccent, type ThemeScheme } from './components/Sideba
 import { resolveUserTheme, saveUserThemeLocally, buildMantineTheme, themeCssResolver } from './utils/userTheme';
 import { SquirrelIcon, SquirrelBrandLogo } from './components/SquirrelLogo';
 
-const UpdateSituationModal = lazy(() => import('./components/UpdateSituationModal').then(m => ({ default: m.UpdateSituationModal })));
+const UpdateSituationModal = lazy(() => import('./views/investments/review/UpdateSituationModal').then(m => ({ default: m.UpdateSituationModal })));
 const QuickSearchModal = lazy(() => import('./components/QuickSearchModal').then(m => ({ default: m.QuickSearchModal })));
 const OverviewView = lazy(() => import('./views/OverviewView').then(m => ({ default: m.OverviewView })));
 const AccountsView = lazy(() => import('./views/AccountsView').then(m => ({ default: m.AccountsView })));
@@ -482,6 +482,8 @@ export default function App() {
           {updateMode && (
             <Suspense fallback={null}>
               <UpdateSituationModal
+                instruments={data.instruments}
+                defaultTaxBps={data.taxRates[0]?.rate_bps ?? 2600}
                 initialSnapshot={updateMode === 'snapshot'}
                 snapshots={data.snapshots}
                 onClose={() => setUpdateMode(null)}
