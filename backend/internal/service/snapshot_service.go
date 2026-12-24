@@ -126,7 +126,8 @@ func (s *Server) UpdateSituation(ctx context.Context, req *connect.Request[portv
 		}})
 	}
 	update := store.SituationUpdate{Cash: cash, Positions: positions, Changes: changes,
-		SaveSnapshot: req.Msg.SaveSnapshot, ObservedOn: req.Msg.GetObservedOn(), ReplaceID: req.Msg.ReplaceId}
+		DailyUTCOffsetMinutes: req.Msg.DailyUtcOffsetMinutes,
+		SaveSnapshot:          req.Msg.SaveSnapshot, ObservedOn: req.Msg.GetObservedOn(), ReplaceID: req.Msg.ReplaceId}
 	update.StatementTotals = make(map[int64]store.StatementTotal, len(req.Msg.StatementTotals))
 	for _, total := range req.Msg.StatementTotals {
 		if _, duplicate := update.StatementTotals[total.GetAccountId()]; duplicate || total.GetAccountId() <= 0 || total.InvestmentsMinor < 0 {

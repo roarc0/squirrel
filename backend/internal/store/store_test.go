@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/pressly/goose/v3"
 
@@ -686,5 +687,84 @@ func TestAmountChecksAreIndependentAndAtomic(t *testing.T) {
 	if afterA.BalanceConfirmedAt == old || afterA.BalanceConfirmedAt == "" || afterH.InvestedConfirmedAt != afterA.BalanceConfirmedAt ||
 		afterH.ValueConfirmedAt != afterA.BalanceConfirmedAt || afterA.UpdatedAt != a.UpdatedAt || afterH.UpdatedAt != h.UpdatedAt {
 		t.Fatal("confirmation must check amounts independently of edit timestamps")
+	}
+}
+
+func TestDailyHistoryFollowsSeparateReviews(t *testing.T) {
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := t.Context()
+	seed := []byte(`{"version":1,"app":"squirrel","accounts":[{"name":"Cash","account_type":"bank","currency":"EUR","balance_minor":5,
+		"holdings":[{"instrument_isin":"IE00B4L5Y983","pac_frequency":"monthly","value_minor":1000,"invested_minor":600}]}],"snapshots":[]}`)
+	for _, user := range []string{"owner", "other"} {
+		if err := s.RestoreBackup(ctx, user, seed, true, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.SaveSnapshot(ctx, "2020-01-01", "owner", 0); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := s.ListAccounts(ctx, "owner")
+	h, _ := s.ListHoldings(ctx, "owner")
+	offset := int32(330)
+	cash := SituationUpdate{DailyUTCOffsetMinutes: &offset, Cash: map[int64]CashUpdate{a[0].ID: {BalanceMinor: 700}}}
+	if _, err := s.UpdateSituation(ctx, "other", cash); err == nil {
+		t.Fatal("cross-user update")
+	}
+	invalid := cash
+	invalid.ObservedOn = "2020-01-01"
+	if _, err := s.UpdateSituation(ctx, "owner", invalid); err == nil {
+		t.Fatal("daily update accepted a historical date")
+	}
+	history := func() portfolio.Snapshot {
+		t.Helper()
+		rows, err := s.ListSnapshots(ctx, "owner")
+		if err != nil || len(rows) != 2 || rows[0].TotalMinor != 1005 || rows[1].ObservedOn != time.Now().UTC().Add(330*time.Minute).Format(time.DateOnly) {
+			t.Fatalf("unexpected daily history %+v %v", rows, err)
+		}
+		return rows[1]
+	}
+	if saved, err := s.UpdateSituation(ctx, "owner", cash); err != nil || !saved {
+		t.Fatal(saved, err)
+	}
+	first := history()
+	if first.TotalMinor != 1700 {
+		t.Fatal(first)
+	}
+	positions := SituationUpdate{DailyUTCOffsetMinutes: &offset, Positions: map[int64]PositionUpdate{h[0].ID: {ValueMinor: 1100}}}
+	if saved, err := s.UpdateSituation(ctx, "owner", positions); err != nil || !saved {
+		t.Fatal(saved, err)
+	}
+	second := history()
+	if second.ID != first.ID || second.TotalMinor != 1800 || second.InvestedMinor != 600 {
+		t.Fatal(second)
+	}
+	if _, err := s.db.Exec("CREATE TEMP TRIGGER fail_day BEFORE INSERT ON snapshot_entries BEGIN SELECT RAISE(ABORT,'write failure'); END"); err != nil {
+		t.Fatal(err)
+	}
+	cash.Cash[a[0].ID] = CashUpdate{BalanceMinor: 0}
+	if _, err := s.UpdateSituation(ctx, "owner", cash); err == nil {
+		t.Fatal("failed history insert accepted")
+	}
+	check, _ := s.ListAccounts(ctx, "owner")
+	if check[0].BalanceMinor != 700 || history().TotalMinor != 1800 {
+		t.Fatal("failed history did not roll back")
+	}
+	if _, err := s.db.Exec("DROP TRIGGER fail_day"); err != nil {
+		t.Fatal(err)
+	}
+	second.CashMinor = 501
+	if err := s.UpdateSnapshot(ctx, &second, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	if saved, err := s.UpdateSituation(ctx, "owner", cash); err != nil || saved {
+		t.Fatal(saved, err)
+	}
+	after, _ := s.ListAccounts(ctx, "owner")
+	if history().CashMinor != 501 || after[0].BalanceMinor != 0 {
+		t.Fatal("manual history or current cash lost")
 	}
 }

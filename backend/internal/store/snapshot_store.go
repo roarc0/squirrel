@@ -276,18 +276,32 @@ type StatementTotal struct {
 }
 
 type SituationUpdate struct {
-	StatementTotals map[int64]StatementTotal
-	Cash            map[int64]CashUpdate
-	Positions       map[int64]PositionUpdate
-	Changes         []HoldingChange
-	Activity        []ReviewedActivity
-	SaveSnapshot    bool
-	ObservedOn      string
-	ReplaceID       int64
+	StatementTotals       map[int64]StatementTotal
+	Cash                  map[int64]CashUpdate
+	Positions             map[int64]PositionUpdate
+	Changes               []HoldingChange
+	Activity              []ReviewedActivity
+	DailyUTCOffsetMinutes *int32
+	SaveSnapshot          bool
+	ObservedOn            string
+	ReplaceID             int64
 }
 
 func (s *Store) UpdateSituation(ctx context.Context, userID string, update SituationUpdate) (bool, error) {
 	observedOn := update.ObservedOn
+	if offset := update.DailyUTCOffsetMinutes; offset != nil {
+		if *offset < -12*60 || *offset > 14*60 || update.SaveSnapshot || observedOn != "" || update.ReplaceID != 0 {
+			return false, errors.New("daily history requires a local UTC offset and no explicit snapshot")
+		}
+		changed := len(update.Cash)+len(update.Positions) > 0
+		for _, change := range update.Changes {
+			changed = changed || change.Kind != "stop_pac"
+		}
+		if !changed {
+			return false, errors.New("daily history requires a balance or position update")
+		}
+		observedOn = time.Now().UTC().Add(time.Duration(*offset) * time.Minute).Format(time.DateOnly)
+	}
 	if update.SaveSnapshot {
 		if observedOn == "" {
 			observedOn = time.Now().Format(time.DateOnly)
@@ -382,6 +396,21 @@ func (s *Store) UpdateSituation(ctx context.Context, userID string, update Situa
 		if actual != expected.InvestmentsMinor {
 			return false, errors.New("investments no longer match the bank total, reload and check the account")
 		}
+	}
+	if update.DailyUTCOffsetMinutes != nil {
+		// Read after the writes so a second review sees the first review's full day.
+		var protected bool
+		err := tx.QueryRowContext(ctx, `
+            SELECT s.id, EXISTS (
+                SELECT 1 FROM snapshot_entries e WHERE e.snapshot_id=s.id AND (
+                    (e.kind='holding' AND length(coalesce(e.asset_key,''))<>12)
+                    OR NOT EXISTS (SELECT 1 FROM accounts a WHERE a.user_id=s.user_id AND a.archived=0 AND a.currency=e.currency)
+                )
+            ) FROM snapshots s WHERE s.user_id=? AND s.observed_on=?`, userID, observedOn).Scan(&update.ReplaceID, &protected)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return false, err
+		}
+		update.SaveSnapshot = !protected
 	}
 	if update.SaveSnapshot {
 		if err := saveSnapshotTx(ctx, tx, observedOn, userID, update.ReplaceID); err != nil {

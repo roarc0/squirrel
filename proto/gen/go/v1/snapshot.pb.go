@@ -1183,8 +1183,11 @@ type UpdateSituationRequest struct {
 	Actions         []*HoldingAction       `protobuf:"bytes,7,rep,name=actions,proto3" json:"actions,omitempty"`
 	Activity        []*ReviewedActivity    `protobuf:"bytes,8,rep,name=activity,proto3" json:"activity,omitempty"`
 	StatementTotals []*StatementTotal      `protobuf:"bytes,9,rep,name=statement_totals,json=statementTotals,proto3" json:"statement_totals,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Refresh today's history after amount edits, using the local offset east of UTC.
+	// Exclusive with explicit snapshots. A protected manual correction is left intact.
+	DailyUtcOffsetMinutes *int32 `protobuf:"varint,10,opt,name=daily_utc_offset_minutes,json=dailyUtcOffsetMinutes,proto3,oneof" json:"daily_utc_offset_minutes,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *UpdateSituationRequest) Reset() {
@@ -1278,6 +1281,13 @@ func (x *UpdateSituationRequest) GetStatementTotals() []*StatementTotal {
 		return x.StatementTotals
 	}
 	return nil
+}
+
+func (x *UpdateSituationRequest) GetDailyUtcOffsetMinutes() int32 {
+	if x != nil && x.DailyUtcOffsetMinutes != nil {
+		return *x.DailyUtcOffsetMinutes
+	}
+	return 0
 }
 
 type UpdateSituationResponse struct {
@@ -1447,7 +1457,7 @@ const file_v1_snapshot_proto_rawDesc = "" +
 	"\n" +
 	"account_id\x18\x01 \x01(\x03R\taccountId\x12\x1a\n" +
 	"\bcurrency\x18\x02 \x01(\tR\bcurrency\x12+\n" +
-	"\x11investments_minor\x18\x03 \x01(\x03R\x10investmentsMinor\"\xe4\x03\n" +
+	"\x11investments_minor\x18\x03 \x01(\x03R\x10investmentsMinor\"\xbf\x04\n" +
 	"\x16UpdateSituationRequest\x12\x1d\n" +
 	"\n" +
 	"replace_id\x18\x05 \x01(\x03R\treplaceId\x12>\n" +
@@ -1459,8 +1469,11 @@ const file_v1_snapshot_proto_rawDesc = "" +
 	"\tadditions\x18\x06 \x03(\v2\x13.v1.HoldingAdditionR\tadditions\x12+\n" +
 	"\aactions\x18\a \x03(\v2\x11.v1.HoldingActionR\aactions\x120\n" +
 	"\bactivity\x18\b \x03(\v2\x14.v1.ReviewedActivityR\bactivity\x12=\n" +
-	"\x10statement_totals\x18\t \x03(\v2\x12.v1.StatementTotalR\x0fstatementTotalsB\x0e\n" +
-	"\f_observed_on\"@\n" +
+	"\x10statement_totals\x18\t \x03(\v2\x12.v1.StatementTotalR\x0fstatementTotals\x12<\n" +
+	"\x18daily_utc_offset_minutes\x18\n" +
+	" \x01(\x05H\x01R\x15dailyUtcOffsetMinutes\x88\x01\x01B\x0e\n" +
+	"\f_observed_onB\x1b\n" +
+	"\x19_daily_utc_offset_minutes\"@\n" +
 	"\x17UpdateSituationResponse\x12%\n" +
 	"\x0esnapshot_saved\x18\x01 \x01(\bR\rsnapshotSaved2\xfe\x02\n" +
 	"\x0fSnapshotService\x12D\n" +

@@ -628,6 +628,14 @@ export declare type UpdateSituationRequest = Message<"v1.UpdateSituationRequest"
    * @generated from field: repeated v1.StatementTotal statement_totals = 9;
    */
   statementTotals: StatementTotal[];
+
+  /**
+   * Refresh today's history after amount edits, using the local offset east of UTC.
+   * Exclusive with explicit snapshots. A protected manual correction is left intact.
+   *
+   * @generated from field: optional int32 daily_utc_offset_minutes = 10;
+   */
+  dailyUtcOffsetMinutes?: number | undefined;
 };
 
 /**

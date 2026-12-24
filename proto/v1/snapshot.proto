@@ -154,6 +154,9 @@ message UpdateSituationRequest {
   repeated HoldingAction actions = 7;
   repeated ReviewedActivity activity = 8;
   repeated StatementTotal statement_totals = 9;
+  // Refresh today's history after amount edits, using the local offset east of UTC.
+  // Exclusive with explicit snapshots. A protected manual correction is left intact.
+  optional int32 daily_utc_offset_minutes = 10;
 }
 
 message UpdateSituationResponse {
