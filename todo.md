@@ -26,6 +26,7 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] Show which positions the account, search, asset class and review filters exclude.
 - [x] Open a filtered set of investments or just overdue cash and positions in the [review](ui/src/views/investments/review/review.test.ts). Preserve pending edits and full snapshot totals across filters.
 - [x] Flag incomplete cost basis across Investments, Overview and historical gains. Link the warning to the affected rows.
+- [x] Add [ETF Explorer](ui/src/views/explorer/) under Instruments → Discover. Show up to three distinct exposures per category using Finder scores. Cover duplicate benchmarks, missing fees, excluded regions, comparison, starring and returning from details.
 - [x] Add [Portfolio Analysis](ui/src/views/investments/analysis/) with dated justETF weights, direct stocks, overlap by security ISIN, per-currency PAC previews and an optional EUR Radar report. Keep shared-index diagnostics separate from measured overlap.
 - [x] Split exposure by fund in Portfolio Analysis. The direct holding and two funds in brainstorm #3 identify €360 today and €383 after the PAC. With the second fund’s incomplete list, only €300 is identified today.
 - [x] Explain missing exposure in [Portfolio Analysis](README.md#reading-portfolio-analysis) and expanded ETF positions. In brainstorm #11, a 40% gap on €10,000 leaves €4,000 unknown. The [browser test](ui/browser.test.mjs) covers missing profiles, partial reports, retry, hidden amounts and a zero-value fund receiving its first PAC.

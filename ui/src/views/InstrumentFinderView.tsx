@@ -26,6 +26,7 @@ import {
   IconArrowsExchange,
   IconBan,
   IconColumns,
+  IconCompass,
   IconDeviceFloppy,
   IconExternalLink,
   IconFilter,
@@ -64,7 +65,9 @@ import { instrumentLabels, label, percent, relativeDate } from '../utils/format'
 import { pageBounds } from '../utils/visual';
 import { useConfirmDelete } from '../components/ConfirmDeleteModal';
 import { useProfile, getProfile, setInstrumentStarredInProfile } from '../hooks/useProfile';
-import { useQueryParamInt } from '../hooks/useQueryParam';
+import { SubnavTabs } from '../components/SubnavTabs';
+import { ETFExplorer } from './explorer/ETFExplorer';
+import { useQueryParam, useQueryParamInt } from '../hooks/useQueryParam';
 import { ViewShell } from '../components/ViewShell';
 import { SectionHeader } from '../components/SectionHeader';
 import { FacetFilterSelect, type FacetOption } from '../components/FacetFilterSelect';
@@ -145,7 +148,7 @@ type CatalogRow = {
   similarity?: InstrumentAlternative;
 };
 
-export function InstrumentFinderView({ instruments, reload, onOpenDetail }: { instruments: Instrument[]; reload: (opts?: { refreshInstruments?: boolean }) => Promise<void>; onOpenDetail?: (isin: string) => void }) {
+export function InstrumentFinderView({ instruments, reload, onOpenDetail }: { instruments: Instrument[]; reload: (opts?: { refreshInstruments?: boolean }) => Promise<void>; onOpenDetail: (isin: string) => void }) {
   const [opened, setOpened] = useState(false);
   const [editing, setEditing] = useState<Instrument>();
   const [error, setError] = useState('');
@@ -176,7 +179,9 @@ export function InstrumentFinderView({ instruments, reload, onOpenDetail }: { in
   const [managePresetsOpened, setManagePresetsOpened] = useState(false);
   const [starVersion, setStarVersion] = useState(0);
 
+  const [finder, setFinder] = useQueryParam('finder', 'all');
   const [similarity, setSimilarity] = useState(() => (new URLSearchParams(window.location.search).get('similarity') ?? '').toUpperCase());
+  const discovering = !similarity && finder === 'discover';
   const [alternatives, setAlternatives] = useState<InstrumentAlternative[]>([]);
   const [loadingAlternatives, setLoadingAlternatives] = useState(false);
 
@@ -878,26 +883,27 @@ export function InstrumentFinderView({ instruments, reload, onOpenDetail }: { in
     { key: 'actions', width: 50, minWidth: 50, align: 'right', render: item => <TableActions><TableAction label={`Open ${item.isin} on justETF`} href={item.source_url} disabled={!item.source_url}><IconExternalLink size={14} /></TableAction></TableActions> },
   ];
 
+  const compareCheckbox = ({ isin }: Instrument, label?: string) => (
+    <Checkbox
+      label={label}
+      aria-label={`Select ${isin} for comparison`}
+      checked={selectedCompareISINs.includes(isin)}
+      onChange={event => {
+        const checked = event.currentTarget.checked;
+        setSelectedCompareISINs(curr => checked ? [...curr, isin] : curr.filter(i => i !== isin));
+      }}
+    />
+  );
+  const starButton = (instrument: Instrument) => (
+    <TableAction label={`${instrument.starred ? 'Unstar' : 'Star'} ${instrument.isin}`} color="yellow"
+      variant={instrument.starred ? 'light' : 'subtle'} onClick={() => void star(instrument)}>
+      {instrument.starred ? <IconStarFilled size={14} /> : <IconStar size={14} />}
+    </TableAction>
+  );
+
   const catalogColumns: DataColumn<CatalogRow>[] = [
-    {
-      key: 'select_compare',
-      width: 32,
-      minWidth: 32,
-      align: 'center',
-      render: (item: CatalogRow) => (
-        <Checkbox
-          aria-label={`Select ${item.instrument.isin} for comparison`}
-          checked={selectedCompareISINs.includes(item.instrument.isin)}
-          onChange={e => {
-            const isin = item.instrument.isin;
-            setSelectedCompareISINs(curr =>
-              e.currentTarget.checked ? [...curr, isin] : curr.filter(i => i !== isin)
-            );
-          }}
-        />
-      ),
-    },
-    { key: 'starred', width: 34, minWidth: 34, align: 'center', sortable: true, render: item => <TableAction label={item.instrument.starred ? `Unstar ${item.instrument.isin}` : `Star ${item.instrument.isin}`} color="yellow" variant={item.instrument.starred ? 'light' : 'subtle'} onClick={() => void star(item.instrument)}>{item.instrument.starred ? <IconStarFilled size={14} /> : <IconStar size={14} />}</TableAction> },
+    { key: 'select_compare', width: 32, minWidth: 32, align: 'center', render: item => compareCheckbox(item.instrument) },
+    { key: 'starred', width: 34, minWidth: 34, align: 'center', sortable: true, render: item => starButton(item.instrument) },
     {
       key: 'name',
       label: 'Name',
@@ -913,8 +919,8 @@ export function InstrumentFinderView({ instruments, reload, onOpenDetail }: { in
             fw={600}
             lineClamp={2}
             lh={1.3}
-            style={onOpenDetail ? { cursor: 'pointer', textDecoration: 'underline', textDecorationStyle: 'dotted', textUnderlineOffset: 2 } : undefined}
-            onClick={onOpenDetail ? () => onOpenDetail(item.instrument.isin) : undefined}
+            style={{ cursor: 'pointer', textDecoration: 'underline', textDecorationStyle: 'dotted', textUnderlineOffset: 2 }}
+            onClick={() => onOpenDetail(item.instrument.isin)}
           >
             {item.instrument.name}
           </Text>
@@ -1131,7 +1137,7 @@ export function InstrumentFinderView({ instruments, reload, onOpenDetail }: { in
         subtitle="Search and filter the catalog of ETFs, ETCs, and other instruments."
         actions={
           <Group gap="sm">
-            <Button
+            {!discovering && <Button
               variant="light"
               color="teal"
               loading={reclassifying}
@@ -1139,11 +1145,11 @@ export function InstrumentFinderView({ instruments, reload, onOpenDetail }: { in
               title="Locally re-classify strategies (active, ESG, dividend, factor) and providers across all instruments without scraping"
             >
               Local refresh
-            </Button>
+            </Button>}
             <Button variant="light" color="gray" onClick={() => setCatalogToolsOpen(v => !v)}>
               {catalogToolsOpen ? 'Hide Catalog Tools ▲' : 'Catalog Tools & Search ▼'}
             </Button>
-            <Button onClick={() => open()}>Add instrument</Button>
+            {!discovering && <Button onClick={() => open()}>Add instrument</Button>}
           </Group>
         }
       />
@@ -1212,36 +1218,45 @@ export function InstrumentFinderView({ instruments, reload, onOpenDetail }: { in
         </Alert>
       )}
 
-      {loadingAlternatives ? (
+      {!similarity && (
+        <SubnavTabs value={finder} onChange={setFinder} tabs={[
+          { value: 'all', label: 'All instruments', icon: <IconSearch size={16} /> },
+          { value: 'discover', label: 'Discover', icon: <IconCompass size={16} /> },
+        ]} />
+      )}
+      {selectedCompareISINs.length > 0 && (
+        <Paper p="sm" radius="lg" className="metric">
+          <Group justify="space-between" align="center">
+            <Group gap="xs">
+              <Badge color="teal" size="md" variant="filled">{selectedCompareISINs.length} Selected</Badge>
+              <Text fw={600} size="sm">Select 2 to 5 instruments to compare side-by-side</Text>
+            </Group>
+            <Group gap="xs">
+              <Button
+                size="xs"
+                color="teal"
+                disabled={selectedCompareISINs.length < 2 || selectedCompareISINs.length > 5}
+                onClick={() => setCompareModalOpened(true)}
+              >
+                Compare {selectedCompareISINs.length} Selected Side-by-Side
+              </Button>
+              <Button size="xs" variant="default" onClick={() => setSelectedCompareISINs([])}>
+                Clear Selection
+              </Button>
+            </Group>
+          </Group>
+        </Paper>
+      )}
+      {discovering ? (
+        <ETFExplorer rows={rows} onOpenDetail={onOpenDetail} actions={fund => (
+          <Group gap="xs">{compareCheckbox(fund, 'Compare')}{starButton(fund)}</Group>
+        )} />
+      ) : loadingAlternatives ? (
         <Group justify="center" p="xl"><Loader /></Group>
       ) : rows.length === 0 ? (
         <Empty title={similarity ? 'No comparable instruments' : 'No instrument data'} text={similarity ? 'Refresh more comparable profiles, then retry.' : 'Sync the justETF catalog, load one by ticker or ISIN, or add one manually.'} />
       ) : (
         <Stack gap="sm">
-          {selectedCompareISINs.length > 0 && (
-            <Paper p="sm" radius="lg" className="metric">
-              <Group justify="space-between" align="center">
-                <Group gap="xs">
-                  <Badge color="teal" size="md" variant="filled">{selectedCompareISINs.length} Selected</Badge>
-                  <Text fw={600} size="sm">Select 2 to 5 instruments to compare side-by-side</Text>
-                </Group>
-                <Group gap="xs">
-                  <Button
-                    size="xs"
-                    color="teal"
-                    disabled={selectedCompareISINs.length < 2 || selectedCompareISINs.length > 5}
-                    onClick={() => setCompareModalOpened(true)}
-                  >
-                    Compare {selectedCompareISINs.length} Selected Side-by-Side
-                  </Button>
-                  <Button size="xs" variant="default" onClick={() => setSelectedCompareISINs([])}>
-                    Clear Selection
-                  </Button>
-                </Group>
-              </Group>
-            </Paper>
-          )}
-
           <DataTable
             rows={visibleRows}
             columns={catalogColumns}
