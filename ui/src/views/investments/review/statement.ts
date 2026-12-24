@@ -1,10 +1,15 @@
-import { minor } from '../../../utils/format.ts';
+import { minor, money } from '../../../utils/format.ts';
 import { labels } from '../performance/performance.ts';
 import { previewPosition, validAmount, type AccountDraft, type PositionDraft } from './review.ts';
-import { reviewActivity, type ActivityDraft } from './activity.ts';
+import { reviewActivity, type ActivityDraft, type Correction } from './activity.ts';
 
 export type InputRow = { key: string; value: string; gain?: string; kind?: string; date?: string; error?: string };
-export type PreviewRow = InputRow & { name: string; cents?: number; previous?: number; basis?: number; skip?: string };
+export type Resolution = 'keep' | Correction['choice'];
+type Choices = Record<string, Resolution>;
+export type PreviewRow = InputRow & {
+  name: string; cents?: number; previous?: number; basis?: number; skip?: string;
+  conflict?: { key: string; saved: number; choice?: Resolution };
+};
 
 // A single separator followed by three digits can represent either grouping or precision.
 export function readMoney(raw: string, currency: string) {
@@ -48,14 +53,26 @@ export function parseStatement(text: string, movements: boolean): InputRow[] {
   });
 }
 
-function appendEntry(position: PositionDraft, draft: AccountDraft, entry: ActivityDraft, row: PreviewRow) {
+function appendEntry(position: PositionDraft, draft: AccountDraft, entry: ActivityDraft, row: PreviewRow, choices: Choices) {
   const { kind, observedOn } = entry;
   if (!draft.ledger) { row.error = 'Waiting for saved activity.'; return; }
   const prior = draft.ledger.find(e => e.isin === position.isin && e.kind === kind && e.observedOn === observedOn);
   if (prior) {
-    if (Number(prior.amountMinor) === row.cents) row.skip = 'Already recorded';
-    else row.error = 'Different daily total already saved. Check Performance.';
-    return;
+    if (prior.amountMinor === undefined) { row.error = 'Saved amount unavailable.'; return; }
+    const saved = Number(prior.amountMinor);
+    if (saved === row.cents) { row.skip = 'Already recorded'; return; }
+    if (kind === 'valuation') {
+      row.error = 'Close already saved at ' + money(saved, draft.account.currency) + '. Check the date or skip recording closes.';
+      return;
+    }
+    if (!prior.id || !row.cents) { row.error = 'Check the saved movement and amount.'; return; }
+    const key = [draft.account.id, prior.id, saved, position.isin, kind, observedOn, row.cents].join('/');
+    const choice = choices[key];
+    row.conflict = { key, saved, choice };
+    if (!choice) { row.error = 'Different daily total'; return; }
+    if (choice === 'keep') { row.skip = 'Keeping saved total'; return; }
+    entry.correction = { id:prior.id, saved:prior.amountMinor, choice };
+    if (choice === 'combine') entry.amount = (saved + row.cents) / 100;
   }
   const activity = [...position.activity ?? [], entry];
   const check = reviewActivity(position.isin ?? '', minor(position.value), activity, draft.ledger);
@@ -63,7 +80,7 @@ function appendEntry(position: PositionDraft, draft: AccountDraft, entry: Activi
   else position.activity = activity;
 }
 
-export function previewStatement(source: AccountDraft, inputs: InputRow[], closeDate?: string) {
+export function previewStatement(source: AccountDraft, inputs: InputRow[], closeDate?: string, choices: Choices = {}) {
   const draft = { ...source, positions: source.positions.map(p => ({...p})) };
   const seen = new Set<string>();
   const { currency } = draft.account;
@@ -88,7 +105,7 @@ export function previewStatement(source: AccountDraft, inputs: InputRow[], close
     } else if (!p?.original || p.action) row.error = 'No matching active holding in this account.';
     else if (kind) {
       if (!date || !Object.hasOwn(labels, kind) || kind === 'valuation') row.error = 'Check movement type and date.';
-      else appendEntry(p, draft, {kind, observedOn:date, amount:cents / 100}, row);
+      else appendEntry(p, draft, {kind, observedOn:date, amount:cents / 100}, row, choices);
     } else {
       row.previous = minor(p.value);
       const current = previewPosition(p);
@@ -107,7 +124,7 @@ export function previewStatement(source: AccountDraft, inputs: InputRow[], close
           }
         }
         if (closeDate !== undefined && !row.error) {
-          appendEntry(p, draft, {kind:'valuation', observedOn:closeDate, amount:''}, row);
+          appendEntry(p, draft, {kind:'valuation', observedOn:closeDate, amount:''}, row, choices);
           if (row.skip) row.skip = 'Close already recorded';
         }
       }

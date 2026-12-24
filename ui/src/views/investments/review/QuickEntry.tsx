@@ -3,8 +3,9 @@ import { ActionIcon, Alert, Box, Button, Checkbox, FileButton, Group, Modal, Nat
 import { IconArrowRight, IconFileUpload } from '@tabler/icons-react';
 import { localDateISO, money, relativeDate } from '../../../utils/format';
 import { labels } from '../performance/performance';
+import { MovementConflict } from './MovementConflict';
 import type { AccountDraft } from './review';
-import { parseStatement, previewStatement, readMoney, reconcile, type InputRow } from './statement';
+import { parseStatement, previewStatement, readMoney, reconcile, type InputRow, type Resolution } from './statement';
 
 type Props = {
   draft: AccountDraft; drafts: AccountDraft[]; date: string;
@@ -21,6 +22,7 @@ export function QuickEntry({draft, drafts, date, onAccount, loadLedger, onApply,
   const [mode, setMode] = useState('type');
   const [inputs, setInputs] = useState<Record<string, InputRow>>({});
   const [text, setText] = useState('');
+  const [choices, setChoices] = useState<Record<string, Resolution>>({});
   const [fileError, setFileError] = useState('');
   const [reading, setReading] = useState(false);
   const [expected, setExpected] = useState('');
@@ -36,7 +38,7 @@ export function QuickEntry({draft, drafts, date, onAccount, loadLedger, onApply,
   }, [draft, ledgerNeeded, loadLedger]);
 
   const source = manual ? Object.values(inputs).filter(r => r.value || r.gain) : parseStatement(text, movements);
-  const {rows, count, draft:next} = previewStatement(draft, source, record ? closeDate : undefined);
+  const {rows, count, draft:next} = previewStatement(draft, source, record ? closeDate : undefined, choices);
   const sums = reconcile(next ?? draft, expected);
   const dirty = Boolean(source.length || expected || text || reading);
   const blocked = !!fileError || reading || !next || (ledgerNeeded && !draft.ledger) ||
@@ -48,7 +50,7 @@ export function QuickEntry({draft, drafts, date, onAccount, loadLedger, onApply,
   };
   const discard = () => !dirty || window.confirm('Discard quick entry inputs? Earlier edits in the review will stay.');
   const clear = () => {
-    setInputs({}); setExpected(''); setText(''); setFileError(''); setRecord(false);
+    setInputs({}); setChoices({}); setExpected(''); setText(''); setFileError(''); setRecord(false);
   };
   const readFile = async (file: File | null) => {
     if (!file) return;
@@ -57,7 +59,7 @@ export function QuickEntry({draft, drafts, date, onAccount, loadLedger, onApply,
     try {
       const content = await file.text();
       if (!content.trim() || content.includes('\0') || content.includes('\uFFFD')) throw new Error();
-      setText(content); setFileError('');
+      setChoices({}); setText(content); setFileError('');
     } catch { setFileError('Could not read the file. Paste the cells or choose a UTF-8 CSV.'); }
     finally { setReading(false); }
   };
@@ -142,7 +144,7 @@ export function QuickEntry({draft, drafts, date, onAccount, loadLedger, onApply,
         <Text size="sm">{movements ? 'Paste daily totals. Use buy, sell, dividend or fee with positive amounts.' :
           'Paste ISIN and value. Use CASH for the cash balance. Add a Gain column with a header for signed gains or losses.'}</Text>
         <Textarea label={movements ? 'ISIN · Date · Type · Amount' : 'ISIN · Value'} autosize minRows={3} maxRows={7}
-          value={text} disabled={reading} spellCheck={false} autoComplete="off" onChange={e => { setText(e.currentTarget.value); setFileError(''); }}
+          value={text} disabled={reading} spellCheck={false} autoComplete="off" onChange={e => { setChoices({}); setText(e.currentTarget.value); setFileError(''); }}
           placeholder={movements ? 'IE00BK5BQT80;2025-01-31;buy;200,00' : 'IE00BK5BQT80;1.234,56\nCASH;450,00'}
           error={fileError || undefined} styles={{input:{fontFamily:'monospace'}}} />
         <Group justify="space-between" gap={4}>
@@ -155,10 +157,12 @@ export function QuickEntry({draft, drafts, date, onAccount, loadLedger, onApply,
         {rows.map((r,i) => <Paper key={i} p="xs" withBorder>
           <Group justify="space-between" gap={4}>
             <Text size="sm" fw={600}>{i+1} · {r.name}</Text>
-            <Text size="xs" c={r.error ? 'red' : r.skip ? 'dimmed' : 'teal'}>{r.error ?? r.skip ?? (r.kind ? 'New movement' : r.previous === r.cents ? 'Confirm' : 'Update')}</Text>
+            <Text size="xs" c={r.error ? 'red' : r.skip ? 'dimmed' : 'teal'}>{r.error ?? r.skip ?? (r.conflict ? 'Revised daily total' : r.kind ? 'New movement' : r.previous === r.cents ? 'Confirm' : 'Update')}</Text>
           </Group>
-          <Text size="xs" c="dimmed">{[r.key,r.date,r.kind && labels[r.kind],r.value,r.gain].filter(Boolean).join(' · ')}</Text>
-          {!r.error && <Text size="sm">{r.previous !== undefined && fmt(r.previous) + ' → '}{fmt(r.cents!)}
+          <Text size="xs" c="dimmed">{[r.key,r.date,r.kind && labels[r.kind],!r.conflict && r.value,r.gain].filter(Boolean).join(' · ')}</Text>
+          {r.conflict ? <MovementConflict conflict={r.conflict} incoming={r.cents!} currency={currency} row={i+1}
+            onChoose={choice => setChoices(prev => ({...prev, [r.conflict!.key]:choice}))} />
+            : !r.error && <Text size="sm">{r.previous !== undefined && fmt(r.previous) + ' → '}{fmt(r.cents!)}
             {r.basis !== undefined && ' · Invested ' + fmt(r.basis)}</Text>}
         </Paper>)}
       </>}
@@ -186,7 +190,7 @@ export function QuickEntry({draft, drafts, date, onAccount, loadLedger, onApply,
         <Button size="compact-xs" onClick={() => loadLedger(draft)}>Retry</Button></Alert>}
       <Group justify="space-between" className="statement-actions" gap="xs">
         <Text size="xs" c={errors ? 'red' : 'dimmed'}>{errors ? 'Check highlighted rows' :
-          rows.length && !count ? 'Already recorded' : 'Nothing saved yet'}</Text>
+          rows.length && !count ? 'No new entries' : 'Nothing saved yet'}</Text>
         <Group gap={4}>
           <Button size="xs" variant="subtle" color="gray" onClick={() => discard() && onCancel()}>Back</Button>
           <Button size="xs" disabled={blocked} rightSection={<IconArrowRight size={14}/>}

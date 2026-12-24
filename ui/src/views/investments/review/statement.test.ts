@@ -92,3 +92,43 @@ test('the total includes untouched holdings, excludes cash and survives changes 
   const pending = focusReview(reviewPortfolio([draft!]).groups,'pending');
   assert.equal(pending.groups[0].mismatch,true);
 });
+
+test('conflicts stay pending until reviewed and a correction counts only once in the return', () => {
+  const source = account();
+  const date = '2024-01-15';
+  source.ledger = [
+    {id: 20n, isin:first, observedOn:'2024-01-01', kind:'valuation', amountMinor:7500n},
+    {id: 21n, isin:first, observedOn:date, kind:'contribution', amountMinor:1000n},
+  ];
+  source.positions[0].activity = [{kind:'valuation',observedOn:'2024-01-31',amount:''}];
+  const inputs = parseStatement(first+';'+date+';buy;6,25\n'+first+';'+date+';dividend;1',true);
+  const preview = previewStatement(source, inputs);
+  assert.equal(preview.draft,undefined);
+  const {key, saved} = preview.rows[0].conflict!;
+  assert.equal(saved,1000);
+  for (const [choice,total] of [['keep',1000],['replace',625],['combine',1625]] as const) {
+    const {draft,count} = previewStatement(source, inputs, undefined, {[key]:choice});
+    assert.equal(count,choice === 'keep' ? 1 : 2);
+    const review = reviewPortfolio([draft!]);
+    const changes = reviewUpdates(review);
+    const movement = changes.activity.find(a => a.entry.kind === 'contribution');
+    if (choice === 'keep') assert.equal(movement,undefined);
+    else {
+      assert.equal(movement?.entry.id,21n);
+      assert.equal(movement?.expectedAmountMinor,1000n);
+      assert.equal(movement?.entry.amountMinor,BigInt(total));
+    }
+    assert.equal(review.groups[0].positions[0].activity?.period?.gain,2600-total);
+    assert.deepEqual([changes.accountUpdates,changes.holdingUpdates],[[],[]]);
+    assert.equal(source.ledger[1].amountMinor,1000n);
+    assert.equal(source.positions[0].activity?.length,1);
+  }
+  const combine = {[key]:'combine' as const};
+  for (const value of ['0','5','10000000000'])
+    assert.equal(previewStatement(source,[{...inputs[0],value}],undefined,combine).draft,undefined);
+  assert.equal(previewStatement(source,[inputs[0],inputs[0]],undefined,combine).draft,undefined);
+  const combined = previewStatement(source,inputs,undefined,combine).draft!;
+  combined.ledger = source.ledger.map(e => ({...e,amountMinor:99n}));
+  assert.throws(() => reviewUpdates(reviewPortfolio([combined])));
+  assert.equal(previewStatement(source,[{key:first,value:'300'}],'2024-01-01',combine).draft,undefined);
+});

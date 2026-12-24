@@ -1,8 +1,8 @@
 import type { Account, Holding, Instrument } from '../../../api';
 import { accountPlan } from '../pac.ts';
-import { labels, type Entry } from '../performance/performance.ts';
-import { reviewActivity, type ActivityDraft } from './activity.ts';
-import { checkAge, minor, missingCostBasis, money } from '../../../utils/format.ts';
+import { labels } from '../performance/performance.ts';
+import { movementLabel, reviewActivity, type ActivityDraft, type SavedEntry } from './activity.ts';
+import { checkAge, minor, missingCostBasis } from '../../../utils/format.ts';
 import { investedBasis, shownReturn } from '../../../utils/snapshot.ts';
 
 type Input = number | string;
@@ -31,7 +31,7 @@ export type AccountDraft = {
   statementTotal?: number;
   confirmed?: boolean;
   positions: PositionDraft[];
-  ledger?: Entry[];
+  ledger?: SavedEntry[];
   loading?: boolean;
   ledgerError?: string;
 };
@@ -77,7 +77,7 @@ function validReturn(value: number, input?: Input) {
   return input === undefined || input === '' || (value > 0 && Number.isFinite(Number(input)) && Number(input) > -100);
 }
 
-export function previewPosition(draft: PositionDraft, ledger?: Entry[]) {
+export function previewPosition(draft: PositionDraft, ledger?: SavedEntry[]) {
   const { original, action } = draft;
   const returnInput = draft.returnEdit?.input;
   const zero = action === 'remove' || action === 'close';
@@ -124,7 +124,7 @@ export function reviewPortfolio(drafts: AccountDraft[]) {
         operations.push(`${account.name} · ${account.currency} · ${action ? actionLabels[action] : 'Add position'} · ${name}`);
       }
       for (const e of p.activity?.entries ?? []) {
-        operations.push([account.name, name, e.observedOn, labels[e.kind], money(Number(e.amountMinor), account.currency)].join(' · '));
+        operations.push([account.name, name, e.observedOn, labels[e.kind], movementLabel(Number(e.amountMinor), account.currency, e.correction)].join(' · '));
       }
       before += original?.value_minor ?? 0;
       after += p.value;
@@ -192,8 +192,9 @@ export function reviewUpdates(review: ReturnType<typeof reviewPortfolio>) {
     for (const { draft: p, value, invested, changed, checking, activity: reviewed } of positions) {
       const h = p.original;
       const instrumentId = BigInt(p.instrumentId);
-      for (const entry of reviewed?.entries ?? []) {
-        activity.push({ accountId, instrumentId, currency, holdingId: h ? BigInt(h.id) : undefined, entry });
+      for (const { correction, ...entry } of reviewed?.entries ?? []) {
+        activity.push({ accountId, instrumentId, currency, holdingId: h ? BigInt(h.id) : undefined,
+          entry: { ...entry, id: correction?.id }, expectedAmountMinor: correction?.saved });
       }
       if (!h) {
         additions.push({ accountId, instrumentId, currency, valueMinor: BigInt(value),

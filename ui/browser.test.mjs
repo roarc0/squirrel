@@ -1353,3 +1353,71 @@ test('profile refresh separates report changes from personal edits and skips fai
   await page.getByText(/Reported 2025-04-30/).waitFor();
   assert.deepEqual(errors,[]);
 });
+
+test('quick entry reviews saved movement conflicts in place and refuses a stale correction', async t => {
+  const {page, origin, errors, open} = await portfolioOnPhone(t);
+  const post = async (path, data = {}) => {
+    const response = await page.request.post(origin + '/v1.' + path, {data});
+    assert.equal(response.status(),200,path);
+    return response.json();
+  };
+  const isin = 'IE00BK5BQT80', date = '2024-01-31';
+  const seed = {app:'squirrel',version:1,snapshots:[],accounts:[{
+    name:'Broker',account_type:'broker',currency:'EUR',balance_minor:800,
+    holdings:[{instrument_isin:isin,instrument_name:'Fund',instrument_type:'etf',
+      value_minor:10100,invested_minor:9000,pac_frequency:'monthly'}],
+  }]};
+  await post('SystemService/RestoreBackup',{backupData:Buffer.from(JSON.stringify(seed)).toString('base64')});
+  const positions = () => post('HoldingService/ListHoldings');
+  const before = await positions();
+  const fund = before.holdings[0];
+  const scope = {accountId:fund.accountId,currency:'EUR'};
+  const ledger = async () => (await post('HoldingService/ListInvestmentRecords',scope)).activity;
+  for (const [kind,amountMinor] of [['contribution','500'],['fee','150'],['withdrawal','750']])
+    await post('HoldingService/AddInvestmentActivity',{...scope,entry:{isin,observedOn:date,kind,amountMinor}});
+  const original = await ledger();
+  await open('/investments','Investments');
+  const dialog = page.getByRole('dialog');
+  const button = name => dialog.getByRole('button',{name,exact:true});
+  const input = dialog.getByLabel('ISIN · Date · Type · Amount');
+  const start = async text => {
+    await page.getByRole('button',{name:'Quick entry for Broker'}).click();
+    await dialog.getByText('Activity',{exact:true}).click();
+    await input.fill(text);
+    await dialog.getByText(/Different daily total/).first().waitFor();
+  };
+  const text = ['buy;6','fee;0,90','sell;7','dividend;2'].map(row => isin+';'+date+';'+row).join('\n');
+  await start(text);
+  assert.ok(await button('Review (1)').isDisabled());
+  const choose = (row, name) => dialog.getByRole('radiogroup',{name:'Daily total for row '+row}).getByRole('radio',{name}).check();
+  await choose(1,/Combine to €11.00/);
+  await choose(2,/Use statement/);
+  await choose(3,/Keep saved/);
+  assert.equal(await input.inputValue(), text);
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await button('Review (3)').click();
+  await dialog.getByText(/Combine €5.00 \+ €6.00 = €11.00/).waitFor();
+  await dialog.getByText(/Replace €1.50 → €0.90/).waitFor();
+  assert.ok(await button('Update values').isDisabled());
+  assert.deepEqual(await ledger(),original);
+  await dialog.getByLabel(/I reviewed/).check();
+  await button('Update values').click();
+  await dialog.waitFor({state:'hidden'});
+  const saved = await ledger();
+  assert.deepEqual(saved.map(e => [e.kind,e.amountMinor]),
+    [['contribution','1100'],['dividend','200'],['fee','90'],['withdrawal','750']]);
+  assert.equal(saved[0].id,original[0].id);
+  assert.deepEqual(await positions(),before);
+
+  await start(isin+';'+date+';buy;4');
+  await choose(1,/Combine to €15.00/);
+  await button('Review (1)').click();
+  await dialog.getByLabel(/I reviewed/).check();
+  await post('SnapshotService/UpdateSituation',{activity:[{...scope,holdingId:fund.id,instrumentId:fund.instrumentId,
+    expectedAmountMinor:'1100',entry:{...saved[0],amountMinor:'1300'}}]});
+  await button('Update values').click();
+  await dialog.getByText(/saved daily total changed/).waitFor();
+  await dialog.getByText(/Combine €11.00 \+ €4.00 = €15.00/).waitFor();
+  assert.equal((await ledger())[0].amountMinor,'1300');
+  assert.deepEqual(errors,[]);
+});

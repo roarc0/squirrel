@@ -2,7 +2,7 @@ import { ActionIcon, Box, Button, Group, NativeSelect, Stack, Text, TextInput, N
 import { IconX } from '@tabler/icons-react';
 import { localDateISO, money } from '../../../utils/format';
 import { labels } from '../performance/performance';
-import type { ActivityDraft } from './activity';
+import { movementLabel, type ActivityDraft } from './activity';
 import type { previewPosition } from './review';
 
 const kinds = Object.entries(labels).filter(([kind]) => kind !== 'valuation').map(([value,label]) => ({value,label}));
@@ -30,6 +30,16 @@ export function ActivityEditor({ position, currency, label, date, onChange, onLo
       {rows.map((row,i) => {
         const id = (i + 1) + ' for ' + label;
         const closing = row.kind === 'valuation';
+        const discard = <ActionIcon size="sm" variant="subtle" color="red" aria-label={'Discard activity ' + id}
+          onClick={() => onChange(rows.filter((_,j) => j !== i))}><IconX size={15} /></ActionIcon>;
+        if (row.correction) return <Group key={i} justify="space-between" gap={4}>
+          <Box>
+            <Text size="xs">{row.observedOn} · {labels[row.kind]}</Text>
+            <Text size="sm" fw={600}>{movementLabel(activity.rows[i].cents, currency, row.correction)}</Text>
+            {activity.rows[i].error && <Text size="xs" c="red">{activity.rows[i].error}</Text>}
+          </Box>
+          {discard}
+        </Group>;
         return <Box key={i}>
           <div className="review-activity">
             {closing ? <Text size="xs" fw={600}>Closing value</Text> :
@@ -40,8 +50,7 @@ export function ActivityEditor({ position, currency, label, date, onChange, onLo
             {closing ? <Text size="sm" fw={600}>{draft.value === '' && !draft.action ? '—' : fmt(value)}</Text> :
               <NumberInput size="xs" aria-label={'Activity amount ' + id} placeholder="Amount" hideControls
                 min={0} decimalScale={2} allowNegative={false} value={row.amount} onChange={amount => patch(i, {amount})} />}
-            <ActionIcon size="sm" variant="subtle" color="red" aria-label={'Discard activity ' + id}
-              onClick={() => onChange(rows.filter((_,j) => j !== i))}><IconX size={15} /></ActionIcon>
+            {discard}
           </div>
           {activity.rows[i].error && <Text size="xs" c="red">{activity.rows[i].error}</Text>}
         </Box>;

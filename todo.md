@@ -36,6 +36,7 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] Check [iShares](https://www.ishares.com/uk/individual/en/compliance/terms-and-conditions) and [Vanguard](https://www.vanguard.co.uk/professional/terms-and-conditions) for broader holdings coverage. Treat the availability of a download separately from permission for automated ingestion.
 - [ ] Source licensed dated issuer holdings with validated security identifiers before automating further coverage. Preserve unknown weights and handle omissions.
 - [x] Add [Quick entry](README.md#quick-entry) for manual values, signed gains, bank totals and local statement imports. Reconcile daily movements with the account ledger before saving.
+- [x] Resolve statement conflicts in [Quick entry](ui/src/views/investments/review/MovementConflict.tsx). In brainstorm #8, a second €6 purchase brings a saved €5 to €11. The same review replaces a fee and keeps the original sale. A concurrent change blocks the save.
 - [ ] Link transfers between accounts. Require explicit reconciliation before combining them.
 - [ ] Make archived positions inspectable separately from active totals.
 

@@ -61,7 +61,9 @@ Turn on **Include gain / loss** if your bank shows the unrealized result in the 
 | Cash in a values file | `ISIN;Value` | `CASH;450,00` |
 | Activity | `ISIN;Date;Type;Amount` | `IE00BK5BQT80;2025-01-31;buy;200` |
 
-Use positive daily totals for `buy`, `sell`, `dividend` and `fee`. Identical recorded movements are skipped. Conflicting or repeated totals need a manual check. Only existing positions in the chosen account match. Add missing holdings separately. Squirrel parses the file in the browser and sends only the reviewed edits when you save.
+Use positive daily totals for `buy`, `sell`, `dividend` and `fee`. Combine repeated rows for the same ISIN, date and type in your file before importing. Only existing positions in the chosen account match. Add missing holdings separately. Squirrel parses the file in the browser and sends only the reviewed edits when you save.
+
+Quick entry skips a daily total that matches a saved movement. If the amounts differ, compare **Saved** and **Statement** side by side. Keep the saved total, replace it with the statement total, or combine them only for separate movements. For example, if you already recorded €5 and bought another €6, choose **Combine to €11.00**. If the statement already includes both purchases, use its full daily total. A changed saved movement blocks the entire save and leaves the review open.
 
 **Review** brings the pending rows into the shared editor. You can reopen Quick entry to add another account or movements before saving. Recording closes for Performance and saving a full snapshot are separate choices.
 
