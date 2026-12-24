@@ -2083,3 +2083,70 @@ test('Investment allocation stays scoped to the whole account while filtering an
   await page.getByText('Bonds',{exact:true}).waitFor();
   assert.equal(new URL(page.url()).origin, origin);
 });
+
+test('Investment and account layouts in both themes on phone and desktop', {timeout:30000}, async t => {
+  const { page, origin, errors } = await portfolioOnPhone(t);
+  const holdings = [
+    ['IE00BK5BQT80','World equities','equity',4200000,3750000,7500],
+    ['IE00B4L5Y983','Global bonds','bond',1230000,1130000,2500],
+    ['IE00BKM4GZ66','Emerging markets','equity',0,0,0],
+  ].map(([instrument_isin,instrument_name,asset_class,value_minor,invested_minor,pac_bps]) => ({
+    instrument_isin,instrument_name,asset_class,value_minor,invested_minor,pac_bps,
+    instrument_type:'etf',pac_frequency:'monthly',is_pac:pac_bps>0,
+  }));
+  const seed = {app:'squirrel',version:1,snapshots:[],accounts:[
+    {name:'North Broker',currency:'EUR',account_type:'broker',balance_minor:185000,pac_amount_minor:80000,holdings},
+    {name:'Rainy day',currency:'EUR',account_type:'bank',balance_minor:860000,
+      interest_tiers:[{position:0,fixed_rate_bps:300}],tax_bps:2000,annual_fee_minor:1200},
+  ]};
+  const restore = await page.request.post(origin+'/v1.SystemService/RestoreBackup',
+    {data:{backupData:Buffer.from(JSON.stringify(seed)).toString('base64')}});
+  assert.equal(restore.status(),200);
+  await page.route('**/v1.HoldingService/ListHoldings',async route=>{
+    const json = await (await route.fetch()).json();
+    for (const row of json.holdings) row.assetClass = holdings.find(h=>h.instrument_isin===row.instrumentIsin).asset_class;
+    await route.fulfill({json});
+  });
+  const snapshots = [402,420,411,438,452,489,466,497,505,534,521,543].map((value,i)=>({
+    id:String(i+1),observedOn:'2025-'+String(i+1).padStart(2,'0')+'-01',currency:'EUR',
+    portfolioMinor:String(value*10000),investedMinor:String(4000000+i*80000),
+  }));
+  await page.route('**/v1.SnapshotService/ListSnapshots',route=>route.fulfill({json:{snapshots}}));
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const main = page.getByRole('main');
+  for (const scheme of ['light','dark']) {
+    await page.route('**/v1.ProfileService/GetProfile',route=>route.fulfill({json:{profile:{theme:scheme+':ocean'}}}));
+    for (const section of ['investments','accounts']) {
+      await page.goto(origin+'/'+section);
+      await page.locator('html[data-mantine-color-scheme='+scheme+']').waitFor();
+      await main.getByRole('heading',{name:section,exact:false}).first().waitFor();
+      for (const width of [1366,390]) {
+        await page.setViewportSize({width,height:width===390?844:900});
+        if (section==='accounts') {
+          await page.getByLabel('Sort accounts').waitFor({state:width===390?'visible':'hidden'});
+          await main.getByRole('button',{name:'Expand Rainy day'}).waitFor();
+        } else {
+          await main.getByText('Emerging markets',{exact:true}).waitFor();
+          await main.getByRole('img',{name:/Investment history/}).waitFor();
+          await main.getByRole('region',{name:'Investment summary in EUR'}).getByText('€54,300.00',{exact:true}).waitFor();
+        }
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+        for (const role of ['button','textbox','combobox','searchbox']) {
+          assert.equal(await main.getByRole(role,{name:'',exact:true}).count(),0,section+' unnamed '+role);
+        }
+        if (process.env.SQUIRREL_VISUALS) {
+          const dir = fileURLToPath(new URL('../tmp/visual-baselines/',import.meta.url));
+          const name = [section,scheme,width].join('-')+'.png';
+          await mkdir(dir,{recursive:true});
+          const png = await main.screenshot({animations:'disabled'});
+          if (process.env.SQUIRREL_VISUALS==='update') await writeFile(join(dir,name),png);
+          else if (!png.equals(await readFile(join(dir,name)))) {
+            await writeFile(join(dir,'actual-'+name),png);
+            assert.fail('Compare '+name+' and actual-'+name+' in '+dir);
+          }
+        }
+      }
+    }
+  }
+  assert.deepEqual(errors,[]);
+});

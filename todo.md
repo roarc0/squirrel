@@ -71,7 +71,7 @@ See [the full plan and worked examples](docs/ui-refresh.md) for behavior and acc
 - [x] 4. Add account and holding actions to search and improve cross-navigation.
 - [x] 5. Explain a reviewed period with an interactive waterfall and linked entries.
 - [x] 6. Unify table controls, sorting, selection and responsive behavior.
-- [ ] 7. Compare screenshots in both themes and check keyboard access on desktop and phone.
+- [x] 7. Compare screenshots in both themes and check keyboard access on desktop and phone.
 - [x] 8. Separate App, Sidebar and global style responsibilities and profile initial JS.
 
 ## Next decisions

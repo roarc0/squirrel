@@ -21,6 +21,7 @@ Read [the current work list](todo.md) and check git status before editing. The [
 ## UI verification
 
 - For layout changes, test the affected flow at phone and desktop widths with the disposable server. Assert visible geometry and accessible names. For charts also exercise pointer, keyboard, touch and hidden balances. Pair each interaction bug with a failing browser assertion.
+- `just smoke` checks accessible controls and layout across both themes. Before changing Investments or Accounts, run `just visuals update` on a known good build to record eight disposable reference images in ignored `tmp/visual-baselines/`. Run `just visuals` after the change on the same machine and Chromium version. Inspect `actual-*.png` next to the reference before updating it. Never take baselines from a personal session.
 - Failed browser tests leave local screenshots and Playwright traces in ignored `tmp/browser-failures/`. Inspect locally with `cd ui && npx playwright show-trace ../tmp/browser-failures/<test>.zip`. Keep traces private.
 - Vite checks reachable source modules, static import cycles and initial JS including static dependencies (240,000 bytes gzip). Put standalone type declarations in `.d.ts`. If the budget trips, measure what entered the startup path before changing it.
 

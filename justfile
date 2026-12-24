@@ -66,6 +66,11 @@ verify: test
 smoke: build
 	cd ui && node --test browser.test.mjs
 
+# Use 'just visuals update' to record the local Chromium reference images.
+visuals mode="check": build
+	@case {{quote(mode)}} in check|update) ;; *) echo "Use check or update"; exit 1 ;; esac
+	cd ui && SQUIRREL_VISUALS={{quote(mode)}} node --test --test-name-pattern='Investment and account layouts' browser.test.mjs
+
 db path *args:
 	sqlite3 -readonly {{quote(path)}} {{args}}
 
