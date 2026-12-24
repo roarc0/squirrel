@@ -649,6 +649,9 @@ test('investment workspace and local calculations', {timeout: 45000}, async t =>
   await page.getByRole('option',{name:/Fund Two · IE00B4L5Y983/}).click();
   await button('Compare returns').click();
   await page.getByText(/Benchmark gain €12.00/).waitFor();
+  await page.keyboard.press('Control+h');
+  await page.getByText(/Benchmark gain ••••••/).waitFor();
+  await page.keyboard.press('Control+h');
   await mobile();
 
   await page.getByLabel('Performance position').selectOption('');

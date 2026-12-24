@@ -121,7 +121,7 @@ function SnapshotChange({ snapshots, currency }: { snapshots: Snapshot[]; curren
 function Benchmark({ period, instruments }: { period: Result; instruments: Instrument[] }) {
   const [isin, setIsin] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<string | { gain: number; rate?: number; fetched: string }>('');
   const compare = async () => {
     if (!isin) return;
     setBusy(true);
@@ -129,7 +129,7 @@ function Benchmark({ period, instruments }: { period: Result; instruments: Instr
     try {
       const data = await instrumentClient.getInstrumentPerformance({ isin });
       const b = benchmark(period, data.series);
-      setMessage(b ? `Benchmark gain ${money(b.gain,'EUR')} · ${rate(b.rate)} · justETF history fetched ${data.fetchedAt.slice(0,10)}` :
+      setMessage(b ? { ...b, fetched: data.fetchedAt.slice(0,10) } :
         'Comparison unavailable. All dates need matching prices and the simulated balance must cover withdrawals.');
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : String(cause));
@@ -143,6 +143,7 @@ function Benchmark({ period, instruments }: { period: Result; instruments: Instr
       <Button variant="light" disabled={!isin} loading={busy} onClick={() => void compare()}>Compare returns</Button>
     </Group>
     <Text size="xs" c="dimmed" mt={4}>Same dated flows and starting amount, using justETF EUR returns with dividends reinvested.</Text>
-    {message && <Text size="sm" mt="sm" role="status">{message}</Text>}
+    {message && <Text size="sm" mt="sm" role="status">{typeof message === 'string' ? message :
+      `Benchmark gain ${money(message.gain,'EUR')} · ${rate(message.rate)} · justETF history fetched ${message.fetched}`}</Text>}
   </Box>;
 }
