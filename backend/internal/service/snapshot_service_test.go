@@ -148,6 +148,14 @@ func TestReconcileHoldingsWithSnapshot(t *testing.T) {
 			Entry: &portv1.InvestmentActivity{Isin: inst.ISIN, Kind: kind, ObservedOn: "2024-01-02", AmountMinor: proto.Int64(amount)}}
 	}
 	purchase := activity(remove, "contribution", 100)
+	total := &portv1.StatementTotal{AccountId: b, Currency: "EUR", InvestmentsMinor: 500}
+	for _, totals := range [][]*portv1.StatementTotal{
+		{nil}, {total, total}, {{AccountId: other, Currency: "EUR", InvestmentsMinor: 900}},
+		{{AccountId: archived, Currency: "EUR", InvestmentsMinor: 900}}, {{AccountId: b, Currency: "USD", InvestmentsMinor: 500}},
+		{{AccountId: b, Currency: "EUR", InvestmentsMinor: 501}},
+	} {
+		fail(&portv1.UpdateSituationRequest{Additions: []*portv1.HoldingAddition{add}, Activity: []*portv1.ReviewedActivity{purchase}, StatementTotals: totals})
+	}
 	for _, edit := range []func(*portv1.ReviewedActivity){
 		func(r *portv1.ReviewedActivity) { r.Entry = nil },
 		func(r *portv1.ReviewedActivity) { r.Entry.Id = 1 },
@@ -180,7 +188,7 @@ func TestReconcileHoldingsWithSnapshot(t *testing.T) {
 	mark := activity(remove, "valuation", 500)
 	mark.AccountId, mark.HoldingId = b, nil
 	save(&portv1.UpdateSituationRequest{Actions: []*portv1.HoldingAction{remove}, Additions: []*portv1.HoldingAddition{add},
-		Activity: []*portv1.ReviewedActivity{mark}})
+		Activity: []*portv1.ReviewedActivity{mark}, StatementTotals: []*portv1.StatementTotal{total}})
 	if len(entries(a)) != 0 || len(entries(b)) != 1 {
 		t.Fatal("activity attributed to wrong account")
 	}

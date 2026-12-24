@@ -270,14 +270,20 @@ func applyHoldingChanges(ctx context.Context, tx *sql.Tx, userID, now string, po
 	return nil
 }
 
+type StatementTotal struct {
+	Currency         string
+	InvestmentsMinor int64
+}
+
 type SituationUpdate struct {
-	Cash         map[int64]CashUpdate
-	Positions    map[int64]PositionUpdate
-	Changes      []HoldingChange
-	Activity     []ReviewedActivity
-	SaveSnapshot bool
-	ObservedOn   string
-	ReplaceID    int64
+	StatementTotals map[int64]StatementTotal
+	Cash            map[int64]CashUpdate
+	Positions       map[int64]PositionUpdate
+	Changes         []HoldingChange
+	Activity        []ReviewedActivity
+	SaveSnapshot    bool
+	ObservedOn      string
+	ReplaceID       int64
 }
 
 func (s *Store) UpdateSituation(ctx context.Context, userID string, update SituationUpdate) (bool, error) {
@@ -352,6 +358,19 @@ func (s *Store) UpdateSituation(ctx context.Context, userID string, update Situa
 	for _, item := range update.Activity {
 		if err := item.insert(ctx, tx, userID, update.Changes); err != nil {
 			return false, err
+		}
+	}
+	// A holding outside the edited rows may have changed since the statement was checked.
+	for id, expected := range update.StatementTotals {
+		if err := checkRecordAccount(ctx, tx, userID, id, expected.Currency); err != nil {
+			return false, err
+		}
+		var actual int64
+		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(value_minor),0) FROM holdings WHERE account_id=?`, id).Scan(&actual); err != nil {
+			return false, err
+		}
+		if actual != expected.InvestmentsMinor {
+			return false, errors.New("investments no longer match the bank total, reload and check the account")
 		}
 	}
 	if update.SaveSnapshot {

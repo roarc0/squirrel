@@ -127,6 +127,13 @@ func (s *Server) UpdateSituation(ctx context.Context, req *connect.Request[portv
 	}
 	update := store.SituationUpdate{Cash: cash, Positions: positions, Changes: changes,
 		SaveSnapshot: req.Msg.SaveSnapshot, ObservedOn: req.Msg.GetObservedOn(), ReplaceID: req.Msg.ReplaceId}
+	update.StatementTotals = make(map[int64]store.StatementTotal, len(req.Msg.StatementTotals))
+	for _, total := range req.Msg.StatementTotals {
+		if _, duplicate := update.StatementTotals[total.GetAccountId()]; duplicate || total.GetAccountId() <= 0 || total.InvestmentsMinor < 0 {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid or duplicate statement total"))
+		}
+		update.StatementTotals[total.AccountId] = store.StatementTotal{Currency: total.Currency, InvestmentsMinor: total.InvestmentsMinor}
+	}
 	for _, item := range req.Msg.Activity {
 		e := item.GetEntry()
 		if e == nil || e.Id != 0 {

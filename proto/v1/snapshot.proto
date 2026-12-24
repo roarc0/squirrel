@@ -135,6 +135,13 @@ message ReviewedActivity {
   optional int64 holding_id = 5;
 }
 
+// User-supplied total after edits, excluding cash. Never persisted.
+message StatementTotal {
+  int64 account_id = 1;
+  string currency = 2;
+  int64 investments_minor = 3;
+}
+
 message UpdateSituationRequest {
   int64 replace_id = 5;
   repeated AccountCashUpdate account_updates = 1;
@@ -144,6 +151,7 @@ message UpdateSituationRequest {
   repeated HoldingAddition additions = 6;
   repeated HoldingAction actions = 7;
   repeated ReviewedActivity activity = 8;
+  repeated StatementTotal statement_totals = 9;
 }
 
 message UpdateSituationResponse {

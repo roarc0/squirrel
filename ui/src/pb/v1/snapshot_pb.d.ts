@@ -546,6 +546,34 @@ export declare type ReviewedActivity = Message<"v1.ReviewedActivity"> & {
 export declare const ReviewedActivitySchema: GenMessage<ReviewedActivity>;
 
 /**
+ * User-supplied total after edits, excluding cash. Never persisted.
+ *
+ * @generated from message v1.StatementTotal
+ */
+export declare type StatementTotal = Message<"v1.StatementTotal"> & {
+  /**
+   * @generated from field: int64 account_id = 1;
+   */
+  accountId: bigint;
+
+  /**
+   * @generated from field: string currency = 2;
+   */
+  currency: string;
+
+  /**
+   * @generated from field: int64 investments_minor = 3;
+   */
+  investmentsMinor: bigint;
+};
+
+/**
+ * Describes the message v1.StatementTotal.
+ * Use `create(StatementTotalSchema)` to create a new message.
+ */
+export declare const StatementTotalSchema: GenMessage<StatementTotal>;
+
+/**
  * @generated from message v1.UpdateSituationRequest
  */
 export declare type UpdateSituationRequest = Message<"v1.UpdateSituationRequest"> & {
@@ -588,6 +616,11 @@ export declare type UpdateSituationRequest = Message<"v1.UpdateSituationRequest"
    * @generated from field: repeated v1.ReviewedActivity activity = 8;
    */
   activity: ReviewedActivity[];
+
+  /**
+   * @generated from field: repeated v1.StatementTotal statement_totals = 9;
+   */
+  statementTotals: StatementTotal[];
 };
 
 /**
