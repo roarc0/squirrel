@@ -1,19 +1,15 @@
 import { useMemo, useState } from 'react';
 import { Alert, Badge, Button, Card, Group, Modal, NumberInput, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { IconPencil, IconTrash } from '@tabler/icons-react';
-import { createSnapshot, deleteSnapshot, listSnapshots, updateSnapshot, type Snapshot } from '../../api';
+import { deleteSnapshot, listSnapshots, updateSnapshot, type Snapshot } from '../../api';
 import { useConfirmDelete } from '../../components/ConfirmDeleteModal';
 import { DataTable, TableAction, TableActions, type DataColumn } from '../../components/DataTable';
 import { Empty } from '../../components/Empty';
 import { useBackendRows } from '../../hooks/useBackendRows';
-import { localDateISO, minor, money } from '../../utils/format';
-import { confirmReplacement } from '../../utils/snapshot';
+import { minor, money } from '../../utils/format';
 
 export function SnapshotLedger({ snapshots, reload }: { snapshots: Snapshot[]; reload: () => Promise<void> }) {
-  const [observedOn, setObservedOn] = useState(localDateISO);
-  const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<Snapshot>();
-  const [error, setError] = useState('');
   const { confirmDelete, modal: confirmDeleteModal } = useConfirmDelete();
   const table = useBackendRows(listSnapshots, snapshots, 'date', 'desc');
 
@@ -112,49 +108,22 @@ export function SnapshotLedger({ snapshots, reload }: { snapshots: Snapshot[]; r
     },
   ];
 
-  const save = async () => {
-    setSaving(true);
-    try {
-      const replaceId = confirmReplacement(snapshots, observedOn);
-      if (replaceId === null) return;
-      await createSnapshot(observedOn, replaceId);
-      setError('');
-      await reload();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setSaving(false);
-    }
-  };
-
   return (
     <Stack gap="lg">
       <Card id="snapshots" withBorder className="section-card" p="md" radius="md">
         <div className="section-card-header">
           <div>
-            <h2 className="section-card-title">Snapshots</h2>
+            <h2 className="section-card-title">Daily history</h2>
             <p className="section-card-meta">
-              All currencies · Each date includes all active accounts
+              Each day includes all active accounts. Later updates refine the same day.
             </p>
           </div>
-          <Group align="end">
-            <TextInput
-              type="date"
-              size="xs"
-              label="Snapshot date"
-              value={observedOn}
-              onChange={event => setObservedOn(event.currentTarget.value)}
-            />
-            <Button size="xs" disabled={!observedOn} loading={saving} onClick={() => void save()}>
-              Save snapshot
-            </Button>
-          </Group>
         </div>
 
-        {(error || table.sortError) && <Alert color="red" mb="sm">{error || table.sortError}</Alert>}
+        {table.sortError && <Alert color="red" mb="sm">{table.sortError}</Alert>}
 
         {snapshots.length === 0 ? (
-          <Empty title="No snapshots yet" text="Update your balances and holdings, then save the current situation." />
+          <Empty title="No history yet" text="Update cash or investment values to start tracking your portfolio." />
         ) : (
           <DataTable
             rows={displayRows}

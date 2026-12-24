@@ -8,11 +8,13 @@ To link to a topic, use its published ID, for example `/investments/targets?reso
 
 ## Overview
 
-The currency selector switches current balances, wealth history, allocation and annual cash income together. Net worth shows the change from the latest saved snapshot in that currency. This difference can include deposits, withdrawals and corrections. Cash income shows estimated annual interest after tax and account fees. The reserve and optional financial independence calculator use the base currency.
+The currency selector switches current balances, wealth history, allocation and annual cash income together. Net worth shows the change since the last recorded day before today in that currency. This difference can include deposits, withdrawals and corrections. Cash income shows estimated annual interest after tax and account fees. The reserve and optional financial independence calculator use the base currency.
 
 **Wealth history** starts with all four curves visible. Click a legend button to toggle net worth, investments, invested capital or cash. Hover over the chart, tap it or focus it and use the arrow keys to inspect a date. Press Escape to dismiss the values. The percentage view uses the first date in the selected range as its baseline. A zero starting amount has no percentage change.
 
-**Update values** opens the shared review. The snapshots table below the dashboard always includes all currencies. Saving a date records all active accounts.
+**Daily history** reflects all active accounts. Save cash in Accounts and investment values in Investments in either order. The first update records the full portfolio for your local day. Later updates refine that same point. Only amounts you actually enter or confirm get a new check date. History keeps currencies separate.
+
+If you manually corrected today’s totals, or a previously recorded currency is no longer active, the app leaves that day intact and tells you. Earlier dates stay intact unless you explicitly edit or replace them. You can still inspect or correct history below the chart.
 
 ## Investments and tools
 
@@ -48,7 +50,9 @@ Compare a EUR period to a justETF total-return series using the same opening amo
 
 ## Quick entry
 
-Select **Quick entry** beside an account in Investments, or inside **Update values**. It shows the whole account, even when the holding list is filtered. Enter only the amounts you checked. Enter advances to the next field. Tap a saved amount to confirm it unchanged. An empty field leaves the previous check date alone. An explicit zero keeps the holding visible.
+In **Accounts → Update cash**, enter balances for any active accounts, including brokerage cash. Enter zero to clear a balance. Tap a saved amount to confirm it unchanged. Leave a row empty to skip it. Enter and Shift+Enter move between rows. Check the totals by currency, then choose **Save cash**. **Full review** carries your edits into the portfolio editor.
+
+Select **Quick entry** beside an account in Investments, or inside **Update values**. It shows every position in that account, even when the holding list is filtered. Enter only the amounts you checked. Enter advances to the next field. Tap a saved amount to confirm it unchanged. An empty field leaves the previous check date alone. An explicit zero keeps the holding visible.
 
 Turn on **Include gain / loss** if your bank shows the unrealized result in the account currency. For example, a value of 200 and a loss of −12.45 give invested capital of 212.45. Leave gain blank to keep the current basis. Enter the bank’s total investment value, excluding cash, to check your figures. A mismatch blocks the review until you correct the figures or clear the optional total.
 
@@ -65,13 +69,13 @@ Use positive daily totals for `buy`, `sell`, `dividend` and `fee`. Combine repea
 
 Quick entry skips a daily total that matches a saved movement. If the amounts differ, compare **Saved** and **Statement** side by side. Keep the saved total, replace it with the statement total, or combine them only for separate movements. For example, if you already recorded €5 and bought another €6, choose **Combine to €11.00**. If the statement already includes both purchases, use its full daily total. A changed saved movement blocks the entire save and leaves the review open.
 
-**Review** brings the pending rows into the shared editor. You can reopen Quick entry to add another account or movements before saving. Recording closes for Performance and saving a full snapshot are separate choices.
+**Review** brings the pending rows into the shared editor. You can reopen Quick entry to add another account or movements before saving. Daily history also follows inline value and invested amount edits. Activity alone, a PAC change or a profile refresh leaves it unchanged. Performance closes are separate.
 
 ## Reviewing balances
 
-Open **Update values** on Accounts or Investments to edit cash, market values and invested capital across active accounts. A price change keeps the invested amount. Entering a different return recalculates it. Review totals by account and currency. A missing cost basis makes the gain or loss incomplete.
+Open **Update values** on Overview or Investments to edit cash, market values and invested capital across active accounts. A price change keeps the invested amount. Entering a different return recalculates it. Review totals by account and currency. A missing cost basis makes the gain or loss incomplete.
 
-Use **Activity or closing value** on a position to add statement movements and record the updated value as a close. Check each date. New entries start on the selected snapshot date or today. Changing the snapshot date keeps existing activity dates. With a previous close, the review shows the period result after you check the entries. Saving writes amounts, position changes, activity and the optional snapshot in one transaction. Duplicate daily totals or a snapshot conflict roll back the entire review.
+Use **Activity or closing value** on a position to add statement movements and record the updated value as a close. Check each date. New entries start on the selected snapshot date or today. Changing the snapshot date keeps existing activity dates. With a previous close, the review shows the period result after you check the entries. Saving writes amounts, position changes, activity and any history update in one transaction. Duplicate daily totals or a snapshot conflict roll back the entire review.
 
 The PAC estimate counts calendar month boundaries since the last invested-capital check, using the current monthly allocation. It cannot tell whether the bank executed a purchase. It never sets an amount or creates activity.
 
@@ -83,7 +87,9 @@ Use **Add position** to search the catalog by ISIN, ticker or name. Enter both a
 - **Close position** stops the PAC and keeps a visible row with zero value, zero invested and the existing notes.
 - **Remove entry** deletes this account’s current row, notes and target. Other accounts, the shared instrument, activity and earlier snapshots stay intact.
 
-Cash changes only when you edit it. Undo individual actions or cancel the review before saving. Confirm the list of position changes and optionally select **Save dated snapshot**. The app saves the review and snapshot together. If a reviewed amount changed elsewhere, reload and review it again.
+Cash changes only when you edit it. Undo individual actions or cancel the review before saving. Confirm the list of position changes. For an explicit date instead of today’s automatic entry, select **Choose a different history date**. Replacing an existing date requires confirmation and replaces all its currencies.
+
+If another tab changes an amount during review, select **Compare latest**. Compare the original amount, the newly saved amount and your draft. Resolve each conflict, choose **Refresh preview** and review the totals again before saving. Unrelated edits remain in memory. An old confirmation cannot overwrite a newer amount. A removed position or changed account currency requires a fresh review.
 
 **Checked** shows when you last changed or confirmed the amount. The position date uses the older check of market value and invested capital. Tap or focus it for both dates and the last record edit. **Needs review** filters to positions with any missing check or one at least seven days old. Older installations start with all checks unknown because a note or PAC edit could have set the previous date.
 

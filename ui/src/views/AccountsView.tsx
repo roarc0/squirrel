@@ -42,7 +42,7 @@ type AccountDraft = { name: string; institution: string; type: Account['type']; 
 const blankTier = (): TierDraft => ({ upTo: '', kind: 'fixed', rate: 0, reference: '', spread: 0 });
 const blankAccount = (tax = 26): AccountDraft => ({ name: '', institution: '', type: 'bank', preferred: false, archived: false, currency: 'EUR', balance: 0, tax, fee: 0, pacAmount: '', notes: '', tiers: [blankTier()] });
 
-export function AccountsView({ accounts, rates, taxRates, reload, onUpdateValues }: { onUpdateValues: () => void; accounts: Account[]; rates: ReferenceRate[]; taxRates: TaxRate[]; reload: () => Promise<void> }) {
+export function AccountsView({ accounts, rates, taxRates, reload, onUpdateCash }: { onUpdateCash: () => void; accounts: Account[]; rates: ReferenceRate[]; taxRates: TaxRate[]; reload: () => Promise<void> }) {
   const [opened, setOpened] = useState(false);
   const [editing, setEditing] = useState<Account>();
   const { confirmDelete, modal: confirmDeleteModal } = useConfirmDelete();
@@ -110,10 +110,10 @@ export function AccountsView({ accounts, rates, taxRates, reload, onUpdateValues
     <ViewShell error={table.sortError}>
       <SectionHeader
         title="Accounts"
-        subtitle="Marginal rate tiers, taxes, and recurring annual fees."
+        subtitle="Cash balances, interest tiers, taxes and annual fees."
         actions={
           <Group gap="xs">
-            <Button variant="light" onClick={onUpdateValues} disabled={!accounts.some(a => !a.archived)}>Update values</Button>
+            <Button variant="light" onClick={onUpdateCash} disabled={!accounts.some(a => !a.archived)}>Update cash</Button>
             <Button onClick={() => open()}>Add account</Button>
           </Group>
         }

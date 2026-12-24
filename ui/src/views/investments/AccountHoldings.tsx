@@ -9,6 +9,8 @@ import { DataTable, TableAction, type DataColumn, type SortDirection } from '../
 import { LastCheck } from '../../components/LastCheck';
 import { instrumentLabels, label, money, percent } from '../../utils/format';
 import { allocationLabels } from './dashboard';
+import { reviewPortfolio, startReview } from './review/review';
+import { saveReview } from './review/saveReview';
 import { InlineAmount } from './InlineAmount';
 import type { accountPlan } from './pac';
 
@@ -46,7 +48,15 @@ export function AccountHoldings({
   const editor = (h: Holding, field: 'pac_bps' | 'value_minor' | 'invested_minor', title: string) => (
     <InlineAmount label={`${title} for ${h.instrument_name || h.instrument_isin} in ${account.name}`}
       amount={h[field] ?? 0} unit={field === 'pac_bps' ? '%' : currency}
-      onSave={async amount => { await updateHolding(h.id, { [field]: amount }); await reload(); }} />
+      onSave={async amount => {
+        if (field === 'pac_bps') await updateHolding(h.id, {pac_bps:amount});
+        else {
+          const [draft] = startReview([account],[h]);
+          draft.positions[0][field === 'value_minor' ? 'value' : 'invested'] = amount / 100;
+          await saveReview(reviewPortfolio([draft]));
+        }
+        await reload();
+      }} />
   );
 
   const expandedRow = (h: Holding) => {

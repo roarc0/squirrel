@@ -5,7 +5,8 @@ import type { Account, CurrencySummary, Holding, Snapshot, Summary } from '../..
 import { Empty } from '../../components/Empty';
 import { SnapshotChart } from '../../components/SnapshotChart';
 import { SubnavTabs } from '../../components/SubnavTabs';
-import { checkAge, getHideBalancesState, label, missingCostBasis, money } from '../../utils/format';
+import { priorSnapshot } from '../../utils/snapshot';
+import { localDateISO, checkAge, getHideBalancesState, label, missingCostBasis, money } from '../../utils/format';
 import { chipColor } from '../../utils/visual';
 import { useProfile } from '../../hooks/useProfile';
 import { DiagnosticsView } from './DiagnosticsView';
@@ -34,8 +35,7 @@ export function OverviewView({ data, reload, onSwitchTab, onUpdateValues, active
   const currency = selected && currencies.includes(selected) ? selected : currencies[0];
   const current = summary.currencies.find(c => c.currency === currency);
   const history = snapshots.filter(s => s.currency === currency);
-  const latest = history.reduce<Snapshot | undefined>((last, row) =>
-    !last || row.observed_on > last.observed_on ? row : last, undefined);
+  const latest = priorSnapshot(history, currency, localDateISO());
   const positions = holdings.filter(h => (h.currency ?? 'EUR') === currency);
   const base = currency === summary.base_currency;
 
@@ -79,8 +79,7 @@ export function OverviewView({ data, reload, onSwitchTab, onUpdateValues, active
               {history.length ? <SnapshotChart key={currency} snapshots={history} /> : (
                 <Card withBorder className="section-card" radius="md">
                   <h2 className="section-card-title">Wealth history</h2>
-                  <Text size="sm" c="dimmed" mt="xs">Save a snapshot to start tracking {currency} balances over time.</Text>
-                  <Button mt="md" w="fit-content" component="a" href="#snapshots" variant="light" size="xs">Go to snapshots</Button>
+                  <Text size="sm" c="dimmed" mt="xs">Update cash in Accounts or values in Investments to start tracking {currency} balances.</Text>
                 </Card>
               )}
             </div>

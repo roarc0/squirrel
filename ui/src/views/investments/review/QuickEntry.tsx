@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActionIcon, Alert, Box, Button, Checkbox, FileButton, Group, Modal, NativeSelect, Paper, SegmentedControl, Stack, Text, Textarea, TextInput } from '@mantine/core';
 import { IconArrowRight, IconFileUpload } from '@tabler/icons-react';
 import { localDateISO, money, relativeDate } from '../../../utils/format';
 import { labels } from '../performance/performance';
+import { advance } from './advance';
 import { MovementConflict } from './MovementConflict';
 import type { AccountDraft } from './review';
 import { parseStatement, previewStatement, readMoney, reconcile, type InputRow, type Resolution } from './statement';
@@ -63,13 +64,6 @@ export function QuickEntry({draft, drafts, date, onAccount, loadLedger, onApply,
     } catch { setFileError('Could not read the file. Paste the cells or choose a UTF-8 CSV.'); }
     finally { setReading(false); }
   };
-  const advance = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
-    e.preventDefault();
-    const fields = [...form.current!.querySelectorAll<HTMLInputElement>('input[inputmode=decimal]:enabled')];
-    const index = fields.indexOf(e.currentTarget);
-    fields[index + (e.shiftKey ? -1 : 1)]?.focus();
-  };
   const useSaved = (key: string, name: string, value: number, checked?: string) =>
     <Group gap={5} mt={2}>
       <Button size="compact-xs" variant="light" color="gray" aria-label={'Use saved value for ' + name}
@@ -107,7 +101,7 @@ export function QuickEntry({draft, drafts, date, onAccount, loadLedger, onApply,
         }}
         data={[{value:'type',label:'Type values'},{value:'paste',label:'Paste values'},{value:'movements',label:'Activity'}]} />
       {manual ? <>
-        <Text size="sm" c="dimmed">Type a value or tap the saved amount to confirm it. Blank rows stay untouched. Press Enter to advance.</Text>
+        <Text size="sm" c="dimmed">Enter investment values or tap to confirm. Leave unchecked rows blank. Update cash in Accounts.</Text>
         <Checkbox size="xs" label={'Include gain / loss in ' + currency}
           disabled={Object.values(inputs).some(r => !!r.gain)} checked={withGain} onChange={e => setWithGain(e.currentTarget.checked)} />
         {withGain && <Text size="xs" c="dimmed">Enter a loss with a minus sign. Invested capital equals value minus gain or loss.</Text>}
@@ -132,13 +126,6 @@ export function QuickEntry({draft, drafts, date, onAccount, loadLedger, onApply,
               </Text>}
             </div>;
           })}
-          <div className="statement-line">
-            <Box><Text size="sm" fw={600}>Cash</Text>{useSaved('CASH', 'cash', account.balance_minor, account.balance_confirmed_at)}</Box>
-            {field('CASH','cash')}
-            {byKey.has('CASH') && <Text size="xs" className="statement-note" c={byKey.get('CASH')!.error ? 'red' : 'teal'}>
-              {byKey.get('CASH')!.error ?? 'Cash ' + fmt(byKey.get('CASH')!.cents!)}
-            </Text>}
-          </div>
         </Box>
       </> : <>
         <Text size="sm">{movements ? 'Paste daily totals. Use buy, sell, dividend or fee with positive amounts.' :

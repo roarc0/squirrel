@@ -52,7 +52,7 @@ export function SnapshotChart({ snapshots, children }: {
           }))} />
       )}
       {shown.length === 1 && <Text mt={4} size="xs" c="dimmed">{history.length === 1
-        ? 'Save another snapshot to see the trend.' : 'Only one snapshot in this range.'}</Text>}
+        ? 'Update balances on another day to see the trend.' : 'Only one snapshot in this range.'}</Text>}
     </Card>
   );
 }

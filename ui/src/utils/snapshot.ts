@@ -1,5 +1,11 @@
 import type { Holding, Snapshot } from '../api';
 
+// Today's point follows the live portfolio, so compare against the last earlier day.
+export function priorSnapshot(rows: Snapshot[], currency: string, today: string) {
+  return rows.reduce<Snapshot | undefined>((prior, row) =>
+    row.currency === currency && row.observed_on < today && (!prior || row.observed_on > prior.observed_on) ? row : prior, undefined);
+}
+
 export function confirmReplacement(rows: Snapshot[], date: string) {
   const existing = rows.filter(row => row.observed_on === date);
   if (!existing.length) return 0;

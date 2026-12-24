@@ -165,7 +165,7 @@ export default function App() {
     else setNeedsLogin(true);
   };
 
-  const [updateMode, setUpdateMode] = useState<'values' | 'snapshot' | ReviewScope | null>(null);
+  const [updateMode, setUpdateMode] = useState<'values' | 'cash' | ReviewScope | null>(null);
   const [resource, setResource] = useQueryParam('resource');
   const [quickSearchOpened, setQuickSearchOpened] = useState(false);
   const [mobileNavOpened, setMobileNavOpened] = useState(false);
@@ -344,8 +344,6 @@ export default function App() {
   }
 
   const diagnosticsCount = data.summary.diagnostics?.length ?? 0;
-  const sortedSnapshots = [...(data.snapshots ?? [])].sort((a, b) => a.observed_on.localeCompare(b.observed_on));
-  const latestSnapshotDate = sortedSnapshots[sortedSnapshots.length - 1]?.observed_on;
 
   const navigation = (
     <Sidebar
@@ -362,7 +360,6 @@ export default function App() {
       signedInUsers={signedInUsers}
       hideBalances={hideBalances}
       onToggleHideBalances={() => setHideBalances(v => !v)}
-      onOpenUpdate={() => { setMobileNavOpened(false); setUpdateMode('snapshot'); }}
       onOpenResources={() => { setMobileNavOpened(false); setResource('index'); }}
       onOpenSearch={() => { setMobileNavOpened(false); setQuickSearchOpened(true); }}
       onAddAccount={() => void addAccount()}
@@ -374,7 +371,6 @@ export default function App() {
       enableBtp={Boolean(profile.enable_btp_ranks)}
       squirrelIcon={<SquirrelIcon size={26} />}
       squirrelBrandLogo={<SquirrelBrandLogo size={24} />}
-      latestSnapshotDate={latestSnapshotDate}
       refreshTick={refreshTick}
       onToggleRefresh={() => void handleToggleRefresh()}
     />
@@ -427,7 +423,7 @@ export default function App() {
               />
             </Tabs.Panel>
             <Tabs.Panel value="accounts" className="tab-content">
-              <AccountsView onUpdateValues={() => setUpdateMode('values')} accounts={data.accounts} rates={data.rates} taxRates={data.taxRates} reload={load} />
+              <AccountsView onUpdateCash={() => setUpdateMode('cash')} accounts={data.accounts} rates={data.rates} taxRates={data.taxRates} reload={load} />
             </Tabs.Panel>
             <Tabs.Panel value="backtest" className="tab-content">
               <BacktestView accounts={data.accounts} holdings={data.holdings} instruments={data.instruments} reload={load} />
@@ -501,7 +497,7 @@ export default function App() {
               <UpdateSituationModal
                 instruments={data.instruments}
                 defaultTaxBps={data.taxRates[0]?.rate_bps ?? 2600}
-                initialSnapshot={updateMode === 'snapshot'}
+                initialCash={updateMode === 'cash'}
                 initialScope={typeof updateMode === 'object' ? updateMode : undefined}
                 snapshots={data.snapshots}
                 onClose={() => setUpdateMode(null)}
@@ -519,7 +515,7 @@ export default function App() {
                 onSwitchTab={handleSidebarNavigate}
                 enableBtp={profile.enable_btp_ranks}
                 onToggleHideBalances={() => setHideBalances(v => !v)}
-                onOpenUpdateModal={() => setUpdateMode('snapshot')}
+                onUpdateCash={() => setUpdateMode('cash')}
                 hideBalances={hideBalances}
                 instruments={data.instruments}
                 scheme={scheme}

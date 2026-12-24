@@ -1,19 +1,21 @@
 import { useState } from 'react';
 import { Alert, Box, Button, Checkbox, Divider, Group, Modal, NumberInput, Paper, Stack, Text, TextInput } from '@mantine/core';
-import { notifications } from '@mantine/notifications';
+import { saveReview } from './saveReview';
 import { IconPlus, IconTable } from '@tabler/icons-react';
-import { holdingClient, snapshotClient, type Account, type Holding, type Instrument, type Snapshot } from '../../../api';
+import { holdingClient, type Account, type Holding, type Instrument, type Snapshot } from '../../../api';
 import { LastCheck } from '../../../components/LastCheck';
 import { localDateISO, money } from '../../../utils/format';
 import { confirmReplacement } from '../../../utils/snapshot';
 import { InstrumentSelect } from '../InstrumentSelect';
 import { PositionRow } from './PositionRow';
+import { ReviewRecovery, latestReview } from './ReviewRecovery';
+import { QuickCash } from './QuickCash';
 import { QuickEntry } from './QuickEntry';
 import './review.css';
-import { focusReview, newPosition, reviewPortfolio, reviewUpdates, startReview, validAmount, type AccountDraft, type ReviewScope } from './review';
+import { focusReview, newPosition, reviewPortfolio, startReview, validAmount, type AccountDraft, type ReviewScope } from './review';
 
 type Props = {
-  initialSnapshot: boolean;
+  initialCash: boolean;
   initialScope?: ReviewScope;
   onClose: () => void;
   accounts: Account[];
@@ -24,15 +26,17 @@ type Props = {
   reload: () => Promise<void>;
 };
 
-export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, accounts, holdings, instruments, defaultTaxBps, snapshots, reload }: Props) {
+export function UpdateSituationModal({ initialCash, initialScope, onClose, accounts, holdings, instruments, defaultTaxBps, snapshots, reload }: Props) {
   const [drafts, setDrafts] = useState(() => startReview(accounts, holdings));
   const [focus, setFocus] = useState<ReviewScope | 'all' | 'review' | 'pending'>(initialScope ?? 'all');
   const [quickID, setQuickID] = useState(initialScope?.quick ? initialScope.accountIds[0] : undefined);
   const [picker, setPicker] = useState<number>();
   const [reviewed, setReviewed] = useState(false);
-  const [saveSnapshot, setSaveSnapshot] = useState(initialSnapshot);
+  const [cashOnly, setCashOnly] = useState(initialCash);
+  const [saveSnapshot, setSaveSnapshot] = useState(false);
   const [observedOn, setObservedOn] = useState(localDateISO);
   const [saving, setSaving] = useState(false);
+  const [latest,setLatest] = useState<AccountDraft[]>();
   const [error, setError] = useState('');
   const review = reviewPortfolio(drafts);
   const { groups, totals, edits, confirmations, operations, invalid } = review;
@@ -66,19 +70,38 @@ export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, a
     if (replaceId === null) return;
     setSaving(true);
     try {
-      await snapshotClient.updateSituation({
-        ...reviewUpdates(review), saveSnapshot, replaceId: BigInt(replaceId),
-        observedOn: saveSnapshot ? observedOn : undefined,
-      });
+      await saveReview(review, saveSnapshot ? {observedOn,replaceId} : undefined);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
       setSaving(false);
       return;
     }
-    notifications.show({ color: 'teal', message: saveSnapshot ? 'Changes saved and snapshot recorded.' : 'Changes saved.' });
     await reload();
     onClose();
   };
+
+  if (latest) return <ReviewRecovery previous={drafts} latest={latest} onBack={() => setLatest(undefined)}
+    onApply={next => {
+      setDrafts(next);
+      setLatest(undefined);
+      setError('');
+      setReviewed(false);
+      setFocus('pending');
+    }} />;
+
+  const failure = error && <Alert color="red" title="Could not save changes">
+    <Stack gap="xs" align="start">
+      {error}
+      <Button variant="default" size="xs" disabled={saving || invalid} onClick={async () => {
+        setSaving(true);
+        try { setLatest(await latestReview(drafts)); }
+        catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+        finally { setSaving(false); }
+      }}>Compare latest</Button>
+    </Stack>
+  </Alert>;
+  if (cashOnly) return <QuickCash review={review} update={update} saving={saving} error={failure}
+    onSave={handleSave} onClose={onClose} onFull={() => setCashOnly(false)} />;
 
   const quick = drafts.find(d => d.account.id === quickID);
   if (quick) return <QuickEntry key={quickID} draft={quick} drafts={drafts} date={saveSnapshot && observedOn ? observedOn : localDateISO()}
@@ -91,7 +114,7 @@ export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, a
     }} />;
 
   return (
-    <Modal opened onClose={onClose} title={<Text fw={700} size="lg">{initialSnapshot ? 'Portfolio Snapshot' : 'Update values'}</Text>}
+    <Modal opened onClose={onClose} title={<Text fw={700} size="lg">Update values</Text>}
       size="lg" closeOnClickOutside={!edits && !confirmations && !saving} closeOnEscape={!saving} withCloseButton={!saving}>
       <Stack gap="sm" inert={saving}>
         <Stack gap={5}>
@@ -230,13 +253,14 @@ export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, a
           </Stack>
         </Paper>}
         <Divider />
-        <Checkbox checked={saveSnapshot} onChange={e => { setReviewed(false); setSaveSnapshot(e.currentTarget.checked); }}
-          label="Save dated snapshot with this update" />
+        {review.updatesHistory && !saveSnapshot && <Text size="xs" c="dimmed">Updates today’s history across all active accounts. Later changes refine the same day.</Text>}
+        <Checkbox size="xs" checked={saveSnapshot} onChange={e => { setReviewed(false); setSaveSnapshot(e.currentTarget.checked); }}
+          label="Choose a different history date" />
         {saveSnapshot && <TextInput size="xs" type="date" label="Snapshot date" value={observedOn}
           error={!observedOn && 'Choose a snapshot date'} onChange={e => { setReviewed(false); setObservedOn(e.currentTarget.value); }} />}
         {saveSnapshot && groups.some(g => g.positions.some(p => p.draft.activity?.length)) &&
           <Text size="xs" c="dimmed">Changing the snapshot date keeps your activity dates as entered.</Text>}
-        {error && <Alert color="red" title="Could not save changes">{error}</Alert>}
+        {failure}
         <Group justify="end" className="statement-actions" gap="xs">
           {edits + confirmations > 0 && <Text size="xs" c="dimmed" mr="auto">{edits + confirmations} pending</Text>}
           <Button variant="subtle" onClick={onClose} disabled={saving}>Cancel</Button>

@@ -21,7 +21,6 @@ import {
   IconRobot,
   IconFileCertificate,
   IconSettings,
-  IconCamera,
   IconEyeOff,
   IconEye,
   IconArrowRight,
@@ -80,7 +79,7 @@ export function QuickSearchModal({
   onClose,
   onSwitchTab,
   onToggleHideBalances,
-  onOpenUpdateModal,
+  onUpdateCash,
   hideBalances,
   instruments = [],
   enableBtp,
@@ -94,7 +93,7 @@ export function QuickSearchModal({
   onClose: () => void;
   onSwitchTab: (tab: string) => void;
   onToggleHideBalances: () => void;
-  onOpenUpdateModal: () => void;
+  onUpdateCash: () => void;
   hideBalances: boolean;
   instruments?: Instrument[];
   enableBtp: boolean;
@@ -269,13 +268,13 @@ export function QuickSearchModal({
       {
         id: 'action-update',
         category: 'Quick Actions',
-        title: 'Record Portfolio Snapshot',
-        subtitle: 'Capture current holding balances and save dated snapshot',
-        icon: <IconCamera size={18} color="var(--mantine-color-teal-6)" />,
-        keywords: ['snapshot', 'update', 'record', 'save', 'sync', 'checkpoint'],
+        title: 'Update cash',
+        subtitle: 'Check balances across all active accounts',
+        icon: <IconBuildingBank size={18} color="var(--mantine-color-teal-6)" />,
+        keywords: ['cash', 'update', 'balance', 'accounts'],
         onSelect: () => {
           onClose();
-          onOpenUpdateModal();
+          onUpdateCash();
         },
       },
       {
@@ -395,7 +394,7 @@ export function QuickSearchModal({
     }
 
     return actions;
-  }, [enableBtp, scheme, accent, hideBalances, onSwitchTab, onClose, onOpenUpdateModal, onToggleHideBalances, onApplyTheme, openResource]);
+  }, [enableBtp, scheme, accent, hideBalances, onSwitchTab, onClose, onUpdateCash, onToggleHideBalances, onApplyTheme, openResource]);
 
   // High-performance search filter:
   // When query is empty: show core actions (Navigation, Quick Actions, Theme) with ZERO instrument overhead.
@@ -570,7 +569,7 @@ export function QuickSearchModal({
               No matching results found
             </Text>
             <Text size="xs" c="dimmed">
-              Try typing "dark", "light", "snapshot", "pac", or an ISIN ticker.
+              Try typing "dark", "light", "cash", "pac", or an ISIN ticker.
             </Text>
           </Stack>
         ) : (

@@ -140,7 +140,9 @@ export function reviewPortfolio(drafts: AccountDraft[]) {
     if (mismatch) invalid = true;
     return { draft, cash, cashChanged, before, after, positions, monthly, investments, mismatch };
   });
-  return { groups, totals, edits, confirmations, operations, invalid };
+  const updatesHistory = groups.some(g => g.cashChanged || g.draft.confirmed ||
+    g.positions.some(p => p.changed || p.checking || (p.draft.action && p.draft.action !== 'stop_pac')));
+  return { groups, totals, edits, confirmations, operations, invalid, updatesHistory };
 }
 
 // Filter only the editor. Totals and writes always use the complete review.

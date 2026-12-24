@@ -514,10 +514,6 @@ export async function listSnapshots(sort?: string): Promise<Snapshot[]> {
   return (res.snapshots ?? []).map(protoToSnapshot);
 }
 
-export async function createSnapshot(observedOn: string, replaceId: number): Promise<void> {
-  await snapshotClient.createSnapshot({ observedOn, replaceId: BigInt(replaceId) });
-}
-
 export async function updateSnapshot(id: number | bigint, data: Partial<Snapshot>): Promise<Snapshot> {
   const snapshotId = BigInt(id);
   const res = await snapshotClient.updateSnapshot({

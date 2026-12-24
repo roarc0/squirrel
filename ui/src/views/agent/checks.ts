@@ -1,12 +1,12 @@
 import type { Account, Holding, Instrument, Snapshot } from '../../api';
 import type { FundComposition } from '../../pb/v1/summary_pb.js';
+import { priorSnapshot } from '../../utils/snapshot.ts';
 import { checkAge, localDateISO, missingCostBasis } from '../../utils/format.ts';
 import { exposure, overlap, positions, type Fund } from '../investments/analysis/analysis.ts';
 import { positionChanges } from '../investments/history.ts';
 
 export function latestChanges(accounts: Account[], holdings: Holding[], snapshots: Snapshot[], currency: string, today = localDateISO()) {
-  const before = snapshots.filter(s => s.currency === currency && s.observed_on <= today)
-    .sort((a, b) => b.observed_on.localeCompare(a.observed_on))[0];
+  const before = priorSnapshot(snapshots, currency, today);
   if (!before) return;
   const cash = accounts.reduce((sum, a) => sum + a.balance_minor, 0);
   const value = holdings.reduce((sum, h) => sum + h.value_minor, 0);

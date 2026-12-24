@@ -10,7 +10,7 @@ import { shareLabel } from '../investments/analysis/geoRadar';
 import { latestChanges, mostOverlap, pacPreview, staleAmounts, staleProfiles } from './checks';
 
 const questions = {
-  'Snapshot changes': 'What changed since my last snapshot?',
+  'Snapshot changes': 'What changed since the previous recorded day?',
   'Most overlap': 'Which ETFs overlap the most?',
   'PAC preview': 'How would a different monthly PAC budget change my exposure?',
   'Stale data': 'Which information is outdated?',
@@ -62,7 +62,7 @@ export function LocalAnswers({ accounts, holdings, currency, snapshots, instrume
 
 function Changes({ accounts, holdings, currency, snapshots }: Portfolio & { snapshots: Snapshot[] }) {
   const result = latestChanges(accounts, holdings, snapshots, currency);
-  if (!result) return <Text size="sm">No saved snapshot for {currency} yet. <Anchor href="/overview">Record a snapshot</Anchor></Text>;
+  if (!result) return <Text size="sm">No earlier day for {currency} yet. <Anchor href="/accounts">Update cash</Anchor> on different days to compare.</Text>;
   const { before, cash, value, invested, changes } = result;
   const delta = (amount: number) => (!getHideBalancesState() && amount > 0 ? '+' : '') + money(amount, currency);
   const basis = historyPoint(before)?.invested;

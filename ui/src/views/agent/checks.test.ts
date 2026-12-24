@@ -20,7 +20,7 @@ const profiles = [1, 2].map(id => create(FundCompositionSchema, {
 test('compares latest saved currency with current cash and grouped positions, preserving missing basis', () => {
   const prior: Snapshot = {id: 1, currency: 'EUR', observed_on: '2026-03-01', cash_minor: 500, total_minor: 750,
     portfolio_minor: 250, invested_minor: 200, positions: [{ isin: 'Fund 1', name:'Demo', value_minor:250, invested_minor:200 }]};
-  const rows = [{ ...prior, observed_on:'2026-03-05' }, { ...prior, currency: 'USD', observed_on: '2026-03-03' }, prior, { ...prior, observed_on:'2026-01-01' }];
+  const rows = [{ ...prior, observed_on:'2026-03-04' }, { ...prior, observed_on:'2026-03-05' }, { ...prior, currency: 'USD', observed_on: '2026-03-03' }, prior, { ...prior, observed_on:'2026-01-01' }];
   const current = [{...holdings[0], invested_minor:0}, ...holdings.slice(1)];
   const result = latestChanges(accounts, current, rows, 'EUR', '2026-03-04')!;
   assert.equal(result.before, prior);
