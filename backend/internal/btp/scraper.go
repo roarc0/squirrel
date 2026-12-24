@@ -94,17 +94,16 @@ func parseListing(row *goquery.Selection) (BTP, error) {
 		}
 		b.PeriodCoupon = &coupon
 	}
-	b.BondType = namedBondType(b.Name)
 	if match := couponRegex.FindStringSubmatch(b.Name); match != nil {
 		coupon, err := number(match[1])
 		if err != nil || coupon > 100 {
 			return b, fmt.Errorf("invalid annual rate for %s", b.ISIN)
 		}
 		b.Coupon = coupon
-		b.BondType = DetectBondType(b.Name, coupon)
-	} else if b.BondType == BondTypeFixed {
+	} else if upper := strings.ToUpper(b.Name); upper == "BTP FX" || upper == "BTP TF" || upper == "BTP" {
 		return b, fmt.Errorf("missing annual rate for %s", b.ISIN)
 	}
+	b.BondType = DetectBondType(b.Name, b.Coupon)
 	return b, nil
 }
 

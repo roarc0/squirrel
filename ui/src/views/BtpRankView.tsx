@@ -32,19 +32,21 @@ import { DataTable, type DataColumn } from '../components/DataTable';
 import { SectionHeader } from '../components/SectionHeader';
 import { ViewShell } from '../components/ViewShell';
 import { BtpTimeline } from './BtpTimeline';
-import { annualCoupon, matchesForTarget, position, priceLabel, ranked, recentSnapshot, timestamp, type Target } from './btpRank';
+import { annualCoupon, couponLabel, matchesForTarget, position, priceLabel, ranked, recentSnapshot, timestamp, withinTarget, type Target } from './btpRank';
 import { BtpDetailModal } from './BtpDetailModal';
 import { exportToCSV } from '../utils/exportCsv';
 
 
 const BOND_TYPE_OPTIONS = [
   { value: '', label: 'All types' },
-  { value: 'Fixed', label: 'Fixed (BTP TF Vanilla)' },
+  { value: 'Fixed', label: 'Fixed (TF, FX and Green)' },
   { value: 'ZeroCoupon', label: 'Zero Coupon (CTZ / Strip)' },
   { value: 'Più', label: 'BTP Più' },
   { value: 'Valore', label: 'BTP Valore (Step-Up Retail)' },
-  { value: 'Italia', label: 'BTP Italia (Inflation Retail)' },
-  { value: 'Inflation', label: 'BTP€i (Institutional Inflation)' },
+  { value: 'Valore Insieme', label: 'Valore Insieme (single coupon)' },
+  { value: 'Other', label: 'Other / unverified' },
+  { value: 'Italia', label: 'BTP Italia (Italian inflation)' },
+  { value: 'Inflation', label: 'BTP€i (euro area inflation)' },
   { value: 'Floating', label: 'Floating (CCT / Variabile)' },
   { value: 'Futura', label: 'BTP Futura' },
 ];
@@ -94,7 +96,8 @@ export function BtpRankView({ canRefresh }: { canRefresh: boolean }) {
   const [search, setSearch] = useState('');
   const [bondType, setBondType] = useState<string>('');
   const [viewTab, setViewTab] = useState<'all' | 'starred'>('all');
-  const [target, setTarget] = useState<Target>({ axis: 'duration', value: 5 });
+  const [target, setTarget] = useState<Target>({ axis: 'years', value: 5 });
+  const [limit, setLimit] = useState(true);
 
   const [sortKey, setSortKey] = useState<string>('');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
@@ -105,7 +108,7 @@ export function BtpRankView({ canRefresh }: { canRefresh: boolean }) {
   // Reset pagination on filter or sort change
   useEffect(() => {
     setPage(1);
-  }, [search, bondType, viewTab, target, sortKey, sortDir]);
+  }, [search, bondType, viewTab, target, limit, sortKey, sortDir]);
 
   async function load(refresh: boolean) {
     if (loading.current) return;
@@ -148,16 +151,19 @@ export function BtpRankView({ canRefresh }: { canRefresh: boolean }) {
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return btps.filter(b => (!bondType || b.bond_type === bondType) && (viewTab === 'all' || b.is_starred) &&
+    return btps.filter(b => (!limit || withinTarget(b, target)) &&
+      (!bondType || b.bond_type === bondType) && (viewTab === 'all' || b.is_starred) &&
       (!query || b.isin.toLowerCase().includes(query) || b.name.toLowerCase().includes(query)));
-  }, [btps, search, bondType, viewTab]);
+  }, [btps, search, bondType, viewTab, target, limit]);
   const comparable = filtered.filter(ranked);
   const snapshot = btps.find(b => b.snapshot_at)?.snapshot_at ?? '';
   const now = Date.now();
   const stale = !recentSnapshot(snapshot, now);
   const matches = matchesForTarget(comparable, target, now);
-  const maxDuration = Math.ceil(Math.max(10, ...btps.map(b => b.duration_mod)) / 5) * 5;
-  const maxYear = Math.max(new Date().getFullYear() + 10, ...btps.map(b => position(b, 'maturity')).filter(Number.isFinite));
+  // The slider must keep its full range even when the cutoff hides later bonds.
+  const furthest = Math.max(0, ...btps.map(b => position(b, target.axis)).filter(Number.isFinite));
+  const maxTarget = target.axis === 'maturity' ? Math.max(new Date().getFullYear() + 10, furthest)
+    : Math.ceil(Math.max(10, furthest) / 5) * 5;
   const sortedBtps = sortKey ? filtered.toSorted((a, b) => {
     const left = sortValue(a, sortKey), right = sortValue(b, sortKey);
     if (left == null || right == null) return Number(left == null) - Number(right == null);
@@ -234,11 +240,11 @@ export function BtpRankView({ canRefresh }: { canRefresh: boolean }) {
     },
     {
       key: 'coupon',
-      label: 'Annual coupon',
+      label: 'Current coupon',
       sortable: true,
       align: 'right',
       render: btp => (
-        <Text size="sm">{annualCoupon(btp) == null ? '—' : `${btp.coupon}%`}</Text>
+        <Text size="sm">{couponLabel(btp)}</Text>
       ),
     },
     {
@@ -292,20 +298,9 @@ export function BtpRankView({ canRefresh }: { canRefresh: boolean }) {
       label: 'Total Net Return',
       sortable: true,
       align: 'right',
-      render: btp => {
-        if (!btp.analytics_available) return <Text size="xs" c="dimmed" title={btp.analytics_note}>Unavailable</Text>;
-        const ann = btp.maturity_years > 0 ? (btp.total_return_net / btp.maturity_years).toFixed(1) : '0.0';
-        return (
-          <Stack gap={1} align="flex-end">
-            <Text size="sm" fw={600}>
-              {btp.total_return_net.toFixed(1)}%
-            </Text>
-            <Text size="xs" c="dimmed">
-              ~{ann}%/yr
-            </Text>
-          </Stack>
-        );
-      },
+      render: btp => btp.analytics_available
+        ? <Text size="sm" fw={600}>{btp.total_return_net.toFixed(1)}%</Text>
+        : <Text size="xs" c="dimmed" title={btp.analytics_note}>Unavailable</Text>,
     },
     {
       key: 'score',
@@ -358,7 +353,7 @@ export function BtpRankView({ canRefresh }: { canRefresh: boolean }) {
                   { key: 'scraped_at', label: 'Fetched' },
                   { key: 'period_coupon', label: 'MOT period coupon %' },
                   { key: 'match', label: `Rank for ${target.axis} ${target.value}`, getValue: b => matches.indexOf(b) + 1 || '' },
-                  { key: 'coupon', label: 'Annual coupon %', getValue: annualCoupon },
+                  { key: 'coupon', label: 'Current annual coupon % (real for indexed)', getValue: annualCoupon },
                   { key: 'expiry_date', label: 'Maturity Date' },
                   { key: 'maturity_years', label: 'Maturity (Years)' },
                   { key: 'duration_mod', label: 'Mod Duration', getValue: b => b.analytics_available ? b.duration_mod : '' },
@@ -426,7 +421,7 @@ export function BtpRankView({ canRefresh }: { canRefresh: boolean }) {
         </Paper>
 
         <BtpTimeline bonds={comparable} matches={matches} target={target} stale={stale}
-          maxDuration={maxDuration} maxYear={maxYear} onOpen={openBond}
+          max={maxTarget} limit={limit} onLimitChange={setLimit} onOpen={openBond}
           onChange={next => { setTarget(next); setSortKey(''); }} />
 
         <Box>
@@ -437,7 +432,8 @@ export function BtpRankView({ canRefresh }: { canRefresh: boolean }) {
           </Group>
           <details style={{ marginBottom: 12 }}>
             <summary style={{ cursor: 'pointer', fontSize: 'var(--mantine-font-size-sm)' }}>How ranking works</summary>
-            <Text size="sm" c="dimmed" mt="xs">Matches use the highest estimated annual net yield at the snapshot price within half a year of the duration target or in the selected maturity year. Ties favor closer duration, then ISIN. Only dated fixed and zero-coupon bonds with positive net yield, positive duration and more than 0.1 years left qualify.</Text>
+            <Text size="sm" c="dimmed" mt="xs">Matches are within half a year of the target or in the selected calendar year. With the cutoff on, only values at or below the target qualify. The highest estimated annual net yield at the snapshot price wins. Ties favor the closest match, then ISIN. A dated price, known payments, positive net yield and duration, and more than 0.1 years to maturity are required.</Text>
+            <Text size="sm" c="dimmed" mt={4}>Estimates use the settlement date, accrued interest and 12.5% tax on coupons and positive gains. Retail schedules exclude loyalty bonuses and early redemption rights. Open a bond for its payment terms. Inflation-linked issues stay outside the nominal ranking.</Text>
             <Text size="sm" c="dimmed" mt={4}>The price snapshot records when the provider read the market. Check the bid, ask and last trade on MOT, especially for strips. No trade volume or spread adjustment is included.</Text>
             <Text size="sm" c="dimmed" mt={4}>Market score v2 compares the whole catalog independently of your target. Weights out of 90 are net yield 40, yield above the fitted curve 25, duration 10, maturity and type 10, and price relative to par 5. The result is scaled to 100. Missing curve data gets neutral points. This score does not measure trading volume or credit quality.</Text>
           </details>
