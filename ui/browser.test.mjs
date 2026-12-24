@@ -376,7 +376,9 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await page.reload();
   await page.getByText('€60.00 unallocated', {exact:true}).waitFor();
   await editShare.click();
+  assert.equal(await share.inputValue(), '40');
   await share.fill('0');
+  assert.equal(await share.inputValue(), '0', 'replacing the share must not append to the saved percentage');
   await share.press('Enter');
   await page.getByText('No shares assigned', {exact:true}).waitFor();
   assert.equal(await zeroRows.count(), 2, 'setting PAC to zero keeps the holding visible');
