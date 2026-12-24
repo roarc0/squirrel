@@ -38,6 +38,8 @@ Use **Performance** to record one daily total per account, ISIN and activity kin
 
 Choose a custom range, calendar month or calendar year. Both closing values are required for every included instrument, including explicit zeros for unopened or closed positions. Select a missing close to prefill the position and date. Enter the amount from your statement. Review the flows before showing results. Select a result to inspect its dated entries or **Show calculation** for a running total. Net gain equals closing value less opening value and contributions, plus withdrawals and distributed dividends, less external fees. The [Modified Dietz estimate](https://www.gipsstandards.org/standards/gips-standards-for-firms/gips-standards-handbook-for-firms/) uses end-of-day flows and calendar-day weights. It is a period estimate. It can be less accurate with large flows and volatile prices. A nonpositive weighted capital amount leaves the rate unavailable.
 
+With **All positions** selected, confirm the cash flows to see **Contributors** for accounts with multiple positions. Gains and losses add up to the account result. The bars compare amounts on the same scale, with losses to the left of zero. Expand any row to see how cash flows, paid dividends and separate fees affected the result. **View position** opens its individual report.
+
 Compare a EUR period to a justETF total-return series using the same opening amount and dated cash flows. A missing price on a required date or an uncovered withdrawal prevents comparison. Historical activity stays attached to the account when positions are removed. Archive an account with activity to preserve its currency and history.
 
 ## Quick entry

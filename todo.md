@@ -21,6 +21,7 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] Add cancellable [owned ETF refresh](ui/src/views/investments/analysis/refresh.ts), partial-failure retry, shared filters, optional columns and expandable snapshot history.
 - [x] Keep allocation targets and PACs independent. Show drift and simulate a monthly contribution from the target gaps.
 - [x] Add dated activity, cash-flow-aware period returns, contributor ranking and matched EUR benchmark comparison. Never populate historical flows from balance changes.
+- [x] Expand individual [contributors](ui/src/views/investments/performance/PerformanceReport.tsx) without leaving the account report. In brainstorm #34, 20% on €100 adds €20 and −1% on €9,900 loses €99. The combined loss is €79. Hide balances also masks a previously calculated benchmark gain.
 - [x] Bring targets, drift and ETF exposure into Holdings. Trace securities across funds and accounts. Compare twelve monthly contributions with the saved PAC.
 - [x] Record reviewed statement activity and closing values in the same transaction as amount edits and an optional snapshot. Explain period results and guide missing entries in Performance.
 - [x] Add four local Agent checks with source dates and no model access to activity or targets.

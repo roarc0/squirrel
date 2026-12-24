@@ -660,6 +660,32 @@ test('investment workspace and local calculations', {timeout: 45000}, async t =>
   assert.equal(await page.getByLabel('Amount in EUR').inputValue(), '');
   await page.getByRole('combobox',{name:'Activity position'}).and(page.locator('input[value^="Fund Two"]')).waitFor();
 
+  const contributors = page.getByRole('region',{name:'Contributors'});
+  assert.equal(await contributors.count(), 0);
+  for (const [day, kind, value] of [['2024-01-31','valuation','200'], ['2024-02-29','valuation','100'],
+    ['2024-02-17','dividend','3'], ['2024-02-20','fee','2']]) {
+    const count = await button('Remove').count();
+    await record(day, kind, value);
+    await button('Remove').nth(count).waitFor();
+  }
+  assert.equal(await contributors.count(), 0);
+  await page.getByLabel(/I checked the cash flows/).check();
+  await contributors.getByText('-€94.00', {exact:true}).waitFor();
+  const fundTwo = contributors.getByRole('button',{name:/Fund Two/});
+  await fundTwo.press('Enter');
+  const panel = contributors.getByRole('region',{name:/Fund Two/});
+  await panel.getByText('Change after flows').waitFor();
+  for (const amount of ['-€100.00', '€3.00', '-€2.00', '-€99.00'])
+    await panel.getByText(amount, {exact:true}).waitFor();
+  assert.equal(await page.getByLabel('Performance position').inputValue(), '');
+  await mobile();
+  await page.keyboard.press('Control+h');
+  assert.doesNotMatch(await contributors.innerText(), /€/);
+  await page.keyboard.press('Control+h');
+  await panel.getByRole('button',{name:'View position'}).click();
+  assert.equal(await page.getByLabel('Performance position').inputValue(), second);
+  assert.equal(await page.getByLabel(/I checked the cash flows/).isChecked(), false);
+
   const requests = [];
   await page.route('**/v1.InstrumentService/LookupInstrument', route => {
     const {query} = route.request().postDataJSON();

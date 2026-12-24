@@ -50,18 +50,32 @@ export function result(entries: Entry[], start: string, end: string) {
   const dividends = amounts('dividend'), fees = amounts('fee');
   const net = contributions - withdrawals;
   const change = final - initial;
-  const gain = change - net + dividends - fees;
+  const afterFlows = change - net;
+  const gain = afterFlows + dividends - fees;
   const flows = movements.map(e => ({
     date: e.observedOn,
     amount: Number(e.amountMinor) * (e.kind === 'contribution' || e.kind === 'fee' ? 1 : -1),
   }));
   const days = day(end) - day(start);
   const capital = flows.reduce((v, f) => v + f.amount * (day(end) - day(f.date)) / days, initial);
-  return { start, end, opening, closing, movements, initial, final, change, contributions, withdrawals, net, dividends, fees, gain, flows, capital,
+  return { start, end, opening, closing, movements, initial, final, change, contributions, withdrawals, net, afterFlows, dividends, fees, gain, flows, capital,
     rate: capital > 0 ? gain / capital : undefined };
 }
 
 export type Result = NonNullable<ReturnType<typeof result>>;
+
+export function contributors(rows: ReturnType<typeof positions>) {
+  const ranked = [];
+  let gains = 0, losses = 0;
+  for (const { isin, name, period } of rows) {
+    if (!period) return;
+    if (period.gain > 0) gains += period.gain;
+    else losses += period.gain;
+    ranked.push({ isin, name, period });
+  }
+  ranked.sort((a, b) => b.period.gain - a.period.gain);
+  return { ranked, gains, losses };
+}
 
 export function breakdown(p: Result) {
   const ofKind = (kind: string) => p.movements.filter(e => e.kind === kind);

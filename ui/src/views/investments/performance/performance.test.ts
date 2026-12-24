@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { benchmark, breakdown, defaultPeriod, periodEnding, positions, result } from './performance.ts';
+import { benchmark, breakdown, contributors, defaultPeriod, periodEnding, positions, result } from './performance.ts';
 
 const start = '2024-01-31', end = '2024-02-29';
 const row = (observedOn: string, amount: number, kind = 'valuation', isin = 'A') =>
@@ -68,4 +68,27 @@ test('statement date suggestions stay in the past and ignore cash flow dates', (
 test('zero adjustments stay unsigned for closed positions', () => {
   const p = result([row(start, 0), row(end, 0)], start, end)!;
   assert.deepEqual(breakdown(p).map(s => s.amount), [0, 0, 0, 0, 0, 0]);
+});
+
+test('rank contributors by money and reconcile a large loss against a higher percentage gain', () => {
+  const names = new Map([['B', 'Lake'], ['A', 'North'], ['C', 'Pine']]);
+  const entries = [row(start, 10000), row(end, 12000),
+    row(start, 990000, 'valuation', 'B'), row(end, 980100, 'valuation', 'B'),
+    row(start, 0, 'valuation', 'C'), row(end, 0, 'valuation', 'C')];
+  const { ranked, gains, losses } = contributors(positions(entries, names, start, end))!;
+  assert.deepEqual(ranked.map(r => [r.isin, r.period.gain, r.period.rate]), [
+    ['A', 2000, 0.2], ['C', 0, undefined], ['B', -9900, -0.01],
+  ]);
+  assert.equal(gains + losses, -7900);
+  assert.equal(gains + losses, result(entries, start, end)!.gain);
+  assert.equal(contributors(positions(entries.slice(0, -1), names, start, end)), undefined);
+});
+
+test('cash flows, paid dividends and fees reconcile even when net gains cancel', () => {
+  const entries = [row(start, 10000), row(end, 16000), row(end, 5000, 'contribution'),
+    row(end, 200, 'dividend'), row(end, 100, 'fee'),
+    row(start, 40000, 'valuation', 'B'), row(end, 38900, 'valuation', 'B')];
+  const { ranked, gains, losses } = contributors(positions(entries, new Map([['A', 'North'], ['B', 'Lake']]), start, end))!;
+  assert.equal(ranked[0].period.afterFlows, 1000);
+  assert.deepEqual([gains, losses, result(entries, start, end)!.gain], [1100, -1100, 0]);
 });

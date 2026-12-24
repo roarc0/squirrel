@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Box, Button, Card, Checkbox, Group, NativeSelect, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
+import { Accordion, Alert, Box, Button, Card, Checkbox, Flex, Group, NativeSelect, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core';
 import { instrumentClient, type Instrument, type Snapshot } from '../../../api';
 import type { InvestmentActivity } from '../../../pb/v1/holding_pb.js';
-import { localDateISO, money, percent } from '../../../utils/format';
-import { benchmark, defaultPeriod, periodEnding, positions, result, type Result } from './performance';
+import { getHideBalancesState, localDateISO, money, percent } from '../../../utils/format';
+import { benchmark, contributors, defaultPeriod, periodEnding, positions, result, type Result } from './performance';
 import { Statement } from './Statement';
 
 const rate = (r?: number) => percent(r === undefined ? undefined : r * 10000);
@@ -36,7 +36,8 @@ export function PerformanceReport({ entries, names, currency, instruments, snaps
 
   const rows = positions(data, selected ? new Map([[selected, names.get(selected)!]]) : names, start, end);
   const valid = start && end && start < end && end <= today;
-  const p = valid && rows.every(row => row.period) ? result(data, start, end) : undefined;
+  const impact = valid ? contributors(rows) : undefined;
+  const p = impact && result(data, start, end);
   const select = (value: string) => {
     onSelect(value);
     setChecked(undefined);
@@ -93,19 +94,71 @@ export function PerformanceReport({ entries, names, currency, instruments, snaps
           {reviewed && <>
             <Text size="sm">Estimated period return · {rate(p.rate)}</Text>
             <Text size="xs" c="dimmed">Modified Dietz estimate with end-of-day cash flows. Large flows during price swings reduce accuracy. A dash means no positive weighted capital.</Text>
-            {rows.length > 1 && <>
-              <Text size="sm" fw={600}>Contributors · highest to lowest gain</Text>
-              {rows.sort((a,b) => b.period!.gain - a.period!.gain).map(({isin,name,period}) => <Group key={isin} justify="space-between">
-                <Button variant="subtle" size="compact-sm" maw="100%" onClick={() => select(isin)}>{name}</Button>
-                <Text size="sm">{money(period!.gain,currency)} · {rate(period!.rate)}</Text>
-              </Group>)}
-            </>}
+            {impact && impact.ranked.length > 1 && <Contributors impact={impact} currency={currency} onSelect={select} />}
             {currency === 'EUR' ? <Benchmark period={p} instruments={instruments} /> :
               <Text size="xs" c="dimmed">Benchmark history is available in EUR only.</Text>}
           </>}
         </>}
     </Stack>
   </Card>;
+}
+
+function Contributors({ impact, currency, onSelect }: {
+  impact: NonNullable<ReturnType<typeof contributors>>; currency: string; onSelect: (isin: string) => void;
+}) {
+  const { ranked, gains, losses } = impact;
+  const largest = Math.max(...ranked.map(r => Math.abs(r.period.gain)));
+  const format = (amount: number) => money(amount, currency);
+  return <Box component="section" aria-label="Contributors">
+    <Title order={3} size="md">Contributors</Title>
+    <Text size="xs" c="dimmed">Ranked by net gain in {currency}. Expand a position to see its calculation.</Text>
+    <SimpleGrid cols={3} spacing="xs" my="xs">
+      {([['Gains', gains], ['Losses', losses], ['Account net', gains + losses]] as const).map(([label, amount]) =>
+        <Box key={label}>
+          <Text size="xs" c="dimmed">{label}</Text>
+          <Text size="sm" fw={650}>{format(amount)}</Text>
+        </Box>)}
+    </SimpleGrid>
+    <Accordion multiple variant="contained" chevronPosition="left">
+      {ranked.map(({isin, name, period: p}) => {
+        const color = p.gain < 0 ? 'red' : p.gain > 0 ? 'teal' : 'dimmed';
+        return <Accordion.Item key={isin} value={isin}>
+          <Accordion.Control>
+            <Group gap="xs" justify="space-between" wrap="nowrap">
+              <Box flex={1} miw={0}>
+                <Text size="sm" fw={600}>{name}</Text>
+                {name !== isin && <Text size="xs" c="dimmed">{isin}</Text>}
+              </Box>
+              <Box ta="right">
+                <Text size="sm" fw={650} c={color}>{format(p.gain)}</Text>
+                <Text size="xs" c="dimmed">Return {rate(p.rate)}</Text>
+              </Box>
+            </Group>
+            {largest > 0 && !getHideBalancesState() && <Box mt={6} h={5} bg="var(--mantine-color-default-border)"
+              aria-hidden style={{position:'relative', borderRadius:4}}>
+              <Box pos="absolute" left="50%" top={-2} h={9} w={1} bg="dimmed" />
+              {p.gain !== 0 && <Box pos="absolute" left={p.gain > 0 ? '50%' : undefined} right={p.gain < 0 ? '50%' : undefined}
+                bg={color} h={5} w={Math.abs(p.gain) * 50 / largest + '%'} style={{borderRadius:4}} />}
+            </Box>}
+          </Accordion.Control>
+          <Accordion.Panel>
+            <Text size="xs" c="dimmed" my={6}>
+              {format(p.initial)} → {format(p.final)} · Net {p.net < 0 ? 'withdrawals' : 'contributions'} {format(Math.abs(p.net))}
+            </Text>
+            <SimpleGrid cols={{base:1, sm:4}} spacing={4}>
+              {([['Change after flows', p.afterFlows], ['Dividends paid out', p.dividends],
+                ['External fees', 0 - p.fees], [p.gain < 0 ? 'Net loss' : 'Net gain', p.gain]] as const).map(([label, amount]) =>
+                <Flex key={label} direction={{base:'row', sm:'column'}} justify="space-between" gap={2}>
+                  <Text size="sm">{label}</Text>
+                  <Text size="sm" fw={600}>{format(amount)}</Text>
+                </Flex>)}
+            </SimpleGrid>
+            <Button size="compact-xs" variant="subtle" mt="xs" onClick={() => onSelect(isin)}>View position</Button>
+          </Accordion.Panel>
+        </Accordion.Item>;
+      })}
+    </Accordion>
+  </Box>;
 }
 
 function SnapshotChange({ snapshots, currency }: { snapshots: Snapshot[]; currency: string }) {

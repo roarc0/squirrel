@@ -24,7 +24,7 @@ export function Statement({ period: p, currency, names, reviewed }: {
       Investments went from {amount('Opening value', p.initial, p.opening)} to {amount('Closing value', p.final, p.closing)}.
       {' '}Value change {amount('Value change', p.change, valuations)}.
       {' '}Net {p.net < 0 ? 'withdrawals' : 'contributions'} {amount('Net invested flow', Math.abs(p.net), transfers)}.
-      {reviewed && <> After removing those flows, the change was {amount('Change after flows', p.change - p.net, [...valuations, ...transfers])}.</>}
+      {reviewed && <> After removing those flows, the change was {amount('Change after flows', p.afterFlows, [...valuations, ...transfers])}.</>}
     </Text>
     <SimpleGrid cols={{base:2,sm:4}} spacing="xs">
       {steps.slice(2).map(s => <div key={s.label}>
