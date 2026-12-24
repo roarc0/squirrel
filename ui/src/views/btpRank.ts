@@ -27,6 +27,13 @@ export function annualCoupon(b: BtpBond) {
   return b.coupon > 0 || b.bond_type === 'ZeroCoupon' ? b.coupon : undefined;
 }
 
+export function couponLabel(b: BtpBond) {
+  if (b.bond_type === 'Valore Insieme') return 'At maturity';
+  const rate = annualCoupon(b);
+  if (rate == null) return '—';
+  return b.bond_type === 'Inflation' || b.bond_type === 'Italia' ? `${rate}% real` : `${rate}%`;
+}
+
 export function priceLabel(b: BtpBond) {
   return b.price > 0 ? b.price.toFixed(3).replace(/0$/, '') : '—';
 }

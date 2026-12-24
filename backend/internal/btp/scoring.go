@@ -181,7 +181,7 @@ func scoreL(b *BTP) float64 {
 		score -= 1.5
 	case BondTypeInflation:
 		score -= 1.0
-	case BondTypeFutura, BondTypeValore, BondTypeItalia:
+	case BondTypeFutura, BondTypeValore, BondTypeInsieme, BondTypePiu, BondTypeItalia:
 		score -= 0.5
 	}
 	return math.Min(10.0, math.Max(0.0, score))

@@ -1502,7 +1502,8 @@ test('BTP Rank filters and drags locally, refreshes details and preserves the pr
   await page.route('**/v1.BtpService/ListBtps', route => {
     lists++;
     return route.fulfill({ json: { lastUpdated: stamp, btps: [bond,
-      { ...bond, name: 'BTP Longer', isin: 'IT0000000002', durationMod: 10, ytmNet: 4, isStarred: true },
+      { ...bond, name: 'BTP Longer', isin: 'IT0000000002', durationMod: 10, ytmNet: 4, isStarred: true,
+        bondType: 'Valore Insieme', coupon: 0, analyticsNote: 'One coupon at maturity. Estimated settlement 12 May 2028.' },
       { ...bond, name: 'BTP Italia', isin: 'IT0000000003', analyticsAvailable: false },
     ] } });
   });
@@ -1519,7 +1520,10 @@ test('BTP Rank filters and drags locally, refreshes details and preserves the pr
   await page.mouse.down();
   await page.mouse.move(380, rect.y + rect.height / 2, { steps: 6 });
   await page.mouse.up();
-  await page.getByRole('button', { name: /1 BTP Longer/ }).waitFor();
+  await page.getByRole('button', { name: /1 BTP Longer/ }).click();
+  await page.getByRole('dialog').getByText(/One coupon at maturity/).waitFor();
+  await page.getByRole('dialog').getByText('At maturity', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
   const chart = page.getByRole('img', {name: /Net yield by modified duration/});
   await chart.click();
   assert.equal(await slider.getAttribute('aria-valuenow'), '5');

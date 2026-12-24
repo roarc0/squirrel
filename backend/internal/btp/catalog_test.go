@@ -65,7 +65,7 @@ func TestRefreshCatalog(t *testing.T) {
 	}
 	defer db.Close()
 	s := NewService(db.DB(), true, "owner")
-	rows := listing(21, "Btp Fx 2.5%", "93", "0,125") + listing(22, "Btp Piu'", "100", "0,65") + listing(23, "Btp Strip", "72", "")
+	rows := listing(21, "Btp Fx 2.5%", "93", "1,25") + listing(22, "Btp Piu'", "100", "0,65") + listing(23, "Btp Strip", "72", "")
 	s.scraper = catalog(t, rows, prices)
 	owner := auth.WithUser(t.Context(), auth.User{GoogleID: "owner"})
 	other := auth.WithUser(t.Context(), auth.User{GoogleID: "other"})
@@ -98,7 +98,7 @@ func TestRefreshCatalog(t *testing.T) {
 	}
 	bonds := list(owner)
 	fixed := bonds["IT0000000021"]
-	if !fixed.IsStarred || fixed.Coupon != 2.5 || fixed.GetPeriodCoupon() != 0.125 || fixed.Price != 93.125 || fixed.SnapshotAt != "2026-01-02T17:00:00Z" || fixed.SnapshotAt == fixed.ScrapedAt || !fixed.AnalyticsAvailable {
+	if !fixed.IsStarred || fixed.Coupon != 2.5 || fixed.GetPeriodCoupon() != 1.25 || fixed.Price != 93.125 || fixed.SnapshotAt != "2026-01-02T17:00:00Z" || fixed.SnapshotAt == fixed.ScrapedAt || !fixed.AnalyticsAvailable {
 		t.Fatal("wrong fixed coupon or snapshot")
 	}
 	if b := bonds["IT0000000022"]; b.BondType != "Più" || b.AnalyticsAvailable {
@@ -154,6 +154,18 @@ func TestLiveCatalog(t *testing.T) {
 	kinds := map[BondType]int{}
 	for _, b := range bonds {
 		kinds[b.BondType]++
+		switch b.BondType {
+		case BondTypeOther:
+			t.Errorf("unrecognized MOT issue %s", b.ISIN)
+		case BondTypeInflation, BondTypeItalia, BondTypeFloating:
+			if b.AnalyticsAvailable {
+				t.Errorf("modeled uncertain payments for %s", b.ISIN)
+			}
+		default:
+			if b.SnapshotAt != "" && b.MaturityYears > 0 && !b.AnalyticsAvailable {
+				t.Errorf("check payment terms for %s", b.ISIN)
+			}
+		}
 		if b.Price > 0 {
 			priced++
 		}

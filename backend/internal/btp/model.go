@@ -3,6 +3,7 @@ package btp
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -10,9 +11,11 @@ import (
 type BondType string
 
 const (
+	BondTypeOther      BondType = "Other"
 	BondTypeFixed      BondType = "Fixed"
 	BondTypePiu        BondType = "Più"
 	BondTypeFutura     BondType = "Futura"
+	BondTypeInsieme    BondType = "Valore Insieme"
 	BondTypeValore     BondType = "Valore"
 	BondTypeItalia     BondType = "Italia"
 	BondTypeZeroCoupon BondType = "ZeroCoupon"
@@ -20,23 +23,18 @@ const (
 	BondTypeFloating   BondType = "Floating"
 )
 
+// Accept the known MOT name formats only. A number or a missing coupon
+// alone cannot identify the cash flows of a new issue.
+const maturitySuffix = `(?: ?[A-Z]{2,3}[0-9]{2}(?: ?EUR)?| [0-9]{2}/[0-9]{2}/[0-9]{4})?$`
+
+var fixedName = regexp.MustCompile(`^BTP(?:(?: ?GREEN)?(?: (?:TF|FX))? |-[0-9]{1,2}[A-Z]{2}[0-9]{2} )` +
+	couponRegex.String() + maturitySuffix)
+var zeroName = regexp.MustCompile(`^(?:CTZ|BTP(?:STRIPITAL ZC| (?:HYBRID )?(?:(?:CPN|COUPON) )?STRIP(?: ZC)?| ZC| ZERO(?: COUPON)?| STR))` + maturitySuffix)
+
 func DetectBondType(name string, coupon float64) BondType {
-	kind := namedBondType(name)
-	if kind == BondTypeFixed && coupon == 0 {
-		return BondTypeZeroCoupon
-	}
-	return kind
-}
+	upper := strings.ToUpper(strings.TrimSpace(name))
 
-func namedBondType(name string) BondType {
-	upper := strings.ToUpper(name)
-
-	if strings.Contains(upper, "ZERO") ||
-		strings.Contains(upper, " ZC") ||
-		strings.Contains(upper, "CTZ") ||
-		strings.Contains(upper, "STRIP") ||
-		strings.Contains(upper, "STR ") ||
-		strings.HasSuffix(upper, " STR") {
+	if zeroName.MatchString(upper) {
 		return BondTypeZeroCoupon
 	}
 
@@ -51,11 +49,14 @@ func namedBondType(name string) BondType {
 		return BondTypeFutura
 	}
 
+	if strings.Contains(upper, "VALORE INSIEME") {
+		return BondTypeInsieme
+	}
 	if strings.Contains(upper, "VALORE") {
 		return BondTypeValore
 	}
 
-	if strings.Contains(upper, "BTP€I") ||
+	if strings.HasPrefix(upper, "BTP I ") || strings.Contains(upper, "BTP €I") || strings.Contains(upper, "BTP€I") ||
 		strings.Contains(upper, "BTPEI") ||
 		strings.Contains(upper, "BTPI") ||
 		strings.Contains(upper, "€I ") ||
@@ -65,13 +66,23 @@ func namedBondType(name string) BondType {
 		return BondTypeInflation
 	}
 
-	if strings.Contains(upper, "CCT") ||
+	if strings.HasPrefix(upper, "BTP TV ") || strings.Contains(upper, "CCT") ||
 		strings.Contains(upper, "VARIABILE") ||
 		strings.Contains(upper, "FLOATING") {
 		return BondTypeFloating
 	}
 
-	return BondTypeFixed
+	if match := fixedName.FindStringSubmatch(upper); match != nil {
+		rate, err := number(match[1])
+		if err != nil || rate != coupon {
+			return BondTypeOther
+		}
+		if rate == 0 {
+			return BondTypeZeroCoupon
+		}
+		return BondTypeFixed
+	}
+	return BondTypeOther
 }
 
 type BTP struct {
@@ -110,16 +121,21 @@ type ScoringConfig struct {
 }
 
 func (b *BTP) calculateAtSnapshot(taxRate float64, now time.Time) {
+	// Older caches may have defaulted an unknown issue to fixed or zero.
+	if b.Name != "" {
+		b.BondType = DetectBondType(b.Name, b.Coupon)
+	}
 	observed, err := time.Parse(time.RFC3339, b.SnapshotAt)
 	if err != nil || observed.After(now.Add(5*time.Minute)) {
-		b.calculateMetrics(taxRate, now, false)
+		b.calculateMetrics(taxRate, marketDate(now), false)
 		return
 	}
 	expiry, _ := time.Parse("02/01/2006", b.ExpiryDate)
-	if !expiry.After(now) {
-		observed = now
+	settlement := settlementDate(marketDate(observed))
+	if !expiry.After(marketDate(now)) {
+		settlement = marketDate(now)
 	}
-	b.CalculateMetrics(taxRate, observed)
+	b.CalculateMetrics(taxRate, settlement)
 }
 
 func (b *BTP) CalculateMetrics(taxRate float64, referenceTime time.Time) {
@@ -135,12 +151,13 @@ func (b *BTP) calculateMetrics(taxRate float64, referenceTime time.Time, dated b
 		referenceTime = time.Now()
 	}
 
+	referenceTime = time.Date(referenceTime.Year(), referenceTime.Month(), referenceTime.Day(), 0, 0, 0, 0, time.UTC)
 	// Clear derived values even when recalculating records from an older cache.
 	b.MaturityYears, b.DurationMac, b.DurationMod, b.RateHikeImpact = 0, 0, 0, 0
 	b.SimpleYieldNet, b.SimpleYieldGross, b.YTMGross, b.YTMNet = 0, 0, 0, 0
 	b.TotalReturnNet, b.TotalReturnGross, b.Score = 0, 0, 0
 	b.TierRank, b.AnalyticsAvailable, b.IsTraded = "N/A", false, false
-	b.AnalyticsNote = "Analytics unavailable: the quote is invalid or the bond has matured."
+	b.AnalyticsNote = "Analytics unavailable: invalid quote or maturity on or before settlement."
 	expiry, err := time.Parse("02/01/2006", b.ExpiryDate)
 	if err != nil || !expiry.After(referenceTime) {
 		return
@@ -158,39 +175,21 @@ func (b *BTP) calculateMetrics(taxRate float64, referenceTime time.Time, dated b
 	if taxRate < 0 || taxRate > 1 || math.IsNaN(taxRate) || b.Coupon < 0 || math.IsNaN(b.Coupon) || math.IsInf(b.Coupon, 0) {
 		return
 	}
-	b.AnalyticsNote = "This bond needs its issue-specific step-up, indexation or floating-rate schedule. A fixed-coupon yield would be misleading."
-	if b.BondType != BondTypeFixed && b.BondType != BondTypeZeroCoupon {
+	flows, accrued, note := b.payments(referenceTime, expiry)
+	b.AnalyticsNote = note
+	if len(flows) == 0 {
 		return
 	}
-	if b.BondType == BondTypeZeroCoupon && b.Coupon != 0 {
-		return
-	}
-
-	// Estimate regular fixed coupons from maturity, retaining fractional time to
-	// the next payment. Quote-date valuation excludes settlement lag and fees.
-	var dates []time.Time
-	accrued := 0.0
-	if b.Coupon > 0 {
-		for months := 0; ; months += 6 {
-			month := time.Date(expiry.Year(), expiry.Month()-time.Month(months), 1, 0, 0, 0, 0, time.UTC)
-			day := min(expiry.Day(), month.AddDate(0, 1, -1).Day())
-			date := time.Date(month.Year(), month.Month(), day, 0, 0, 0, 0, time.UTC)
-			if !date.After(referenceTime) {
-				next := dates[len(dates)-1]
-				accrued = b.Coupon / 2 * referenceTime.Sub(date).Hours() / next.Sub(date).Hours()
-				break
-			}
-			dates = append(dates, date)
-		}
-	} else {
-		dates = []time.Time{expiry}
+	var interest float64
+	for _, flow := range flows {
+		interest += flow.coupon
 	}
 	grossCost, netCost := b.Price+accrued, b.Price+accrued*(1-taxRate)
 	netRedemption := 100 - math.Max(0, 100-b.Price)*taxRate
-	presentValue := func(yield, coupon, redemption float64) (pv, weighted float64) {
-		for i, date := range dates {
-			years := date.Sub(referenceTime).Hours() / (24 * 365.25)
-			amount := coupon
+	presentValue := func(yield, retained, redemption float64) (pv, weighted float64) {
+		for i, flow := range flows {
+			years := flow.date.Sub(referenceTime).Hours() / (24 * 365.25)
+			amount := flow.coupon * retained
 			if i == 0 {
 				amount += redemption
 			}
@@ -200,14 +199,14 @@ func (b *BTP) calculateMetrics(taxRate float64, referenceTime time.Time, dated b
 		}
 		return
 	}
-	solve := func(cost, coupon, redemption float64) float64 {
+	solve := func(cost, retained, redemption float64) float64 {
 		lo, hi := -0.999999, 1.0
-		for pv, _ := presentValue(hi, coupon, redemption); pv > cost && hi < 1e12; pv, _ = presentValue(hi, coupon, redemption) {
+		for pv, _ := presentValue(hi, retained, redemption); pv > cost && hi < 1e12; pv, _ = presentValue(hi, retained, redemption) {
 			hi *= 2
 		}
 		for range 100 {
 			mid := (lo + hi) / 2
-			pv, _ := presentValue(mid, coupon, redemption)
+			pv, _ := presentValue(mid, retained, redemption)
 			if pv > cost {
 				lo = mid
 			} else {
@@ -216,22 +215,21 @@ func (b *BTP) calculateMetrics(taxRate float64, referenceTime time.Time, dated b
 		}
 		return (lo + hi) / 2
 	}
-	grossYield := solve(grossCost, b.Coupon/2, 100)
-	netYield := solve(netCost, b.Coupon/2*(1-taxRate), netRedemption)
-	pv, weighted := presentValue(grossYield, b.Coupon/2, 100)
+	grossYield := solve(grossCost, 1, 100)
+	netYield := solve(netCost, 1-taxRate, netRedemption)
+	pv, weighted := presentValue(grossYield, 1, 100)
 	b.AnalyticsAvailable = true
-	b.AnalyticsNote = fmt.Sprintf("Estimate at the snapshot date, regular semiannual coupons inferred from maturity, estimated accrued interest, redemption at 100, annual effective yield (ACT/365.25), %.2f%% tax. Excludes fees, settlement lag, irregular coupons and tax credits.", taxRate*100)
-	if b.Coupon == 0 {
-		b.AnalyticsNote = fmt.Sprintf("Zero-coupon estimate at the snapshot date, redemption at 100, annual effective yield (ACT/365.25), %.2f%% tax, excludes fees and settlement lag.", taxRate*100)
-	}
+	b.AnalyticsNote = note + fmt.Sprintf(" Estimated settlement %s. Gross accrued interest €%.4f per €100 face value. Redemption at par. Annual effective yield (ACT/365.25) with %.2f%% tax on coupons and positive gains. Excludes fees, tax credits and original subscriber benefits.", referenceTime.Format("02 Jan 2006"), accrued, taxRate*100)
 	b.YTMGross, b.YTMNet = sanitizeFloatValue(grossYield*100, 2), sanitizeFloatValue(netYield*100, 2)
 	b.DurationMac = sanitizeFloatValue(weighted/pv, 2)
 	b.DurationMod = sanitizeFloatValue(weighted/pv/(1+grossYield), 2)
 	b.RateHikeImpact = sanitizeFloatValue(-weighted/pv/(1+grossYield), 1)
-	b.TotalReturnGross = sanitizeFloatValue(((100+float64(len(dates))*b.Coupon/2)/grossCost-1)*100, 2)
-	b.TotalReturnNet = sanitizeFloatValue(((netRedemption+float64(len(dates))*b.Coupon/2*(1-taxRate))/netCost-1)*100, 2)
-	b.SimpleYieldGross = sanitizeFloatValue(b.TotalReturnGross/b.MaturityYears, 2)
-	b.SimpleYieldNet = sanitizeFloatValue(b.TotalReturnNet/b.MaturityYears, 2)
+	grossReturn := ((100+interest)/grossCost - 1) * 100
+	netReturn := ((netRedemption+interest*(1-taxRate))/netCost - 1) * 100
+	b.TotalReturnGross = sanitizeFloatValue(grossReturn, 2)
+	b.TotalReturnNet = sanitizeFloatValue(netReturn, 2)
+	b.SimpleYieldGross = sanitizeFloatValue(grossReturn/b.MaturityYears, 2)
+	b.SimpleYieldNet = sanitizeFloatValue(netReturn/b.MaturityYears, 2)
 }
 
 func sanitizeFloatValue(val float64, decimals int) float64 {

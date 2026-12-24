@@ -1,6 +1,6 @@
 import { Alert, Anchor, Modal, SimpleGrid, Stack, Text } from '@mantine/core';
 import type { BtpBond } from '../api';
-import { annualCoupon, priceLabel, ranked, timestamp } from './btpRank';
+import { couponLabel, priceLabel, ranked, timestamp } from './btpRank';
 
 export function BtpDetailModal({ btp, onClose }: { btp: BtpBond | null; onClose: () => void }) {
   if (!btp) return null;
@@ -8,8 +8,8 @@ export function BtpDetailModal({ btp, onClose }: { btp: BtpBond | null; onClose:
   const facts = [
     ['Price per €100 face value', priceLabel(btp)],
     ['Maturity', btp.expiry_date],
-    ['Annual coupon', annualCoupon(btp) == null ? '—' : `${btp.coupon}%`],
-    ['MOT coupon per payment', btp.period_coupon == null ? '—' : `${btp.period_coupon}%`],
+    ['Current coupon', couponLabel(btp)],
+    ['MOT period coupon', btp.period_coupon == null ? '—' : `${btp.period_coupon}%`],
   ];
   if (btp.analytics_available) facts.push(
     ['Net annual yield', percent(btp.ytm_net)], ['Gross annual yield', percent(btp.ytm_gross)],
