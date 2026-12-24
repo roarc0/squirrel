@@ -26,7 +26,7 @@ import {
 import { InstrumentModal } from '../components/InstrumentModal';
 import { CompareModal } from '../components/CompareModal';
 import { Empty } from '../components/Empty';
-import { DataTable, TableAction, type SortDirection } from '../components/DataTable';
+import { DataTable, TableAction } from '../components/DataTable';
 import { pageBounds } from '../utils/visual';
 import { useConfirmDelete } from '../components/ConfirmDeleteModal';
 import { useProfile, setInstrumentStarredInProfile } from '../hooks/useProfile';
@@ -48,7 +48,10 @@ export function InstrumentFinderView({
   instruments,
   reload,
   onOpenDetail,
+  selectedCompareISINs, setSelectedCompareISINs,
 }: {
+  selectedCompareISINs: string[];
+  setSelectedCompareISINs: React.Dispatch<React.SetStateAction<string[]>>;
   instruments: Instrument[];
   reload: (opts?: { refreshInstruments?: boolean }) => Promise<void>;
   onOpenDetail: (isin: string) => void;
@@ -63,27 +66,20 @@ export function InstrumentFinderView({
   const [starVersion, setStarVersion] = useState(0);
 
   const [finder, setFinder] = useQueryParam('finder', 'all');
-  const [similarity, setSimilarity] = useState(() =>
-    (new URLSearchParams(window.location.search).get('similarity') ?? '').toUpperCase(),
-  );
+  const [rawSimilarity, setSimilarity] = useQueryParam('similarity');
+  const similarity = rawSimilarity.toUpperCase();
   const discovering = !similarity && finder === 'discover';
   const [alternatives, setAlternatives] = useState<InstrumentAlternative[]>([]);
   const [loadingAlternatives, setLoadingAlternatives] = useState(false);
 
   const [page, setPage] = useQueryParamInt('page', 1);
   const [pageSize, setPageSize] = useQueryParamInt('pageSize', 50);
-  const [localSortKey, setLocalSortKey] = useState<string>('');
-  const [localSortDir, setLocalSortDir] = useState<SortDirection>('asc');
+  const [sort, setSort] = useQueryParam('fundSort');
+  const localSortDir = sort.startsWith('-') ? 'desc' : 'asc';
+  const localSortKey = sort.replace(/^-/, '');
 
   const setSimilarityFilter = (isin = '') => {
-    const params = new URLSearchParams(window.location.search);
-    if (isin) params.set('similarity', isin);
-    else params.delete('similarity');
-    window.history.pushState(
-      null,
-      '',
-      `${window.location.pathname}${params.size ? `?${params}` : ''}${window.location.hash}`,
-    );
+    window.history.pushState(null, '', location.href);
     setSimilarity(isin);
     setPage(1);
   };
@@ -172,7 +168,6 @@ export function InstrumentFinderView({
   const bounds = pageBounds(sortedRows.length, page, pageSize);
   const visibleRows = sortedRows.slice(bounds.start, bounds.end);
 
-  const [selectedCompareISINs, setSelectedCompareISINs] = useState<string[]>([]);
   const [compareModalOpened, setCompareModalOpened] = useState(false);
   const selectedCompareInstruments = instruments.filter((i) => selectedCompareISINs.includes(i.isin));
 
@@ -373,8 +368,7 @@ export function InstrumentFinderView({
               sort={localSortKey}
               direction={localSortDir}
               onSort={(key, direction) => {
-                setLocalSortKey(key);
-                setLocalSortDir(direction);
+                setSort(direction === 'desc' ? '-'+key : key);
               }}
               toolbar={
                 <FinderToolbar

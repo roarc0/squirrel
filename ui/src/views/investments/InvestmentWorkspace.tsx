@@ -1,4 +1,4 @@
-import { lazy, useEffect, useMemo, type ComponentProps } from 'react';
+import { lazy, useMemo, type ComponentProps } from 'react';
 import { Group, MultiSelect, NativeSelect } from '@mantine/core';
 import type { Account, Holding } from '../../api';
 import { SubnavTabs } from '../../components/SubnavTabs';
@@ -24,16 +24,6 @@ export default function InvestmentWorkspace({
 }: Props) {
   const [ids, setIDs] = useQueryParamArray('accounts');
   const [currency, setCurrency] = useQueryParam('currency');
-  // The workspace stays mounted when Back/Forward changes the investment tab.
-  useEffect(() => {
-    const restoreFilters = () => {
-      const params = new URLSearchParams(window.location.search);
-      setIDs(params.get('accounts')?.split(',').filter(Boolean) ?? []);
-      setCurrency(params.get('currency') ?? '');
-    };
-    window.addEventListener('popstate', restoreFilters);
-    return () => window.removeEventListener('popstate', restoreFilters);
-  }, [setIDs, setCurrency]);
   const scope = useMemo(() => investmentScope(accounts, holdings, ids, currency), [accounts, holdings, ids, currency]);
   const shared = { accounts: scope.accounts, holdings: scope.holdings, instruments: props.instruments, reload: props.reload };
 

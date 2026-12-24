@@ -52,12 +52,14 @@ function AnalysisSection({ title, children }: { title: string; children: React.R
 
 export function BacktestView({
   initialDraft,
+  onReset,
   accounts,
   holdings,
   instruments,
   reload,
 }: {
   initialDraft?: string;
+  onReset: () => void;
   accounts: Account[];
   holdings: Holding[];
   instruments: Instrument[];
@@ -110,7 +112,13 @@ export function BacktestView({
   const [compareId, setCompareId] = useState<string | null>(null);
   const [runInputs, setRunInputs] = useState('');
   const controller = useRef<AbortController | null>(null);
-  useEffect(() => () => controller.current?.abort(), []);
+  useEffect(() => {
+    // Mantine pauses this panel on navigation. Cancel work but retain the draft.
+    setBusy(false);
+    setRefreshing(false);
+    setRunInputs('');
+    return () => controller.current?.abort();
+  }, []);
   useEffect(() => {
     // ETF history can be refreshed in another browser tab while this result stays mounted.
     const recheck = () => {
@@ -427,6 +435,7 @@ export function BacktestView({
                     />
                   </SimpleGrid>
                   <Divider />
+                  <Button size="xs" variant="default" disabled={busy || refreshing} onClick={onReset}>Reset draft from saved PACs</Button>
                   <RefreshBacktestData
                     isins={refreshIsins}
                     disabled={busy}
@@ -457,7 +466,7 @@ export function BacktestView({
               </Button>
             ) : (
               <Text size="xs" c="dimmed">
-                Your saved allocations stay unchanged.
+                Drafts stay in this tab until reload. Saved allocations stay unchanged.
               </Text>
             )}
             <Button

@@ -1786,3 +1786,75 @@ test('Finder keeps names pinned, clears limits and retries only failed imports',
   assert.deepEqual(imports,[[a.isin,b.isin],[b.isin]]);
   assert.deepEqual(errors,[]);
 });
+
+test('Browser history restores Finder scroll, order and comparisons and keeps temporary Backtest inputs', async t=>{
+  const {page,open,errors} = await portfolioOnPhone(t);
+  const instruments=Array.from({length:44},(_,i)=>({
+    id:String(i+1),isin:'IE'+String(101+i).padStart(10,'0'),name:'Example Fund '+(101+i),
+    instrumentType:'etf',assetClass:'equity',ucits:true,dataStatus:'enriched',terBps:'20',
+  }));
+  await page.route('**/v1.InstrumentService/ListInstruments',route=>route.fulfill({json:{instruments}}));
+  await page.route('**/v1.InstrumentService/GetInstrument*',route=>route.fulfill({json:{}}));
+  await open('/instruments','Instrument finder');
+  await page.setViewportSize({width:1366,height:780});
+  const header = page.getByRole('columnheader',{name:/^name$/i});
+  await header.getByRole('button').click();
+  await header.getByRole('button').click();
+  const checkbox=page.getByRole('checkbox',{name:'Select '+instruments[0].isin+' for comparison'});
+  await checkbox.check();
+  const fund=page.getByRole('button',{name:'Example Fund 101',exact:true});
+  await fund.scrollIntoViewIfNeeded();
+  await page.waitForFunction(()=>window.scrollY>100);
+  const y=await page.evaluate(()=>window.scrollY);
+  await fund.click();
+  const back=page.getByRole('button',{name:'Back to finder'});
+  await back.waitFor();
+  await page.goBack();
+  await fund.waitFor();
+  assert.equal(await header.getAttribute('aria-sort'),'descending');
+  assert.ok(await checkbox.isChecked());
+  await page.waitForFunction(top=>Math.abs(window.scrollY-top)<4,y);
+  await page.goForward();
+  await back.click();
+  await fund.waitFor();
+  assert.ok(await checkbox.isChecked());
+  await page.goto(new URL('/backtest',page.url()).href);
+  await page.getByText('Compare strategies',{exact:true}).click();
+  const budget=page.getByLabel('Monthly deposit (€)');
+  await budget.fill('876.54');
+  await page.locator('.app-sidebar a[href="/overview"]').first().click();
+  await page.locator('.overview').waitFor();
+  await page.goBack();
+  await budget.waitFor();
+  assert.equal(await budget.inputValue(),'876.54');
+  assert.doesNotMatch(page.url(),/876/);
+  await page.reload();
+  await page.getByText('Compare strategies',{exact:true}).click();
+  assert.notEqual(await budget.inputValue(),'876.54');
+  assert.deepEqual(errors,[]);
+});
+
+test('Switching users clears the in-memory Backtest draft', async t=>{
+  const {page,origin,errors}=await portfolioOnPhone(t);
+  await page.setViewportSize({width:1366,height:840});
+  const users=['first','second'].map(id=>({email:id+'@example.invalid',google_id:id,token:'fixture-'+id}));
+  await page.addInitScript(sessions=>{
+    localStorage.setItem('squirrel.auth.sessions',JSON.stringify(sessions));
+    localStorage.setItem('squirrel.auth.token',sessions[0].token);
+  },users);
+  await page.route('**/auth/me',route=>{
+    const user=users.find(u=>'Bearer '+u.token===route.request().headers().authorization);
+    return route.fulfill({json:{google_id:user.google_id,email:user.email}});
+  });
+  await page.goto(origin+'/backtest');
+  const compare=page.getByText('Compare strategies',{exact:true});
+  await compare.click();
+  const budget=page.getByLabel('Monthly deposit (€)');
+  await budget.fill('123.45');
+  await page.locator('.sidebar-user-card').click();
+  await page.getByRole('menuitem',{name:users[1].email}).click();
+  await page.locator('.sidebar-user-card').getByText(users[1].email).waitFor();
+  await compare.click();
+  assert.equal(await budget.inputValue(),'300');
+  assert.deepEqual(errors,[]);
+});

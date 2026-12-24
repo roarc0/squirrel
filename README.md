@@ -187,7 +187,7 @@ The bank projection applies each account's marginal interest tiers, then subtrac
 
 Open **Tools → Backtest**. **My portfolio** replays one or more EUR monthly PACs together or runs a custom allocation. Initial capital is split across accounts according to their monthly budgets, or equally if all budgets are zero.
 
-**Compare strategies** gives two or three alternatives the same opening amount, monthly deposit, dates and rebalancing schedule. Start with a PAC, search for a single ETF, or choose **Compare in Backtest** in Sandbox. Pick target weights or recurring PAC shares and match any unresolved investments to the catalog. Changes in Backtest last until you leave the page. Saved PACs and drafts stay unchanged.
+**Compare strategies** gives two or three alternatives the same opening amount, monthly deposit, dates and rebalancing schedule. Start with a PAC, search for a single ETF, or choose **Compare in Backtest** in Sandbox. Pick target weights or recurring PAC shares and match any unresolved investments to the catalog. Backtest keeps edits when you switch sections in the same tab. Reloading, switching users or opening a new Sandbox comparison clears the temporary run. **Advanced assumptions → Reset draft from saved PACs** starts fresh. Saved PACs and drafts stay unchanged.
 
 The chart shows balances with deposits, time-weighted returns, drawdowns or **Lead vs A**. Lead is relative growth. If B grew to 1.20 and A to 1.10, B leads by 1.20 / 1.10 − 1, or 9.09%. Open the individual analyses for investor XIRR, risk metrics, calendar heatmaps, rolling returns, drawdowns, holding-period outcomes and instrument correlations.
 

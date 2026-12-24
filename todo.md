@@ -54,7 +54,7 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] **Development checks.** Test desktop and phone layouts, accessibility, unused modules, cycles and initial JS size. Capture a screenshot and trace on browser failures. Document the verification loop. Checks cover geometry and named controls. Static import cycles, unreachable runtime files and initial JS over 240 KB gzip fail the build.
 - [x] **Charts.** Share pointer, touch, keyboard, tooltip and crosshair behavior across Overview, Investments, Backtest, Instrument Detail and Market Context. Align axes and colors, add drag zoom and double-click reset.
 - [x] **Instrument Finder.** Compact toolbar, advanced filters, dense table with a pinned identity column. Isolate catalog matching, import and sync. Generate repeated filters from one definition.
-- [ ] **Navigation.** Restore list scroll, sort, selection and draft backtests on return. Respect Back and Forward. Keep temporary state in memory and isolate users.
+- [x] **Navigation.** Restore list scroll, sort, selection and draft backtests on return. Respect Back and Forward. Keep temporary state in memory and isolate users.
 - [ ] **Startup.** Measure cold Overview, remove unrelated blocking requests, load secondary data on demand and prefetch likely destinations. Compare the same cold-load scenario after changes.
 
 ## Next decisions

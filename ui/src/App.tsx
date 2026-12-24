@@ -29,6 +29,7 @@ import {
   type Summary,
   type TaxRate,
 } from './api';
+import { ScrollPosition } from './components/ScrollPosition';
 import { AppSkeleton, InitialSkeleton } from './components/AppSkeleton';
 import { OpenResource, Resources } from './components/resources/Resources';
 import { useQueryParam } from './hooks/useQueryParam';
@@ -109,6 +110,9 @@ export default function App() {
     } catch (cause) {
       if (request !== loadId.current) return;
       if (isUnauthenticatedError(cause)) {
+        setData(undefined);
+        setPickedFunds([]);
+        setBacktest(undefined);
         setNeedsLogin(true);
         return;
       }
@@ -134,6 +138,7 @@ export default function App() {
     if (!activateSession(googleID)) return;
     loadId.current++;
     dataRef.current = undefined;
+    resetWorkspace();
     resetProfile();
     setCurrentUser(null);
     setData(undefined);
@@ -154,6 +159,7 @@ export default function App() {
     if (!currentUser) clearToken();
     loadId.current++;
     dataRef.current = undefined;
+    resetWorkspace();
     resetProfile();
     setSignedInUsers(remaining);
     setCurrentUser(null);
@@ -193,8 +199,15 @@ export default function App() {
 
   const [route, setRoute] = useState(locationRoute);
   const activeTab = route.section;
-  const [comparisonDraft, setComparisonDraft] = useState<string>();
-  useEffect(() => { if (activeTab !== 'backtest') setComparisonDraft(undefined); }, [activeTab]);
+  const [pickedFunds, setPickedFunds] = useState<string[]>([]);
+  const [backtest, setBacktest] = useState<{ draft?: string; revision: number }>();
+  useEffect(() => {
+    if (activeTab === 'backtest' && data && !backtest) setBacktest({ revision: 0 });
+  }, [activeTab, data, backtest]);
+  const resetWorkspace = () => {
+    setPickedFunds([]);
+    setBacktest(undefined);
+  };
 
   const handleSidebarNavigate = (val: string | null) => {
     const next = parseRoute(val || 'overview');
@@ -226,7 +239,6 @@ export default function App() {
   useEffect(() => {
     const handlePopState = () => {
       setRoute(locationRoute());
-      setResource(new URLSearchParams(window.location.search).get('resource') ?? '');
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -427,11 +439,14 @@ export default function App() {
             <Tabs.Panel value="accounts" className="tab-content">
               <AccountsView onUpdateCash={() => setUpdateMode('cash')} accounts={data.accounts} rates={data.rates} taxRates={data.taxRates} reload={load} />
             </Tabs.Panel>
-            <Tabs.Panel value="backtest" className="tab-content">
-              <BacktestView initialDraft={comparisonDraft} accounts={data.accounts} holdings={data.holdings} instruments={data.instruments} reload={load} />
+            <Tabs.Panel value="backtest" className="tab-content" keepMounted>
+              {(activeTab === 'backtest' || backtest) && <BacktestView
+                key={backtest?.revision ?? 0} initialDraft={backtest?.draft}
+                onReset={() => setBacktest(prev => ({ revision: (prev?.revision ?? 0) + 1 }))}
+                accounts={data.accounts} holdings={data.holdings} instruments={data.instruments} reload={load} />}
             </Tabs.Panel>
             <Tabs.Panel value="sandbox" className="tab-content"><SandboxView onCompare={id => {
-              setComparisonDraft(id);
+              setBacktest(prev => ({ draft: id, revision: (prev?.revision ?? 0) + 1 }));
               handleSidebarNavigate('backtest');
             }} /></Tabs.Panel>
             <Tabs.Panel value="investments" className="tab-content">
@@ -461,6 +476,7 @@ export default function App() {
                     reload={load}
                   />
                 : <InstrumentFinderView
+                    selectedCompareISINs={pickedFunds} setSelectedCompareISINs={setPickedFunds}
                     key={currentUser?.google_id || 'guest'}
                     instruments={data.instruments}
                     reload={load}
@@ -495,6 +511,7 @@ export default function App() {
               />
             </Tabs.Panel>
           </Tabs>
+          <ScrollPosition key={currentUser?.google_id || 'guest'} page={activeTab + '/' + (route.subtab ?? '')} />
           </Suspense>
 
           {updateMode && (

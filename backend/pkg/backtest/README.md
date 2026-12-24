@@ -115,8 +115,7 @@ custom portfolio. Each PAC keeps its own monthly budget and allocation weights;
 adding another PAC preserves edits to those already selected. Instrument
 replacement preserves its weight and uses the replacement's real history for
 the whole simulation. Draft plans run separately and together through the same
-endpoint, never account/holding update APIs. They are temporary and are not saved
-when leaving the page. Initial capital is split by monthly budgets, or equally
+endpoint, never account/holding update APIs. They stay in memory while navigating in the same tab and clear on reload or user switch. Initial capital is split by monthly budgets, or equally
 when all budgets are zero.
 
 Run deterministic calculation and boundary tests with:
