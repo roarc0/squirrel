@@ -2,7 +2,7 @@ import type { PointerEvent } from 'react';
 import { Badge, Box, Button, Group, Paper, SegmentedControl, SimpleGrid, Slider, Stack, Switch, Text, UnstyledButton } from '@mantine/core';
 import { IconChevronRight } from '@tabler/icons-react';
 import type { BtpBond } from '../api';
-import { position, priceLabel, type Target } from './btpRank';
+import { position, priceLabel, withinTarget, type Target } from './btpRank';
 
 export function BtpTimeline({ bonds, matches, target, onChange, onOpen, max, limit, onLimitChange, stale }: {
   bonds: BtpBond[]; matches: BtpBond[]; target: Target; onChange: (target: Target) => void;
@@ -61,11 +61,12 @@ export function BtpTimeline({ bonds, matches, target, onChange, onOpen, max, lim
               <Box pos="absolute" h="100%" left={`${x(value)}%`} style={{ borderLeft: '2px solid var(--mantine-color-teal-6)' }} />
               {bonds.map(b => {
                 const selected = matches.includes(b);
-                return <span key={b.isin} title={`${b.name} · ${b.ytm_net.toFixed(2)}% · ${label(position(b, axis))}`}
+                const above = limit && !withinTarget(b, target);
+                return <span key={b.isin} title={`${b.name} · ${b.ytm_net.toFixed(2)}% · ${label(position(b, axis))}${above ? ' · Above target' : ''}`}
                   style={{ position: 'absolute', left: `${x(position(b, axis))}%`, bottom: `${100 * (b.ytm_net - low) / (high - low)}%`,
                     transform: 'translate(-50%,50%)', width: selected ? 11 : 7, height: selected ? 11 : 7, borderRadius: '50%',
-                    background: selected ? 'var(--mantine-color-teal-6)' : 'var(--mantine-color-blue-5)',
-                    opacity: selected ? 1 : 0.55, zIndex: selected ? 1 : 0 }} />;
+                    background: above ? 'var(--mantine-color-gray-6)' : selected ? 'var(--mantine-color-teal-6)' : 'var(--mantine-color-blue-5)',
+                    opacity: selected ? 1 : above ? 0.8 : 0.55, zIndex: selected ? 1 : 0 }} />;
               })}
             </Box>
             <Slider color="teal" mt="xs" mb={24} thumbSize={22} thumbLabel={`Target ${measure}`}
@@ -76,8 +77,14 @@ export function BtpTimeline({ bonds, matches, target, onChange, onOpen, max, lim
                 return { value: n, label: calendar ? String(n) : `${n}y` };
               })} />
           </Box>
-          <Switch size="sm" label="Hide bonds above target" checked={limit}
-            onChange={event => onLimitChange(event.currentTarget.checked)} />
+          <Group justify="space-between" gap="xs">
+            <Switch size="sm" label="Hide bonds above target" checked={limit}
+              onChange={event => onLimitChange(event.currentTarget.checked)} />
+            {limit && <Group gap={5}>
+              <Box w={7} h={7} bg="gray.6" style={{ borderRadius: '50%' }} />
+              <Text size="xs" c="dimmed">Above target</Text>
+            </Group>}
+          </Group>
           <Text size="xs" c="dimmed">{axis === 'duration'
             ? `If yields rise 1 percentage point, prices near this target could fall about ${value.toFixed(1)}%.`
             : axis === 'years' ? 'Years from estimated settlement until principal is due.'

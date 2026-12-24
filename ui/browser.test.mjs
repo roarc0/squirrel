@@ -1532,8 +1532,17 @@ test('BTP Rank filters and drags locally, refreshes details and preserves the pr
   assert.match(subset, /BTP Short/);
   assert.doesNotMatch(subset, /BTP Longer|BTP Example|2055/);
   const plot = page.getByRole('img', {name: /Net yield by years to maturity/});
+  const longer = plot.locator('span[title^="BTP Longer"]');
+  assert.equal(await plot.locator('span[title]').count(), 3, 'keep later maturities on the chart');
+  assert.equal(await page.getByText('BTP Longer', {exact:true}).count(), 0);
+  const point = () => longer.evaluate(el => [el.style.left, el.style.bottom, getComputedStyle(el).backgroundColor]);
+  const [x, y, muted] = await point();
+  assert.match(await longer.getAttribute('title'), /Above target/);
   await plot.tap();
   assert.equal(await years.getAttribute('aria-valuenow'), '15');
+  const [nextX, nextY, active] = await point();
+  assert.deepEqual([nextX, nextY], [x, y], 'target changes keep the yield scale stable');
+  assert.notEqual(active, muted);
   await limit.tap();
   await page.getByText('Bond catalog · 4').waitFor();
   await page.getByText('Duration', { exact: true }).first().click();
@@ -1563,6 +1572,7 @@ test('BTP Rank filters and drags locally, refreshes details and preserves the pr
   await page.getByText('Bond catalog · 3').waitFor();
   await page.getByText('2 matches', { exact: true }).waitFor();
   await page.getByText('Starred (1)', { exact: true }).click();
+  assert.equal(await page.getByRole('img', {name: /Net yield by maturity year/}).locator('span[title]').count(), 1);
   await page.getByText('Bond catalog · 1').waitFor();
   await page.getByRole('button', { name: 'Remove from starred' }).click();
   await page.getByText('No bonds match these filters.').waitFor();

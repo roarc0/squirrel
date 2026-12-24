@@ -4,7 +4,7 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 
 ## BTP Rank
 
-- [x] Default to years until repayment and [hide bonds above target](README.md#btp-rank) across suggestions, the chart, table and CSV. Keep calendar year and modified duration separate.
+- [x] Default to years until repayment and [hide bonds above target](README.md#btp-rank) in suggestions, the table and CSV. Keep later bonds visible in gray on the yield chart. Keep calendar year and modified duration separate.
 
 - [x] [Check payments and settlement](README.md#btp-rank) across MOT issues. Price verified retail schedules, exclude uncertain nominal flows and show settlement, accrual and tax assumptions.
 

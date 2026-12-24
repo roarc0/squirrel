@@ -149,17 +149,17 @@ export function BtpRankView({ canRefresh }: { canRefresh: boolean }) {
     }
   };
 
-  const filtered = useMemo(() => {
+  const selection = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return btps.filter(b => (!limit || withinTarget(b, target)) &&
-      (!bondType || b.bond_type === bondType) && (viewTab === 'all' || b.is_starred) &&
+    return btps.filter(b => (!bondType || b.bond_type === bondType) && (viewTab === 'all' || b.is_starred) &&
       (!query || b.isin.toLowerCase().includes(query) || b.name.toLowerCase().includes(query)));
-  }, [btps, search, bondType, viewTab, target, limit]);
-  const comparable = filtered.filter(ranked);
+  }, [btps, search, bondType, viewTab]);
+  const comparable = selection.filter(ranked);
+  const filtered = limit ? selection.filter(b => withinTarget(b, target)) : selection;
   const snapshot = btps.find(b => b.snapshot_at)?.snapshot_at ?? '';
   const now = Date.now();
   const stale = !recentSnapshot(snapshot, now);
-  const matches = matchesForTarget(comparable, target, now);
+  const matches = matchesForTarget(filtered, target, now);
   // The slider must keep its full range even when the cutoff hides later bonds.
   const furthest = Math.max(0, ...btps.map(b => position(b, target.axis)).filter(Number.isFinite));
   const maxTarget = target.axis === 'maturity' ? Math.max(new Date().getFullYear() + 10, furthest)
@@ -432,7 +432,7 @@ export function BtpRankView({ canRefresh }: { canRefresh: boolean }) {
           </Group>
           <details style={{ marginBottom: 12 }}>
             <summary style={{ cursor: 'pointer', fontSize: 'var(--mantine-font-size-sm)' }}>How ranking works</summary>
-            <Text size="sm" c="dimmed" mt="xs">Matches are within half a year of the target or in the selected calendar year. With the cutoff on, only values at or below the target qualify. The highest estimated annual net yield at the snapshot price wins. Ties favor the closest match, then ISIN. A dated price, known payments, positive net yield and duration, and more than 0.1 years to maturity are required.</Text>
+            <Text size="sm" c="dimmed" mt="xs">Matches are within half a year of the target or in the selected calendar year. The cutoff hides bonds above target from the table, suggestions and CSV. They stay on the chart in gray. The highest estimated annual net yield at the snapshot price wins. Ties favor the closest match, then ISIN. A dated price, known payments, positive net yield and duration, and more than 0.1 years to maturity are required.</Text>
             <Text size="sm" c="dimmed" mt={4}>Estimates use the settlement date, accrued interest and 12.5% tax on coupons and positive gains. Retail schedules exclude loyalty bonuses and early redemption rights. Open a bond for its payment terms. Inflation-linked issues stay outside the nominal ranking.</Text>
             <Text size="sm" c="dimmed" mt={4}>The price snapshot records when the provider read the market. Check the bid, ask and last trade on MOT, especially for strips. No trade volume or spread adjustment is included.</Text>
             <Text size="sm" c="dimmed" mt={4}>Market score v2 compares the whole catalog independently of your target. Weights out of 90 are net yield 40, yield above the fitted curve 25, duration 10, maturity and type 10, and price relative to par 5. The result is scaled to 100. Missing curve data gets neutral points. This score does not measure trading volume or credit quality.</Text>
