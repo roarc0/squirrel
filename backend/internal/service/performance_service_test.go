@@ -26,7 +26,7 @@ func TestExpiredPerformanceRefreshesBeforeBacktest(t *testing.T) {
 	if err := st.SaveInstrument(ctx, &inst); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SavePerformance(ctx, isin, []portfolio.PerformancePoint{{Date: "2024-01-01", ChangeBPS: 0}, {Date: "2024-01-02", ChangeBPS: 100}}); err != nil {
+	if err := st.SavePerformance(ctx, isin, []portfolio.PerformancePoint{{Date: "2023-12-31"}, {Date: "2024-01-01", ChangeBPS: 50}, {Date: "2024-01-02", ChangeBPS: 100}}); err != nil {
 		t.Fatal(err)
 	}
 	expire := func() {
@@ -36,7 +36,7 @@ func TestExpiredPerformanceRefreshesBeforeBacktest(t *testing.T) {
 		}
 	}
 	expire()
-	chart := `{"series":[{"date":"2024-01-01","value":{"raw":0}},{"date":"2024-01-02","value":{"raw":1}},{"date":"2024-01-03","value":{"raw":2}}]}`
+	chart := `{"series":[{"date":"2023-12-31","value":{"raw":0}},{"date":"2024-01-01","value":{"raw":0.5}},{"date":"2024-01-02","value":{"raw":1}},{"date":"2024-01-03","value":{"raw":2}}]}`
 	requests, status := 0, http.StatusOK
 	original := http.DefaultTransport
 	http.DefaultTransport = refreshTransport(func(r *http.Request) (*http.Response, error) {
@@ -60,11 +60,14 @@ func TestExpiredPerformanceRefreshesBeforeBacktest(t *testing.T) {
 	if requests != before {
 		t.Fatal("fresh cached data should not be fetched again")
 	}
-	// Refreshing from the instrument page must immediately extend the same data
-	// used by backtests, even while its previous cache is still within 24 hours.
-	chart = strings.Replace(chart, `}]}`, `},{"date":"2024-01-04","value":{"raw":3}}]}`, 1)
-	if _, err := srv.RefreshInstrumentPerformance(ctx, connect.NewRequest(&portv1.RefreshInstrumentPerformanceRequest{Isin: isin})); err != nil {
+	// A manual refresh can correct the last two days and extend the still-fresh chart.
+	chart = `{"series":[{"date":"2023-12-31","value":{"raw":0}},{"date":"2024-01-01","value":{"raw":0.5}},{"date":"2024-01-02","value":{"raw":1.02}},{"date":"2024-01-03","value":{"raw":1.99}},{"date":"2024-01-04","value":{"raw":3}}]}`
+	refreshed, err := srv.RefreshInstrumentPerformance(ctx, connect.NewRequest(&portv1.RefreshInstrumentPerformanceRequest{Isin: isin}))
+	if err != nil {
 		t.Fatal(err)
+	}
+	if refreshed.Msg.PointCount != 5 || len(refreshed.Msg.Series) != 5 || refreshed.Msg.Series[2].ChangeBps != 102 || refreshed.Msg.Series[3].ChangeBps != 199 {
+		t.Fatal("manual refresh did not apply the corrected chart")
 	}
 	result, err = srv.RunBacktest(ctx, request)
 	if err != nil || result.Msg.EndDate != "2024-01-04" {
@@ -76,7 +79,7 @@ func TestExpiredPerformanceRefreshesBeforeBacktest(t *testing.T) {
 		t.Fatal("failed refresh must not silently use stale history")
 	}
 	saved, err := st.GetPerformance(ctx, isin)
-	if err != nil || len(saved) != 4 {
+	if err != nil || len(saved) != 5 {
 		t.Fatal("failed refresh lost saved history", err)
 	}
 }
