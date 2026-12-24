@@ -13,6 +13,7 @@ import (
 	"github.com/roarc0/squirrel/backend/internal/auth"
 	"github.com/roarc0/squirrel/backend/internal/config"
 	"github.com/roarc0/squirrel/backend/internal/ecb"
+	"github.com/roarc0/squirrel/backend/internal/localai"
 	"github.com/roarc0/squirrel/backend/internal/mcp"
 	"github.com/roarc0/squirrel/backend/internal/portfolio"
 	"github.com/roarc0/squirrel/backend/internal/store"
@@ -306,12 +307,12 @@ func TestModelDownloadURLRequiresTLSOrLoopback(t *testing.T) {
 
 func TestModelFilenameValidation(t *testing.T) {
 	for _, filename := range []string{"model.gguf", "Qwen_3-B.gguf"} {
-		if !validModelFilename(filename) {
+		if !localai.ValidModelFilename(filename) {
 			t.Fatalf("safe filename %q rejected", filename)
 		}
 	}
 	for _, filename := range []string{".gguf", "../model.gguf", "model?.gguf", "model.bin"} {
-		if validModelFilename(filename) {
+		if localai.ValidModelFilename(filename) {
 			t.Fatalf("unsafe filename %q accepted", filename)
 		}
 	}

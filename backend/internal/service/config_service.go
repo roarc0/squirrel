@@ -10,15 +10,20 @@ import (
 	"strings"
 
 	"github.com/roarc0/squirrel/backend/internal/auth"
+	"github.com/roarc0/squirrel/backend/internal/localai"
 	"go.yaml.in/yaml/v3"
 )
 
 type aiConfigResponse struct {
-	Provider    string `json:"provider"`
-	Endpoint    string `json:"endpoint"`
-	Model       string `json:"model"`
-	ContextSize int    `json:"context_size"`
-	HasAPIKey   bool   `json:"has_api_key"`
+	LocalPreparing bool   `json:"local_preparing,omitempty"`
+	LocalModel     string `json:"local_model,omitempty"`
+	LocalEndpoint  string `json:"local_endpoint,omitempty"`
+	LocalReady     bool   `json:"local_ready"`
+	Provider       string `json:"provider"`
+	Endpoint       string `json:"endpoint"`
+	Model          string `json:"model"`
+	ContextSize    int    `json:"context_size"`
+	HasAPIKey      bool   `json:"has_api_key"`
 }
 
 func (s *Server) authorizeAIConfig(w http.ResponseWriter, r *http.Request) bool {
@@ -56,6 +61,11 @@ func (s *Server) handleGetAIConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	s.configMu.RUnlock()
 
+	resp.LocalPreparing = localai.Preparing()
+	if server, ready := localai.Status(r.Context()); server.Model != "" {
+		resp.LocalModel, resp.LocalEndpoint, resp.LocalReady = server.Model, server.Endpoint(), ready
+	}
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)
 }

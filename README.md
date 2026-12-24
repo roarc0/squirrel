@@ -99,6 +99,15 @@ Only use a copy after a successful check. Rehearse changes and rollback on furth
 
 Settings exports unencrypted, user-scoped JSON with accounts, holdings, targets, investment activity, snapshots, profile preferences, chat history and favorites. Configuration, credentials, shared instruments, reference rates and market history require separate protection. Restore replaces that user's records in a transaction. Review the counts and configure any required reference rates first. An empty portfolio requires explicit confirmation.
 
+## Local agent
+
+Set `ai_enabled: true` in `squirrel.yaml` and use `just run` to start the local model alongside Squirrel. Automatic startup defaults to off and applies only to `ai_provider: local`. Run `just ai-setup` once if llama.cpp is missing. On macOS this uses Homebrew. On a fresh installation the first setup or enabled launch downloads the [Gemma 4 12B Instruct QAT GGUF](https://huggingface.co/unsloth/gemma-4-12B-it-qat-GGUF) into `data/models` (6.7 GB). Interrupted downloads resume and the checksum is verified before installation.
+
+- `just ai-start` waits for the selected model at `http://127.0.0.1:7342/v1` with 32,768 tokens by default. Both setup and start accept a config path, defaulting to `squirrel.yaml` when present. Existing installations keep a complete Qwen3 8B until Gemma is installed. Set `ai_model: gemma-4-12b-it` to request the upgrade or `ai_model: qwen3-8b` to keep Qwen.
+- `just ai-status` checks the managed process and the loaded model. The Agent menu dot turns green when the selected local model is ready, amber during startup or a settings mismatch, and gray when offline or using another provider.
+- Air watches the project YAML. Reloads reuse a healthy model. Changing the model, port or context restarts this checkout’s server and interrupts active chats. Use **AI Settings** to download other models or change the selection for your profile. Saved choices take precedence over YAML defaults.
+- `just ai-stop` releases the model. The server survives app restarts. If the port is occupied by another process, choose a free loopback port in `ai_endpoint` and use the same endpoint in Agent settings.
+
 ## Agent privacy
 
 **Local portfolio checks** calculate snapshot changes, ETF overlap, a hypothetical PAC budget and stale data from saved records. These checks do not start a chat. The new private targets and activity records are excluded from model tools.

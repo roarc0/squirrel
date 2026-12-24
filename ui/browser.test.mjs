@@ -47,6 +47,7 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   const {page, origin, errors, open} = await portfolioOnPhone(t);
   await open('/holdings', 'Investments');
   await page.getByRole('button', {name:'Open navigation'}).click();
+  await page.getByTitle('Local agent offline').waitFor();
   const enable = page.getByTitle('Enable auto-refresh');
   const disable = page.getByTitle('Disable auto-refresh');
   await enable.click();
@@ -92,6 +93,13 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await page.getByText('+7.3% 1Y').waitFor();
   await page.getByText('-4.5%', { exact: true }).waitFor();
   await open('/advisor', 'Agent');
+  await page.getByText('gemma-4-12b-it', {exact:true}).waitFor();
+  await page.getByText('Offline', {exact:true}).waitFor();
+  await page.getByLabel('Ask the model').fill('Draft');
+  assert.ok(await page.getByRole('button', {name:'Send Message'}).isDisabled());
+  await page.getByRole('button', {name:'choose a local model'}).click();
+  await page.getByRole('dialog').getByRole('button', {name:'Download model',exact:true}).waitFor();
+  await page.keyboard.press('Escape');
   await open('/consultant', 'Agent');
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder(/Search actions/).fill('portfolio advisor');
@@ -107,7 +115,7 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   assert.ok(await page.getByRole('button', {name:'Send Message'}).isDisabled());
   await retry.click();
   await page.getByText('Sample question', {exact:true}).waitFor();
-  await page.getByRole('button', {name:/History & Recovery/}).click();
+  await page.getByRole('button', {name:'History',exact:true}).click();
   await page.getByRole('button', {name:'Rename chat'}).click();
   await page.getByLabel('Chat title', {exact:true}).fill('Renamed');
   await page.getByRole('button', {name:'Save chat title'}).click();
@@ -119,7 +127,13 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await page.goto(origin + '/agent?session=chat-test');
   await page.getByText('Sample question', {exact:true}).waitFor();
   await page.route('**/v1.SystemService/StreamChat', route => route.abort());
-  const promptBox = page.getByPlaceholder(/Type any question/);
+  await page.route('**/api/config/ai', async route => {
+    const cfg = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...cfg, local_ready: true, local_model: cfg.model, local_endpoint: cfg.endpoint } });
+  });
+  await page.reload();
+  await page.getByText('Ready', {exact:true}).waitFor();
+  const promptBox = page.getByLabel('Ask the model');
   await promptBox.fill('Follow-up question');
   await page.getByRole('button', {name:'Send Message'}).click();
   await retry.waitFor();

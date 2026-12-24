@@ -1,4 +1,4 @@
-import { systemClient } from '../../api';
+import { systemClient, type AIConfigResponse } from '../../api';
 import { getToken } from '../../auth';
 import type { ChatSessionData as Session } from '../../pb/v1/system_pb.js';
 
@@ -62,7 +62,7 @@ export async function loadOllamaModel(endpoint: string, model: string, contextSi
 }
 
 export async function restartLocalServer(modelFilename: string, contextSize: number, port?: number): Promise<{ success: boolean; message: string; actualNCtx: number }> {
-  const res = await systemClient.restartLocalServer({ modelFilename, contextSize, port: port ?? 8080 });
+  const res = await systemClient.restartLocalServer({ modelFilename, contextSize, port: port ?? 0 });
   return {
     success: Boolean(res.success),
     message: res.message ?? '',
@@ -196,20 +196,6 @@ export async function renameChatSession(id: string, title: string) {
 export async function deleteChatSession(id: string): Promise<boolean> {
   const res = await systemClient.deleteChatSession({ id });
   return Boolean(res.success);
-}
-
-export type AIConfigResponse = {
-  provider: string;
-  endpoint: string;
-  model: string;
-  context_size: number;
-  has_api_key: boolean;
-};
-
-export async function getAIConfig(): Promise<AIConfigResponse> {
-  const res = await fetch('/api/config/ai', { headers: getToken() ? { Authorization: `Bearer ${getToken()}` } : {} });
-  if (!res.ok) throw new Error(`getAIConfig: ${res.status}`);
-  return res.json();
 }
 
 export async function updateAIConfig(patch: {

@@ -1,3 +1,10 @@
+# Start and reuse llama-server on local app startup. First run downloads ~6.7 GB.
+ai_enabled: false
+# ai_provider: local
+# ai_endpoint: http://127.0.0.1:7342/v1
+# ai_model: gemma-4-12b-it
+# ai_context_size: 32768
+
 # ai_system_prompt: |
 #   Override the default AI assistant system prompt. Leave unset to use the built-in prompt.
 #   Example: "You are a portfolio assistant. Always use tools — never write code blocks."

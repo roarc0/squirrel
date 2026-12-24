@@ -40,6 +40,8 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 
 ## P1 — Bug fixes and reliability
 
+- [x] Share [local agent startup](backend/internal/localai/) across just, YAML and in-app reloads. Report model readiness in the Agent menu and check chat on a disposable database.
+
 - [x] **Fix profile persistence in the default no-auth setup.** The built-in local profile now saves under the same stable empty-user identity as other local data, and UI save failures are reported.
 - [x] **Use one complete, presence-aware profile contract.** Partial updates preserve untouched fields; active tab, theme/accent, sanitized AI settings, and draft portfolios sync through the profile while API keys remain session-local.
 - [x] **Derive cash diagnostics from the stored profile.** Summary uses a positive goal, falling back to expenses times months in the base currency.

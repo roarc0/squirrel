@@ -9,6 +9,7 @@ import {
   Card,
   Divider,
   Group,
+  Indicator,
   Kbd,
   Menu,
   Popover,
@@ -102,6 +103,7 @@ export interface SidebarProps {
   onToggleCollapse: () => void;
   activeTab: string;
   onNavigate: (tab: string) => void;
+  agentStatus: { color: string; label: string };
   diagnosticsCount: number;
   diagnostics: Diagnostic[];
   accountsCount: number;
@@ -175,6 +177,7 @@ export function Sidebar({
   onToggleCollapse,
   activeTab,
   onNavigate,
+  agentStatus,
   diagnosticsCount,
   diagnostics,
   accountsCount,
@@ -217,7 +220,11 @@ export function Sidebar({
     { key: 'accounts', label: 'Accounts', icon: <IconBuildingBank size={18} />, href: '/accounts', badge: accountsCount > 0 ? String(accountsCount) : undefined },
     { key: 'investments', label: 'Investments', icon: <IconBriefcase size={18} />, href: '/investments' },
     { key: 'instruments', label: 'Instruments', icon: <IconCompass size={18} />, href: '/instruments' },
-    { key: 'agent', label: 'Agent', icon: <IconRobot size={18} />, href: '/agent', badge: 'AI', badgeColor: 'teal' },
+    { key: 'agent', label: 'Agent', icon: (
+      <Indicator inline display="flex" size={9} color={agentStatus.color} withBorder position="bottom-end">
+        <IconRobot size={18} />
+      </Indicator>
+    ), status: agentStatus.label, href: '/agent', badge: 'AI', badgeColor: 'teal' },
   ];
 
   const renderDiagnosticsPopover = (trigger: React.ReactNode) => (
@@ -453,12 +460,13 @@ export function Sidebar({
           {navItems.map(item => {
             const isActive = activeTab === item.key;
             return (
-              <Tooltip key={item.key} label={item.label} position="right" withArrow offset={14}>
+              <Tooltip key={item.key} label={item.status ?? item.label} position="right" withArrow offset={14}>
                 <button
                   type="button"
                   className={`sidebar-nav-item-collapsed ${isActive ? 'active' : ''}`}
                   onClick={(e) => handleLinkClick(e, item.href, onNavigate)}
                   aria-label={item.label}
+                  aria-description={item.status}
                 >
                   {item.icon}
                 </button>
@@ -689,6 +697,8 @@ export function Sidebar({
               <button
                 key={item.key}
                 type="button"
+                title={item.status}
+                aria-description={item.status}
                 className={`sidebar-nav-item ${isActive ? 'active' : ''}`}
                 onClick={(e) => handleLinkClick(e, item.href, onNavigate)}
               >
