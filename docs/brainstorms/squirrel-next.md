@@ -58,7 +58,7 @@ Keep the existing assumptions visible. Both paths use the assigned amount, price
 
 ### Make manual tracking feel fast
 
-4. **Paste a statement column.** [Quick Entry](../../ui/src/views/investments/review/QuickEntry.tsx) already previews pasted values and movements. Test a real-world layout using invented data with a different column order. If remapping by hand is painful, offer a one-time column picker before the existing preview. Never guess which column is cost basis.
+4. **Paste a bank table.** [Quick entry](../../README.md#quick-entry) now accepts reordered columns. In the worked example, River moves from €100 to €1,200.50 and gets flagged. Lake is missing and stays at zero. Pine is new to this account and requires approval. Check €1,280.50 against the statement, then repeat with the remembered layout. A changed header requires a fresh check.
 
 5. **Catch the extra zero.** The current statement preview already checks an independent investment total and flags possible extra zeros. Try two plausible suspects and one missing holding. Show why each row was flagged, keep the difference visible and leave every correction to the owner.
 

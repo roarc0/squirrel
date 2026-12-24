@@ -1,10 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Account, Holding } from '../../../api';
+import type { Account, Holding, Instrument } from '../../../api';
 import { focusReview, reviewPortfolio, reviewUpdates, startReview } from './review.ts';
-import { parseStatement, previewStatement, readMoney, reconcile } from './statement.ts';
+import { statementTable, statementRows } from './statementTable.ts';
+import { previewStatement, readMoney, reconcile } from './statement.ts';
 
 const first = 'IE00BK5BQT80', second = 'IE00B4L5Y983';
+function parseStatement(text: string, movements: boolean) {
+  const table = statementTable(text, movements);
+  return statementRows(table, table.columns, 'EUR');
+}
+
 function account() {
   const [draft] = startReview([{id:7, name:'Demo', currency:'EUR', balance_minor:6000} as Account],
     [first, second].map((instrument_isin, i) => ({ id:i+1, instrument_id:10+i, account_id:7, instrument_isin,
@@ -131,4 +137,60 @@ test('conflicts stay pending until reviewed and a correction counts only once in
   combined.ledger = source.ledger.map(e => ({...e,amountMinor:99n}));
   assert.throws(() => reviewUpdates(reviewPortfolio([combined])));
   assert.equal(previewStatement(source,[{key:first,value:'300'}],'2024-01-01',combine).draft,undefined);
+});
+
+test('ordered headers map Italian statements and quoted separators without guessing a cost basis', () => {
+  const csv = '\uFEFFNome,Valuta,ISIN,Controvalore,Costo\r\n"North, ""One""",EUR,'+first+',"1.250,50",450';
+  const parsed = parseStatement(csv,false);
+  const review = previewStatement(account(),parsed);
+  assert.equal(review.rows[0].change,1150.5);
+  assert.equal(review.draft!.positions[0].value,1250.5);
+  assert.equal(review.draft!.positions[0].invested,110);
+  assert.deepEqual(review.missing.map(p => p.isin), [second]);
+  const updates = reviewUpdates(reviewPortfolio([review.draft!]));
+  assert.equal(updates.holdingUpdates.length,1);
+  assert.equal(updates.holdingUpdates[0].investedMinor,undefined);
+  assert.equal(updates.holdingUpdates[0].confirmInvested,false);
+  const activity = parseStatement('Tipo;Extra;Importo;ISIN;Data\nDividendo;"A;B";2,25;'+first+';2026-03-01',true);
+  assert.equal(activity[0].kind,'dividend');
+  assert.equal(activity[0].value,'2,25');
+  assert.equal(activity[0].date,'2026-03-01');
+});
+
+test('missing, reused and invalid column choices, currency mismatches and malformed input block the batch', () => {
+  const table = statementTable('ISIN;Value;Value;Currency\n'+first+';20;25;EUR',false);
+  assert.equal(table.columns.value,undefined);
+  for (const value of [undefined,0,-1,1.5,4]) {
+    assert.ok(statementRows(table,{...table.columns,value},'EUR')[0].error);
+  }
+  assert.equal(statementRows(table,{...table.columns,value:2},'EUR')[0].value,'25');
+  assert.ok(statementRows(table,{key:0,value:1},'EUR')[0].error);
+  for (const text of [
+    'ISIN;Value;Currency\n'+first+';80;USD',
+    'ISIN;Value;Currency\n'+first+';80;',
+    'ISIN;Value;Name\n'+first+';3;"unfinished',
+    'ISIN;Value;Name\n'+first+';4;"bad"extra',
+    'ISIN;Value;Name\n'+first+';4',
+    'ISIN,Value\n'+first+',30,15',
+    'ISIN;Value\n'+(first+';20\n').repeat(501),
+    'X'.repeat(100001),
+  ]) assert.ok(parseStatement(text,false)[0].error,text.slice(0,40));
+});
+
+test('new positions need a catalog match, explicit inclusion and basis, with no change to the original draft', () => {
+  const original = account();
+  const key = 'IE00B3RBWM25';
+  const catalog = {instruments:[{id:20, name:'Pine', isin:key} as Instrument],
+    defaultTaxBps:2600, additions:new Map<string,string>()};
+  const run = (values: string) => previewStatement(original,parseStatement(values,false),undefined,{},catalog);
+  assert.equal(run(key+';75').draft,undefined);
+  catalog.additions.set(key,'');
+  assert.equal(run(key+';75').draft,undefined);
+  assert.equal(run('ISIN;Value;Gain\n'+key+';75;-5').draft!.positions.at(-1)?.invested,80);
+  catalog.additions.set(key,'0');
+  assert.equal(run(key+';75\n'+key+';0').draft,undefined);
+  const updates = reviewUpdates(reviewPortfolio([run(key+';75').draft!]));
+  assert.deepEqual(updates.additions,[{accountId:7n,instrumentId:20n,currency:'EUR',valueMinor:7500n,investedMinor:0n,taxBps:2600n}]);
+  assert.equal(original.positions.length,2);
+  assert.equal(updates.holdingUpdates.length,0);
 });

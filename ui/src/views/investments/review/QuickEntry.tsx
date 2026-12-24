@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { ActionIcon, Alert, Box, Button, Checkbox, FileButton, Group, Modal, NativeSelect, Paper, SegmentedControl, Stack, Text, Textarea, TextInput } from '@mantine/core';
 import { IconArrowRight, IconFileUpload } from '@tabler/icons-react';
 import { localDateISO, money, relativeDate } from '../../../utils/format';
-import { labels } from '../performance/performance';
 import { advance } from './advance';
-import { MovementConflict } from './MovementConflict';
+import { StatementPreview } from './StatementPreview';
 import type { AccountDraft } from './review';
-import { parseStatement, previewStatement, readMoney, reconcile, type InputRow, type Resolution } from './statement';
+import type { Instrument } from '../../../api';
+import { useStatementImport } from './useStatementImport';
+import { previewStatement, readMoney, reconcile, type InputRow, type Resolution } from './statement';
 
 type Props = {
+  userKey: string; instruments: Instrument[]; defaultTaxBps: number;
   draft: AccountDraft; drafts: AccountDraft[]; date: string;
   onAccount: (id: number) => void; loadLedger: (draft: AccountDraft) => void;
   onApply: (next: AccountDraft) => void; onCancel: () => void; onClose: () => void;
@@ -16,7 +18,7 @@ type Props = {
 
 const maxLength = 100000;
 
-export function QuickEntry({draft, drafts, date, onAccount, loadLedger, onApply, onCancel, onClose}: Props) {
+export function QuickEntry({userKey, instruments, defaultTaxBps, draft, drafts, date, onAccount, loadLedger, onApply, onCancel, onClose}: Props) {
   const {account, positions} = draft;
   const {currency} = account;
   const fmt = (n: number) => money(n, currency);
@@ -38,20 +40,24 @@ export function QuickEntry({draft, drafts, date, onAccount, loadLedger, onApply,
     if (ledgerNeeded && !draft.ledger && !draft.loading && !draft.ledgerError) loadLedger(draft);
   }, [draft, ledgerNeeded, loadLedger]);
 
-  const source = manual ? Object.values(inputs).filter(r => r.value || r.gain) : parseStatement(text, movements);
-  const {rows, count, draft:next} = previewStatement(draft, source, record ? closeDate : undefined, choices);
+  const [additions, setAdditions] = useState(new Map<string,string>());
+  const resetChoices = () => { setAdditions(new Map()); setChoices({}); };
+  const statement = useStatementImport(text, movements, userKey, account.id, currency, resetChoices);
+  const source = manual ? Object.values(inputs).filter(r => r.value || r.gain) : statement.rows;
+  const {rows, missing, count, draft:next} = previewStatement(draft, source, record ? closeDate : undefined, choices,
+    mode === 'paste' ? {instruments, defaultTaxBps, additions} : undefined);
   const sums = reconcile(next ?? draft, expected);
   const dirty = Boolean(source.length || expected || text || reading);
   const blocked = !!fileError || reading || !next || (ledgerNeeded && !draft.ledger) ||
     (!movements && !!expected && sums?.difference !== 0) || (record && !closeDate);
   const byKey = new Map(rows.map(r => [r.key, r]));
-  const errors = rows.filter(r => r.error).length;
+  const errors = rows.some(r => r.error) || !!(text && !rows.length);
   const edit = (key:string, field:'value'|'gain', raw:string) => {
     setInputs(prev => ({...prev, [key]:{...(prev[key] ?? {key, value:''}), [field]:raw}}));
   };
   const discard = () => !dirty || window.confirm('Discard quick entry inputs? Earlier edits in the review will stay.');
   const clear = () => {
-    setInputs({}); setChoices({}); setExpected(''); setText(''); setFileError(''); setRecord(false);
+    statement.reset(); setInputs({}); resetChoices(); setExpected(''); setText(''); setFileError(''); setRecord(false);
   };
   const readFile = async (file: File | null) => {
     if (!file) return;
@@ -60,7 +66,7 @@ export function QuickEntry({draft, drafts, date, onAccount, loadLedger, onApply,
     try {
       const content = await file.text();
       if (!content.trim() || content.includes('\0') || content.includes('\uFFFD')) throw new Error();
-      setChoices({}); setText(content); setFileError('');
+      resetChoices(); setText(content); setFileError('');
     } catch { setFileError('Could not read the file. Paste the cells or choose a UTF-8 CSV.'); }
     finally { setReading(false); }
   };
@@ -128,30 +134,29 @@ export function QuickEntry({draft, drafts, date, onAccount, loadLedger, onApply,
           })}
         </Box>
       </> : <>
-        <Text size="sm">{movements ? 'Paste daily totals. Use buy, sell, dividend or fee with positive amounts.' :
-          'Paste ISIN and value. Use CASH for the cash balance. Add a Gain column with a header for signed gains or losses.'}</Text>
-        <Textarea label={movements ? 'ISIN · Date · Type · Amount' : 'ISIN · Value'} autosize minRows={3} maxRows={7}
-          value={text} disabled={reading} spellCheck={false} autoComplete="off" onChange={e => { setChoices({}); setText(e.currentTarget.value); setFileError(''); }}
+        {!text && <Text size="sm">{movements ? 'Paste daily totals. Use buy, sell, dividend or fee with positive amounts.' :
+          'Paste a table with headers in any order, or just ISIN and value. Use CASH for the cash balance.'}</Text>}
+        <Textarea label={movements ? 'ISIN · Date · Type · Amount' : 'ISIN · Value'} autosize minRows={2} maxRows={4}
+          value={text} disabled={reading} spellCheck={false} autoComplete="off" onChange={e => {
+            if (text.trimStart().split(/[\r\n]/,1)[0] !== e.currentTarget.value.trimStart().split(/[\r\n]/,1)[0]) statement.reset();
+            resetChoices(); setText(e.currentTarget.value); setFileError(''); }}
           placeholder={movements ? 'IE00BK5BQT80;2025-01-31;buy;200,00' : 'IE00BK5BQT80;1.234,56\nCASH;450,00'}
           error={fileError || undefined} styles={{input:{fontFamily:'monospace'}}} />
-        <Group justify="space-between" gap={4}>
+        {!text && <Group justify="space-between" gap={4}>
           <FileButton onChange={readFile} accept=".csv,.tsv,.txt">
-            {props => <Button {...props} variant="default" size="compact-sm" disabled={!!text || reading} leftSection={<IconFileUpload size={15}/>}>Choose CSV</Button>}
+            {props => <Button {...props} variant="default" size="compact-sm" disabled={reading} leftSection={<IconFileUpload size={15}/>}>Choose CSV</Button>}
           </FileButton>
           <Text size="xs" c="dimmed">Tabs, semicolons or commas · Parsed on this device</Text>
-        </Group>
-        {text && !rows.length && <Text size="xs" c="orange">Enter at least one data row.</Text>}
-        {rows.map((r,i) => <Paper key={i} p="xs" withBorder>
-          <Group justify="space-between" gap={4}>
-            <Text size="sm" fw={600}>{i+1} · {r.name}</Text>
-            <Text size="xs" c={r.error ? 'red' : r.skip ? 'dimmed' : 'teal'}>{r.error ?? r.skip ?? (r.conflict ? 'Revised daily total' : r.kind ? 'New movement' : r.previous === r.cents ? 'Confirm' : 'Update')}</Text>
-          </Group>
-          <Text size="xs" c="dimmed">{[r.key,r.date,r.kind && labels[r.kind],!r.conflict && r.value,r.gain].filter(Boolean).join(' · ')}</Text>
-          {r.conflict ? <MovementConflict conflict={r.conflict} incoming={r.cents!} currency={currency} row={i+1}
-            onChoose={choice => setChoices(prev => ({...prev, [r.conflict!.key]:choice}))} />
-            : !r.error && <Text size="sm">{r.previous !== undefined && fmt(r.previous) + ' → '}{fmt(r.cents!)}
-            {r.basis !== undefined && ' · Invested ' + fmt(r.basis)}</Text>}
-        </Paper>)}
+        </Group>}
+        {statement.controls}
+        <StatementPreview rows={rows} missing={missing} currency={currency} additions={additions}
+          onAdd={(key, amount) => setAdditions(previous => {
+            const updated = new Map(previous);
+            if (amount === undefined) updated.delete(key);
+            else updated.set(key, amount);
+            return updated;
+          })}
+          onChoose={(key,choice) => setChoices(prev => ({...prev,[key]:choice}))} />
       </>}
       {!movements && <>
         <Paper withBorder p="sm" radius="md">

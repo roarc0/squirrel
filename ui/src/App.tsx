@@ -501,6 +501,7 @@ export default function App() {
           {updateMode && !dialogLoading && (
             <Suspense fallback={null}>
               <UpdateSituationModal
+                userKey={currentUser?.google_id || 'guest'}
                 instruments={readyData.instruments}
                 defaultTaxBps={readyData.taxRates[0]?.rate_bps ?? 2600}
                 initialCash={updateMode === 'cash'}

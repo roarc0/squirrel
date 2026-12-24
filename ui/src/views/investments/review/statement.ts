@@ -1,6 +1,7 @@
+import type { Instrument } from '../../../api';
 import { minor, money } from '../../../utils/format.ts';
 import { labels } from '../performance/performance.ts';
-import { previewPosition, validAmount, type AccountDraft, type PositionDraft } from './review.ts';
+import { newPosition, previewPosition, validAmount, type AccountDraft, type PositionDraft } from './review.ts';
 import { reviewActivity, type ActivityDraft, type Correction } from './activity.ts';
 
 export type InputRow = { key: string; value: string; gain?: string; kind?: string; date?: string; error?: string };
@@ -8,6 +9,8 @@ export type Resolution = 'keep' | Correction['choice'];
 type Choices = Record<string, Resolution>;
 export type PreviewRow = InputRow & {
   name: string; cents?: number; previous?: number; basis?: number; skip?: string;
+  candidate?: Instrument;
+  change?: number;
   conflict?: { key: string; saved: number; choice?: Resolution };
 };
 
@@ -25,32 +28,6 @@ export function readMoney(raw: string, currency: string) {
   if (!/^[+-]?\d+(?:[.,]\d{1,2})?$/.test(s)) return;
   const cents = minor(s.replace(',', '.'));
   if (Number.isSafeInteger(cents) && Math.abs(cents) <= 1_000_000_000_000) return cents;
-}
-
-const kinds = new Map([
-  ['buy','contribution'], ['purchase','contribution'], ['contribution','contribution'], ['acquisto','contribution'],
-  ['sell','withdrawal'], ['sale','withdrawal'], ['withdrawal','withdrawal'], ['vendita','withdrawal'],
-  ['dividend','dividend'], ['dividendo','dividend'], ['fee','fee'], ['commissione','fee'],
-]);
-
-// Fixed, line-oriented statement formats. Reject extra columns instead of guessing at a bank export.
-export function parseStatement(text: string, movements: boolean): InputRow[] {
-  if (text.length > 100000) return [{key:'', value:'', error:'Paste a smaller batch of rows.'}];
-  const lines = text.split(/\r?\n/).filter(line => line.trim());
-  if (!lines.length) return [];
-  const delimiter = ['\t',';',','].find(d => lines[0].includes(d)) ?? /\s+/;
-  const cells = lines.slice(0,502).map(line => (delimiter instanceof RegExp ? line.trim() : line).split(delimiter).map(s => s.trim().replace(/^"([^"]*)"$/, '$1').trim()));
-  const header = cells[0].map(cell => cell.toLowerCase()).join('/');
-  const gain = !movements && ['isin/value/gain','isin/valore/guadagno'].includes(header);
-  if (gain || (movements ? ['isin/date/type/amount','isin/data/tipo/importo'] : ['isin/value','isin/valore']).includes(header)) cells.shift();
-  if (cells.length > 500) return [{ key:'', value:'', error:'Use up to 500 rows at a time.' }];
-  return cells.map(row => {
-    const key = row[0].toUpperCase();
-    if (row.length !== (movements ? 4 : gain ? 3 : 2)) return {key, value:row.join(' · '), error:'Check column count and separator.'};
-    if (!movements) return {key, value:row[1], gain:row[2]};
-    const kind = kinds.get(row[2].toLowerCase());
-    return {key, date:row[1], kind, value:row[3], error:kind ? undefined : 'Use buy, sell, dividend or fee.'};
-  });
 }
 
 function appendEntry(position: PositionDraft, draft: AccountDraft, entry: ActivityDraft, row: PreviewRow, choices: Choices) {
@@ -80,7 +57,54 @@ function appendEntry(position: PositionDraft, draft: AccountDraft, entry: Activi
   else position.activity = activity;
 }
 
-export function previewStatement(source: AccountDraft, inputs: InputRow[], closeDate?: string, choices: Choices = {}) {
+type Catalog = { instruments: Instrument[]; defaultTaxBps: number; additions: Map<string,string> };
+
+function applyValue(row: PreviewRow, cents: number, position: PositionDraft | undefined, draft: AccountDraft, catalog?: Catalog) {
+  const {key, gain} = row;
+  let enteredBasis: string | undefined;
+  if (!position && catalog && key) {
+    const match = catalog.instruments.find(i => i.isin === key);
+    if (match && !draft.positions.some(p => p.instrumentId === match.id)) {
+      row.candidate = match;
+      row.name = match.name;
+      enteredBasis = catalog.additions.get(key);
+      if (enteredBasis === undefined) { row.error = 'New holding'; return; }
+      position = newPosition(match, catalog.defaultTaxBps);
+      draft.positions.push(position);
+    }
+  }
+  if (!position || position.action || (!position.original && !row.candidate)) {
+    row.error = 'No matching active holding in this account. Check the ISIN or add it to Instruments first.';
+    return;
+  }
+  if (position.original) {
+    const current = previewPosition(position);
+    if (current.invalid || current.changed || current.checking || position.returnEdit || position.activity?.some(e => e.kind === 'valuation')) {
+      row.error = 'Position already edited. Check it in the full review.';
+      return;
+    }
+    row.previous = position.original.value_minor;
+    if (row.previous) row.change = (cents - row.previous) * 100 / row.previous;
+    position.confirmValue = cents === row.previous;
+  }
+  position.value = cents / 100;
+  if (gain || enteredBasis !== undefined) {
+    const {currency} = draft.account;
+    const profit = readMoney(gain ?? '', currency);
+    const basis = gain ? (profit === undefined ? undefined : cents - profit) : readMoney(enteredBasis ?? '', currency);
+    if (basis === undefined || !validAmount(basis / 100)) {
+      row.error = gain ? 'Check the signed gain. Invested capital must be zero or more.' : 'Enter invested capital or zero.';
+      return;
+    }
+    row.basis = basis;
+    position.invested = basis / 100;
+    position.confirmInvested = basis === position.original?.invested_minor;
+  }
+  return position;
+}
+
+export function previewStatement(source: AccountDraft, inputs: InputRow[], closeDate?: string, choices: Choices = {},
+  catalog?: Catalog) {
   const draft = { ...source, positions: source.positions.map(p => ({...p})) };
   const seen = new Set<string>();
   const { currency } = draft.account;
@@ -92,7 +116,7 @@ export function previewStatement(source: AccountDraft, inputs: InputRow[], close
     const row: PreviewRow = { ...input, cents, name:cash ? 'Cash' : p?.name ?? key };
     if (row.error) return row;
     const identity = [key, kind, date].join('/');
-    if (seen.has(identity)) row.error = 'Repeated row. Combine daily totals yourself.';
+    if (seen.has(identity)) row.error = kind ? 'Repeated row. Combine daily totals yourself.' : 'Duplicate ISIN or cash row. Keep one value per position.';
     else if (cents === undefined || cents < 0) row.error = 'Check currency and separators. Use up to two decimals.';
     else if (cash && !kind) {
       row.previous = minor(source.balance);
@@ -102,38 +126,24 @@ export function previewStatement(source: AccountDraft, inputs: InputRow[], close
         draft.balance = cents / 100;
         draft.confirmed = cents === source.account.balance_minor;
       }
-    } else if (!p?.original || p.action) row.error = 'No matching active holding in this account.';
-    else if (kind) {
+    } else if (kind) {
+      if (!p?.original || p.action) { row.error = 'No matching active holding in this account.'; return row; }
       if (!date || !Object.hasOwn(labels, kind) || kind === 'valuation') row.error = 'Check movement type and date.';
       else appendEntry(p, draft, {kind, observedOn:date, amount:cents / 100}, row, choices);
     } else {
-      row.previous = minor(p.value);
-      const current = previewPosition(p);
-      if (current.invalid || current.changed || current.checking || p.returnEdit || p.activity?.some(e => e.kind === 'valuation')) {
-        row.error = 'Position already edited. Check it in the full review.';
-      } else {
-        p.value = cents / 100;
-        p.confirmValue = cents === p.original.value_minor;
-        if (gain) {
-          const profit = readMoney(gain, currency);
-          if (profit === undefined || !validAmount((cents - profit) / 100)) row.error = 'Check the signed gain. Invested capital must be zero or more.';
-          else {
-            row.basis = cents - profit;
-            p.invested = row.basis / 100;
-            p.confirmInvested = row.basis === p.original.invested_minor;
-          }
-        }
-        if (closeDate !== undefined && !row.error) {
-          appendEntry(p, draft, {kind:'valuation', observedOn:closeDate, amount:''}, row, choices);
-          if (row.skip) row.skip = 'Close already recorded';
-        }
+      const position = applyValue(row, cents, p, draft, catalog);
+      if (closeDate !== undefined && position) {
+        appendEntry(position, draft, {kind:'valuation', observedOn:closeDate, amount:''}, row, choices);
+        if (row.skip) row.skip = 'Close already recorded';
       }
     }
     seen.add(identity);
     return row;
   });
+  const supplied = new Set(inputs.filter(r => !r.kind && !r.date && r.key && r.key !== 'CASH').map(r => r.key));
+  const missing = supplied.size ? source.positions.filter(p => p.original && !p.action && !supplied.has(p.isin ?? '')) : [];
   const count = rows.filter(r => !r.error && !(r.kind && r.skip)).length;
-  return { rows, count, draft: count && !rows.some(r => r.error) ? draft : undefined };
+  return { rows, missing, count, draft: count && !rows.some(r => r.error) ? draft : undefined };
 }
 
 export function reconcile(draft: AccountDraft, expected: string) {

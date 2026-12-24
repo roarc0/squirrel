@@ -2175,3 +2175,84 @@ test('Investment and account layouts in both themes on phone and desktop', {time
   }
   assert.deepEqual(errors,[]);
 });
+
+test('statement columns follow one account and require review for a new holding', async t => {
+  const {page, origin, errors, open} = await portfolioOnPhone(t);
+  const post = async (path, data = {}) => {
+    const response = await page.request.post(origin+'/v1.'+path,{data});
+    assert.ok(response.ok(),path);
+    return response.json();
+  };
+  const first = 'IE00BK5BQT80', second = 'IE00B4L5Y983', third = 'IE00B3RBWM25';
+  const position = (instrument_isin,instrument_name,value_minor) => ({
+    instrument_isin, instrument_name, instrument_type:'etf', value_minor, invested_minor:value_minor, pac_frequency:'monthly',
+  });
+  const seed = {app:'squirrel',version:1,snapshots:[],accounts:[
+    {name:'North',account_type:'broker',currency:'EUR',holdings:[position(first,'River',10000),position(second,'Lake',0)]},
+    {name:'South',account_type:'broker',currency:'EUR',holdings:[position(third,'Pine',5000)]},
+  ]};
+  await post('SystemService/RestoreBackup',{backupData:Buffer.from(JSON.stringify(seed)).toString('base64')});
+  const holdings = async () => (await post('HoldingService/ListHoldings')).holdings;
+  const before = await holdings();
+  const dialog = page.getByRole('dialog');
+  const button = name => dialog.getByRole('button',{name,exact:true});
+  const sheet = 'Name;Closing price total;ISIN;Valuta\n"River; Class A";1.200,50;'+first+';EUR';
+  const paste = async name => {
+    await open('/investments','Investments');
+    await page.getByRole('button',{name:'Quick entry for '+name}).click();
+    await dialog.getByText('Paste values',{exact:true}).click();
+    await dialog.getByLabel('ISIN · Value',{exact:true}).fill(sheet);
+  };
+  await paste('North');
+  const market = dialog.getByLabel('Market value',{exact:true});
+  await market.selectOption('2');
+  await dialog.getByText('Use each column only once.').waitFor();
+  await market.selectOption('1');
+  await dialog.getByText('Check change',{exact:true}).waitFor();
+  await dialog.getByText(/1 missing from statement/).click();
+  await dialog.getByText('Lake · '+second).waitFor();
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await button('Remember layout').click();
+  await button('Forget layout').waitFor();
+  const stored = await page.evaluate(() => Object.entries(localStorage).filter(([k])=>k.startsWith('squirrel.statement.')));
+  assert.equal(stored.length,1);
+  assert.doesNotMatch(JSON.stringify(stored), /River|IE00|Closing price|200,50|North/);
+  await paste('South');
+  await dialog.getByText(/Choose the required columns/).waitFor();
+  assert.equal(await market.inputValue(),'');
+  await paste('North');
+  await page.setViewportSize({width:1366,height:840});
+  await dialog.getByText('Saved columns',{exact:true}).waitFor();
+  assert.equal(await market.inputValue(),'1');
+  const text = dialog.getByLabel('ISIN · Value',{exact:true});
+  await text.fill(sheet.replace('Closing price total','Other amount'));
+  await dialog.getByText(/Choose the required columns/).waitFor();
+  assert.equal(await market.inputValue(),'');
+  await text.fill(sheet.replace(';EUR',';USD'));
+  await dialog.getByText(/Expected EUR/).waitFor();
+  await text.fill(sheet+'\nRiver;50;'+first+';EUR');
+  await dialog.getByText(/Duplicate ISIN/).waitFor();
+  await text.fill(sheet+'\nPine;80;'+third+';EUR');
+  await dialog.getByText('New holding',{exact:true}).waitFor();
+  assert.ok(await button('Review (1)').isDisabled());
+  await dialog.getByLabel('Add Pine to this account').check();
+  await dialog.getByLabel('Invested capital for Pine').fill('75');
+  const total = dialog.getByLabel('Bank total (optional)');
+  await total.fill('1200.50');
+  assert.ok(await button('Review (2)').isDisabled());
+  await total.fill('1280.50');
+  await button('Review (2)').click();
+  assert.deepEqual(await holdings(),before);
+  assert.ok(await button('Update values').isDisabled());
+  await dialog.getByLabel(/I reviewed/).check();
+  await button('Update values').click();
+  await dialog.waitFor({state:'hidden'});
+  const saved = await holdings();
+  const north = saved.filter(h=>h.accountName==='North');
+  assert.equal(north.length,3);
+  assert.equal(north.find(h=>h.instrumentIsin===first).valueMinor,'120050');
+  assert.equal(north.find(h=>h.instrumentIsin===third).investedMinor,'7500');
+  assert.equal(north.find(h=>h.instrumentIsin===second).valueConfirmedAt,undefined);
+  assert.equal(saved.find(h=>h.accountName==='South').valueMinor,'5000');
+  assert.deepEqual(errors,[]);
+});

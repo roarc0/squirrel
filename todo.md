@@ -122,7 +122,8 @@ See [the full plan and worked examples](docs/ui-refresh.md) for behavior and acc
 
 - [x] **Compare snapshots** by currency and ISIN. Show the largest value changes, distinguish missing data from zero and keep aggregate corrections separate. See [history tests](ui/src/views/investments/history.test.ts).
 - [ ] Consider an optional short note on snapshots. Preserve existing dates and include notes in backup round trips.
-- [ ] **Add preview-first CSV import.** Support accounts and holdings with column mapping, validation, duplicate detection, and an all-or-nothing commit; reuse existing domain validators and backup before import.
+- [x] [Import a bank statement](README.md#quick-entry) for one account with reusable column mapping, ISIN matching, explicitly approved new holdings, missing and unusual value checks, and total reconciliation. Browser tests cover the worked example in brainstorm #4.
+- [ ] **Import new accounts in bulk.** Preview multiple accounts and their holdings, check duplicates, back up before importing and commit validated rows together.
 - [ ] **Offer an optional consolidated base-currency view.** Enable it only for multi-currency portfolios, display the FX rate/timestamp, and always retain original-currency totals.
 - [ ] **Surface reference rates only in context.** Hide the standalone noise by default and show the rate, spread, effective yield, source, and freshness beside accounts that actually use a linked tier.
 - [ ] **Version ranking rules.** Display the instrument scoring version and factor weights so old recommendations remain explainable after tuning.

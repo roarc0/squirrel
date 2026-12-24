@@ -15,6 +15,7 @@ import './review.css';
 import { focusReview, newPosition, reviewPortfolio, startReview, validAmount, type AccountDraft, type ReviewScope } from './review';
 
 type Props = {
+  userKey: string;
   initialCash: boolean;
   initialScope?: ReviewScope;
   onClose: () => void;
@@ -26,7 +27,7 @@ type Props = {
   reload: () => Promise<void>;
 };
 
-export function UpdateSituationModal({ initialCash, initialScope, onClose, accounts, holdings, instruments, defaultTaxBps, snapshots, reload }: Props) {
+export function UpdateSituationModal({ userKey, initialCash, initialScope, onClose, accounts, holdings, instruments, defaultTaxBps, snapshots, reload }: Props) {
   const [drafts, setDrafts] = useState(() => startReview(accounts, holdings));
   const [focus, setFocus] = useState<ReviewScope | 'all' | 'review' | 'pending'>(initialScope ?? 'all');
   const [quickID, setQuickID] = useState(initialScope?.quick ? initialScope.accountIds[0] : undefined);
@@ -104,7 +105,8 @@ export function UpdateSituationModal({ initialCash, initialScope, onClose, accou
     onSave={handleSave} onClose={onClose} onFull={() => setCashOnly(false)} />;
 
   const quick = drafts.find(d => d.account.id === quickID);
-  if (quick) return <QuickEntry key={quickID} draft={quick} drafts={drafts} date={saveSnapshot && observedOn ? observedOn : localDateISO()}
+  if (quick) return <QuickEntry key={quickID} userKey={userKey} instruments={instruments} defaultTaxBps={defaultTaxBps}
+    draft={quick} drafts={drafts} date={saveSnapshot && observedOn ? observedOn : localDateISO()}
     onAccount={setQuickID} loadLedger={loadLedger} onCancel={() => setQuickID(undefined)}
     onClose={initialScope?.quick && !edits && !confirmations ? onClose : () => setQuickID(undefined)}
     onApply={next => {

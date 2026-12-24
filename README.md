@@ -88,7 +88,21 @@ Select **Quick entry** beside an account in Investments, or inside **Update valu
 
 Turn on **Include gain / loss** if your bank shows the unrealized result in the account currency. For example, a value of 200 and a loss of −12.45 give invested capital of 212.45. Leave gain blank to keep the current basis. Enter the bank’s total investment value, excluding cash, to check your figures. A mismatch blocks the review until you correct the figures or clear the optional total.
 
-**Paste values** and **Activity** also accept small UTF-8 CSV or tab-separated files. Paste only the columns shown below, up to 500 data rows and 100 KB per file. Use tabs or semicolons with decimal commas. Write 1234 or 1.234,00 instead of an ambiguous 1.234.
+**Paste values** and **Activity** also accept small UTF-8 CSV or tab-separated files. Paste a whole table with headers in any order, up to 500 data rows, 100 columns and 100 KB per file. Keep each record on one line. Use tabs or semicolons with decimal commas. Write 1234 or 1.234,00 instead of an ambiguous 1.234.
+
+For example, paste these invented bank rows into **Paste values**.
+
+```csv
+Name;Closing price total;ISIN;Valuta
+"River; Class A";1.200,50;IE00BK5BQT80;EUR
+Pine;80;IE00B3RBWM25;EUR
+```
+
+Select **Closing price total** for **Market value**. Check **ISIN** and **Currency**. Leave **Gain / loss** on **Skip** unless the column holds signed amounts in the account currency. The preview ignores unselected columns. **Remember layout** saves column numbers in this browser for the same user, account, currency, entry method and exact headers. **Forget layout** restores the suggested columns. Remembering requires browser storage and a secure context such as localhost. The browser keeps statement rows out of these preferences.
+
+Check the old and new amounts. A change of 50% or more from a nonzero investment value gets a warning. A missing position keeps its current value in the total, including zero, and this paste leaves its confirmation date alone. A duplicate value row, currency mismatch or unknown ISIN blocks review. A new holding must already exist in Instruments. Select **Add** for that row and supply invested capital or a signed gain. The final review requires confirmation before adding it. In this example, with no other nonzero holdings, the investment total is €1,280.50.
+
+For a simple paste, these formats still work. Include the header for signed gains.
 
 | Format | Columns | Example row |
 | --- | --- | --- |
@@ -97,7 +111,7 @@ Turn on **Include gain / loss** if your bank shows the unrealized result in the 
 | Cash in a values file | `ISIN;Value` | `CASH;450,00` |
 | Activity | `ISIN;Date;Type;Amount` | `IE00BK5BQT80;2025-01-31;buy;200` |
 
-Use positive daily totals for `buy`, `sell`, `dividend` and `fee`. Combine repeated rows for the same ISIN, date and type in your file before importing. Only existing positions in the chosen account match. Add missing holdings separately. Squirrel parses the file in the browser and sends only the reviewed edits when you save.
+Use positive daily totals for `buy`, `sell`, `dividend` and `fee`. Combine repeated rows for the same ISIN, date and type in your file before importing. Activity requires existing positions in the chosen account. Squirrel parses the file in the browser and sends only the reviewed edits when you save.
 
 Quick entry skips a daily total that matches a saved movement. If the amounts differ, compare **Saved** and **Statement** side by side. Keep the saved total, replace it with the statement total, or combine them only for separate movements. For example, if you already recorded €5 and bought another €6, choose **Combine to €11.00**. If the statement already includes both purchases, use its full daily total. A changed saved movement blocks the entire save and leaves the review open.
 
