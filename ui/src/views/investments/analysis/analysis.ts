@@ -64,23 +64,32 @@ export function positions(accounts: Account[], holdings: Holding[], currency: st
 export type Portfolio = ReturnType<typeof positions>;
 export type Fund = Portfolio['funds'][number];
 
+export type ExposureSource = { fund: Fund; bps: number; value: number };
+
 export function exposure(funds: Fund[], dimension: Dimension, projected: boolean, includeZero = false) {
-  const rows = new Map<string, { key: string; name: string; value: number; sources: string[] }>();
-  let total = 0, known = 0;
+  const rows = new Map<string, { key: string; name: string; value: number; sources: ExposureSource[] }>();
+  const unknownSources: ExposureSource[] = [];
+  let total = 0, unknown = 0;
   for (const fund of funds) {
     const amount = fund.now + (projected ? fund.pac : 0);
     total += amount;
     if (!amount && !includeZero) continue;
+    let missing = 10000;
     for (const [key, w] of fund[dimension]) {
       const row = rows.get(key) ?? { key, name: w.name, value: 0, sources: [] };
-      row.value += amount * w.bps;
-      known += amount * w.bps;
-      row.sources.push(fund.isin);
+      const weighted = amount * w.bps;
+      row.value += weighted;
+      missing -= w.bps;
+      row.sources.push({ fund, bps: w.bps, value: weighted / 10000 });
       rows.set(key, row);
+    }
+    if (missing > 0) {
+      unknown += amount * missing;
+      unknownSources.push({ fund, bps: missing, value: amount * missing / 10000 });
     }
   }
   // Keep fractions of cents until display so tiny weights across funds still add up.
-  return { total, unknown: total - known / 10000, rows: Array.from(rows.values(), r => ({
+  return { total, unknown: unknown / 10000, unknownSources, rows: Array.from(rows.values(), r => ({
     ...r, value: r.value / 10000,
   })).sort((a, b) => b.value - a.value) };
 }

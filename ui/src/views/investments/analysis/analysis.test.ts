@@ -30,7 +30,11 @@ test('one position across accounts, zero planned position, unassigned cents and 
   assert.equal(current.rows[0].value, 240);
   const after = exposure(funds, 'holdings', true);
   assert.equal(after.rows[0].value, 242.55);
-  assert.equal(after.rows[0].sources.length, 2);
+  assert.deepEqual(after.rows[0].sources.map(s => s.value), [240, 2.55]);
+  const countries = exposure(funds, 'countries', true);
+  assert.deepEqual(countries.rows[0].sources.map(s => [s.fund.id, s.value]), [[1, 1200]]);
+  assert.deepEqual(countries.unknownSources.map(s => [s.fund.id, s.bps, s.value]), [[1, 4000, 800], [2, 10000, 51]]);
+  assert.equal(countries.unknown + countries.rows[0].value, after.total);
   assert.equal(after.total, 2051);
   assert.equal(overlap(funds[0].holdings, funds[1].holdings), 1500);
 });
@@ -81,6 +85,13 @@ test('trace a direct stock through two funds and the accounts supplying each pos
   }));
   const plan = positions(scope, rows, 'EUR', reports);
   const trace = securityBreakdown(plan, apple.isin);
+  for (const projected of [false, true]) {
+    const { rows: [row], total } = exposure(plan.funds, 'holdings', projected);
+    assert.equal(total, projected ? 660000 : 610000);
+    assert.equal(row.value, projected ? trace.after : trace.now);
+    assert.deepEqual(row.sources.map(s => [s.fund.id, s.bps, s.value]),
+      trace.matches.map(m => [m.fund.id, m.bps, m.now + (projected ? m.added! : 0)]));
+  }
   assert.equal(trace.now, 36000);
   assert.equal(trace.added, 2300);
   assert.equal(trace.after, 38300);
@@ -96,6 +107,9 @@ test('trace a direct stock through two funds and the accounts supplying each pos
   const partial = positions(scope, rows, 'EUR', [reports[0],
     create(FundCompositionSchema, {instrumentId: 2n, holdings: [{ ...apple, isin: microsoft.isin }]})]);
   const limited = securityBreakdown(partial, apple.isin);
+  const identified = exposure(partial.funds, 'holdings', false).rows.find(r => r.key === apple.isin)!;
+  assert.equal(identified.value, 30000);
+  assert.deepEqual(identified.sources.map(s => s.fund.id), [1, 3]);
   assert.deepEqual([limited.now, limited.added, limited.matches.length], [30000, 2000, 2]);
   assert.equal(limited.shareNow?.toFixed(2), '4.92');
   assert.deepEqual(limited.unreported.map(r => [r.fund.id, r.unknownBps]), [[2, 8800]]);
