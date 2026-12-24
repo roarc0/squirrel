@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { Fragment, type CSSProperties, type ReactNode } from 'react';
 import { ActionIcon, Group, Paper, Table, Text, Tooltip, UnstyledButton } from '@mantine/core';
 import { IconArrowUp, IconArrowDown } from '@tabler/icons-react';
 
@@ -27,6 +27,7 @@ export function DataTable<T>({
   onSort,
   rowStyle,
   rowClassName,
+  expandedRow,
   compact,
   stickyHeader,
   stickyHeaderOffset,
@@ -40,6 +41,7 @@ export function DataTable<T>({
   direction?: SortDirection;
   onSort?: (key: string, direction: SortDirection) => void;
   rowStyle?: (row: T) => CSSProperties | undefined;
+  expandedRow?: (row: T) => ReactNode;
   rowClassName?: (row: T) => string | undefined;
   compact?: boolean;
   stickyHeader?: boolean;
@@ -106,26 +108,30 @@ export function DataTable<T>({
             {rows.map(row => {
               const rStyle = rowStyle?.(row);
               const rClass = rowClassName?.(row);
+              const expanded = expandedRow?.(row);
               return (
-                <Table.Tr key={rowKey(row)} style={rStyle} className={rClass}>
-                  {columns.map((column, colIdx) => (
-                    <Table.Td
-                      key={column.key}
-                      style={{
-                        textAlign: column.align ?? 'left',
-                        width: column.width ?? (column.key === 'actions' ? '1%' : undefined),
-                        minWidth: column.minWidth,
-                        maxWidth: column.maxWidth,
-                        whiteSpace: column.wrap ? 'normal' : (column.width || column.minWidth || column.key === 'actions' || column.align === 'right' ? 'nowrap' : undefined),
-                        ...(column.wrap ? { wordBreak: 'break-word' } : {}),
-                        ...(rStyle?.backgroundColor ? { backgroundColor: rStyle.backgroundColor } : {}),
-                        ...(colIdx === 0 && rStyle?.borderLeft ? { borderLeft: rStyle.borderLeft } : {}),
-                      }}
-                    >
-                      {column.render(row)}
-                    </Table.Td>
-                  ))}
-                </Table.Tr>
+                <Fragment key={rowKey(row)}>
+                  <Table.Tr style={rStyle} className={rClass}>
+                    {columns.map((column, colIdx) => (
+                      <Table.Td
+                        key={column.key}
+                        style={{
+                          textAlign: column.align ?? 'left',
+                          width: column.width ?? (column.key === 'actions' ? '1%' : undefined),
+                          minWidth: column.minWidth,
+                          maxWidth: column.maxWidth,
+                          whiteSpace: column.wrap ? 'normal' : (column.width || column.minWidth || column.key === 'actions' || column.align === 'right' ? 'nowrap' : undefined),
+                          ...(column.wrap ? { wordBreak: 'break-word' } : {}),
+                          ...(rStyle?.backgroundColor ? { backgroundColor: rStyle.backgroundColor } : {}),
+                          ...(colIdx === 0 && rStyle?.borderLeft ? { borderLeft: rStyle.borderLeft } : {}),
+                        }}
+                      >
+                        {column.render(row)}
+                      </Table.Td>
+                    ))}
+                  </Table.Tr>
+                  {expanded && <Table.Tr><Table.Td colSpan={columns.length}>{expanded}</Table.Td></Table.Tr>}
+                </Fragment>
               );
             })}
           </Table.Tbody>

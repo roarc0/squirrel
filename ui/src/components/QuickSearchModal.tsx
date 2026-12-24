@@ -197,6 +197,14 @@ export function QuickSearchModal({
         href: '/investments/analysis',
         onSelect: () => { onSwitchTab('investments/analysis'); onClose(); },
       },
+      ...[
+        { key: 'performance', title: 'Investment performance', subtitle: 'Activity, cash flows and returns', keywords: ['benchmark', 'dividends', 'fees', 'history'] },
+        { key: 'targets', title: 'Allocation targets', subtitle: 'Compare weights and preview contributions', keywords: ['PAC', 'drift', 'rebalance', 'plan'] },
+      ].map(({ key, title, subtitle, keywords }): QuickSearchAction => ({
+        id: 'nav-' + key, category: 'Navigation', title, subtitle, keywords,
+        icon: <IconBriefcase size={18} />, href: '/investments/' + key,
+        onSelect: () => { onSwitchTab('investments/' + key); onClose(); },
+      })),
       ...visibleTools(enableBtp).map(({key, label, icon: Icon, description, keywords}): QuickSearchAction => ({
         id: `nav-${key}`,
         category: 'Navigation',

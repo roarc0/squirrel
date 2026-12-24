@@ -21,5 +21,8 @@ test('legacy links, saved tabs and direct navigation share a destination', () =>
     assert.deepEqual(parseRoute('/', '?tab=investments&subtab=' + tab), expected);
     assert.equal(parseRoute('/' + section).section, section);
   }
+  for (const tab of ['performance', 'targets']) {
+    assert.deepEqual(parseRoute('/investments/' + tab), { section: 'investments', subtab: tab });
+  }
   assert.equal(parseRoute('/instruments/IE00BK5BQT80').subtab, 'IE00BK5BQT80');
 });

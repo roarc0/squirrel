@@ -18,6 +18,7 @@ export function parseRoute(path: string, search = ''): RouteState {
   const params = new URLSearchParams(search);
   const resolve = (name: string, tab?: string) => {
     if (name === 'investments') {
+      if (tab === 'targets' || tab === 'performance') return { section: name, subtab: tab };
       if (tab === 'radar' || tab === 'analysis') return { section: name, subtab: 'analysis' };
       return { section: tab === 'backtest' || tab === 'sandbox' ? tab : name };
     }

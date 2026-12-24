@@ -1,8 +1,26 @@
 import { Card, Group, Paper, SimpleGrid, Skeleton, Stack } from '@mantine/core';
 
+export function InitialSkeleton({ mobile, collapsed }: { mobile: boolean; collapsed: boolean }) {
+  return (
+    <div className="app-layout">
+      {!mobile && <aside aria-hidden="true" className={`app-sidebar ${collapsed ? 'collapsed' : 'expanded'}`}>
+        <Stack gap="md" w="100%">
+          <Skeleton width={collapsed ? 36 : 148} height={28} mb="lg" radius="md" />
+          {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} width={collapsed ? 36 : '100%'} height={34} radius="md" />)}
+        </Stack>
+      </aside>}
+      <div className="app-main-content">
+        <main className="app-content-container" aria-busy="true">
+          <AppSkeleton />
+        </main>
+      </div>
+    </div>
+  );
+}
+
 export function AppSkeleton() {
   return (
-    <Stack gap="lg" mt="sm">
+    <Stack gap="lg" mt="sm" w="100%" role="status" aria-label="Loading portfolio">
       <Group justify="space-between" align="center">
         <Skeleton height={28} width={180} radius="md" />
         <Group gap="xs">

@@ -22,6 +22,22 @@ The summary groups current holdings by currency. Select the orange check count t
 
 Use **Show details** for the weight across all active accounts in the same currency, fund size, costs and taxes. Search and asset filters narrow the rows while the totals still cover the selected accounts. Open **Portfolio Analysis** beside **Holdings & PAC** to compare allocations, underlying exposures and the next PAC. Expand **Geo & FX Radar** there for the combined EUR report. **Tools** contains Market Context, BTP Rank (when enabled in Settings), Backtest and Sandbox. Existing links into Investments still open the corresponding pages.
 
+### Working across investment tabs
+
+Account and currency filters follow you between tabs. **Columns** remembers the fields shown in this browser. Expand a position for fund information and its history across all accounts in the same currency. Snapshot history has no stable account identifier, so filtering accounts never splits a recorded position between them.
+
+**Portfolio Analysis → Refresh ETF profiles** updates each distinct ETF in active accounts once, including zero-value positions outside the current filters. Missing security breakdowns go first, then the oldest fetches. You can stop and retry remaining profiles. A profile fetch can succeed without a newer reporting date. This action is separate from historical return downloads and continuous catalog refresh.
+
+**Targets** stores an optional allocation for one account. Enter a percentage for every position and save a total of 100%. The monthly preview distributes money across positive gaps between current values and target amounts at the projected total. It assumes unchanged prices, no sales and no fees. Saving the targets leaves the PAC budget and contribution shares alone. Moving or removing a position clears its target. Review the remaining targets before using the preview again.
+
+### Measuring performance
+
+Use **Performance** to record one daily total per account, ISIN and activity kind. Start with closing values, then enter purchases, withdrawals, dividends paid out and fees paid separately. Enter a movement once. Reinvested dividends and costs already reflected in your amounts need no extra entry. The ledger records investment cash flows separately from bank cash and never updates current holdings or snapshots.
+
+Choose a custom range, calendar month or calendar year. Both closing values are required for every included instrument, including explicit zeros for unopened or closed positions. Review the flows before showing results. Net gain equals closing value less opening value and contributions, plus withdrawals and distributed dividends, less external fees. The [Modified Dietz estimate](https://www.gipsstandards.org/standards/gips-standards-for-firms/gips-standards-handbook-for-firms/) uses end-of-day flows and calendar-day weights. It is a period estimate. It can be less accurate with large flows and volatile prices. A nonpositive weighted capital amount leaves the rate unavailable.
+
+Compare a EUR period to a justETF total-return series using the same opening amount and dated cash flows. A missing price on a required date or an uncovered withdrawal prevents comparison. Historical activity stays attached to the account when positions are removed. Archive an account with activity to preserve its currency and history.
+
 ## Reviewing balances
 
 Open **Update values** on Accounts or Investments to edit cash, market values and invested capital across active accounts. A price change keeps the invested amount. Entering a different return recalculates it. Review totals by account and currency. A missing cost basis makes the gain or loss incomplete.
@@ -73,7 +89,7 @@ Google login and startup leave the local profile alone. To transfer local record
 
 ## Recovery
 
-Stop writers before rollout. Use a new destination in a private directory outside the repository. The command below uses SQLite online backup, including committed WAL data, and reopens the copy to compare all application records. Omit `--copy` for read-only inspection. It accepts both known layouts at v15 and v16 and rejects unrecognized schema drift, broken references and invalid PACs.
+Stop writers before rollout. Use a new destination in a private directory outside the repository. The command below uses SQLite online backup, including committed WAL data, and reopens the copy to compare all application records. Omit `--copy` for read-only inspection. It accepts both known layouts at v15, v16 and v17 and rejects unrecognized schema drift, broken references and invalid PACs.
 
 ```sh
 python3 scripts/recovery.py /absolute/path/to/source.db --copy /private/path/to/new-copy.db
@@ -81,9 +97,11 @@ python3 scripts/recovery.py /absolute/path/to/source.db --copy /private/path/to/
 
 Only use a copy after a successful check. Rehearse changes and rollback on further copies. Keep the original with its own sidecars. See the [rollback checklist](docs/cleanup-plan.md#a-recovery-and-database-decisions). `just db /absolute/path/to/copy.db` opens a read-only SQLite shell.
 
-Settings exports unencrypted, user-scoped JSON with accounts, holdings, snapshots, profile preferences, chat history and favorites. Configuration, credentials, shared instruments, reference rates and market history require separate protection. Restore replaces that user's records in a transaction. Review the counts and configure any required reference rates first. An empty portfolio requires explicit confirmation.
+Settings exports unencrypted, user-scoped JSON with accounts, holdings, targets, investment activity, snapshots, profile preferences, chat history and favorites. Configuration, credentials, shared instruments, reference rates and market history require separate protection. Restore replaces that user's records in a transaction. Review the counts and configure any required reference rates first. An empty portfolio requires explicit confirmation.
 
 ## Agent privacy
+
+**Local portfolio checks** calculate snapshot changes, ETF overlap, a hypothetical PAC budget and stale data from saved records. These checks do not start a chat. The new private targets and activity records are excluded from model tools.
 
 The selected model receives chat text, a portfolio summary, positions and permitted tool results. The browser excludes account and holding notes. Investor description and external searches are opt-in. Enabling search permits model-generated queries to leave the app. Existing conversation text can contain sensitive information. The MCP endpoint requires a session when Google authentication is enabled. Its read tools have a broader scope than the agent. Keep unauthenticated instances on loopback.
 

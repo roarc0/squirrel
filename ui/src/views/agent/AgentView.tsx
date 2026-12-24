@@ -11,7 +11,6 @@ import {
   IconX,
   IconClock,
   IconAlertTriangle,
-  IconSparkles,
 } from '@tabler/icons-react';
 import {
   Accordion,
@@ -35,7 +34,7 @@ import {
   Textarea,
   Tooltip,
 } from '@mantine/core';
-import type { Account, Holding, Instrument, Summary } from '../../api';
+import type { Account, Holding, Instrument, Snapshot, Summary } from '../../api';
 import type { ChatSessionData, ChatMessageData } from './api';
 import { ViewShell } from '../../components/ViewShell';
 import { SectionHeader } from '../../components/SectionHeader';
@@ -50,6 +49,7 @@ import {
   getChatStatus,
   getAIConfig,
 } from './api';
+import { LocalAnswers } from './LocalAnswers';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { money, percent } from '../../utils/format';
 import { getProfile, updateProfile, useProfile } from '../../hooks/useProfile';
@@ -98,11 +98,13 @@ type ChatMessage = {
 
 export function AgentView({
   summary,
+  snapshots,
   accounts,
   holdings,
   instruments,
 }: {
   summary: Summary;
+  snapshots: Snapshot[];
   accounts: Account[];
   holdings: Holding[];
   instruments: Instrument[];
@@ -393,7 +395,7 @@ export function AgentView({
   };
 
   useEffect(() => {
-    scrollToBottom();
+    if (messages.length) scrollToBottom();
   }, [messages, loading]);
 
   const stopAI = () => {
@@ -516,6 +518,7 @@ export function AgentView({
         }
       />
 
+      <LocalAnswers currency={primaryCurrency} accounts={accounts} holdings={holdings} snapshots={snapshots} instruments={instruments} />
       <Box
         p="xs"
         px="sm"
@@ -562,42 +565,8 @@ export function AgentView({
       {opening === 'failed' && (
         <Button variant="light" onClick={() => void loadSession(activeSessionId, false)}>Retry opening chat</Button>
       )}
-      {messages.length === 0 ? !opening && (
-        <Paper
-          withBorder
-          p="xl"
-          radius="lg"
-          style={{
-            textAlign: 'center',
-            background: 'light-dark(#ffffff, #161b22)',
-            borderColor: 'light-dark(#e2e8f0, #21262d)',
-            padding: '52px 24px',
-          }}
-        >
-          <Box
-            style={{
-              width: 52,
-              height: 52,
-              borderRadius: '50%',
-              margin: '0 auto 16px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              background: 'light-dark(rgba(20, 184, 166, 0.10), rgba(20, 184, 166, 0.15))',
-              color: 'var(--mantine-color-teal-6)',
-              border: '1px solid light-dark(rgba(20, 184, 166, 0.25), rgba(20, 184, 166, 0.35))',
-            }}
-          >
-            <IconSparkles size={26} />
-          </Box>
-          <Text fw={700} size="lg" mb={6}>
-            How can I assist your portfolio today?
-          </Text>
-          <Text size="sm" c="dimmed" style={{ maxWidth: 480, margin: '0 auto', lineHeight: 1.5 }}>
-            Ask questions about asset allocation, rebalancing, fee drag, or query the live ETF catalog.
-          </Text>
-        </Paper>
-      ) : (
+
+      {messages.length > 0 && (
         <Stack gap="md">
           {messages.map((msg, index) => {
             const isLastMsg = index === messages.length - 1;
@@ -727,8 +696,8 @@ export function AgentView({
         className="metric"
         p="md"
         radius="lg"
+        pos={{ base: 'static', sm: messages.length ? 'sticky' : 'static' }}
         style={{
-          position: 'sticky',
           bottom: 12,
           zIndex: 100,
           backgroundColor: 'light-dark(white, var(--mantine-color-dark-7))',
@@ -745,6 +714,7 @@ export function AgentView({
             <Checkbox disabled={loading} label="Allow external web and justETF searches" checked={allowWebSearch} onChange={e => setAllowWebSearch(e.currentTarget.checked)} />
           </Group>
           <Textarea
+            label="Ask the model"
             placeholder="Type any question about your investment portfolio, allocation, rebalancing, or fee drag... (Press Enter to send, Shift+Enter for new line)"
             autosize
             minRows={2}

@@ -16,12 +16,19 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] Open a filtered set of investments or just overdue cash and positions in the [review](ui/src/views/investments/review/review.test.ts). Preserve pending edits and full snapshot totals across filters.
 - [x] Flag incomplete cost basis across Investments, Overview and historical gains. Link the warning to the affected rows.
 - [x] Add [Portfolio Analysis](ui/src/views/investments/analysis/) with dated justETF weights, direct stocks, overlap by security ISIN, per-currency PAC previews and an optional EUR Radar report. Keep shared-index diagnostics separate from measured overlap.
-- [ ] Evaluate dated issuer holdings files for broader coverage. Check identifier quality, redistribution terms and reporting dates before combining sources. Keep unknown weights visible.
+- [x] Add cancellable [owned ETF refresh](ui/src/views/investments/analysis/refresh.ts), partial-failure retry, shared filters, optional columns and expandable snapshot history.
+- [x] Keep allocation targets and PACs independent. Show drift and simulate a monthly contribution from the target gaps.
+- [x] Add dated activity, cash-flow-aware period returns, contributor ranking and matched EUR benchmark comparison. Never populate historical flows from balance changes.
+- [x] Add four local Agent checks with source dates and no model access to activity or targets.
+- [x] Rehearse migration 17 and rollback on a private copy. Verify old records and test backup v3 round trips.
+- [x] Check [iShares](https://www.ishares.com/uk/individual/en/compliance/terms-and-conditions) and [Vanguard](https://www.vanguard.co.uk/professional/terms-and-conditions) for broader holdings coverage. Treat the availability of a download separately from permission for automated ingestion.
+- [ ] Source licensed dated issuer holdings with validated security identifiers before automating further coverage. Preserve unknown weights and handle omissions.
+- [ ] Extend the activity ledger to reviewed statement imports and linked transfers. Require explicit reconciliation before combining transfers across accounts.
 - [ ] Make archived positions inspectable separately from active totals.
 
 ## Next decisions
 
-- Migration 16 and rollback were rehearsed on private copies. Preserve the legacy PAC amount column and existing identifiers. Stop on any nonzero legacy amounts.
+- Migrations 16 and 17 and their rollback were rehearsed on private copies. Preserve the legacy PAC amount column and existing identifiers. Stop on any nonzero legacy amounts.
 - Check external use before retiring REST reclassification. Measure the Vite entry chunk on a cold load. Verify provider parsing against a small opt-in live sample.
 
 ## P0 — Security and data integrity

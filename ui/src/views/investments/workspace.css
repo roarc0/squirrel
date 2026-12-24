@@ -1,0 +1,12 @@
+@media (max-width: 48em) {
+  .investment-nav .subnav-tabs-container[role="tablist"] {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .investment-nav [role="tab"] {
+    justify-content: center;
+    min-height: 34px;
+  }
+}

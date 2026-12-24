@@ -10,10 +10,14 @@ import { RadarView } from './RadarView';
 import { useRefreshInstrument } from '../useRefreshInstrument';
 import { exposure, positions, type Dimension } from './analysis';
 import { Overlap } from './Overlap';
+import { ProfileRefresh } from './ProfileRefresh';
+import { profileQueue } from './refresh';
 
-export default function PortfolioAnalysis({ accounts, holdings, instruments, canRefresh, reload, onOpenDetail }: {
+export default function PortfolioAnalysis({ accounts, holdings, allAccounts, allHoldings, instruments, canRefresh, reload, onOpenDetail }: {
   accounts: Account[];
   holdings: Holding[];
+  allAccounts: Account[];
+  allHoldings: Holding[];
   instruments: Instrument[];
   canRefresh: boolean;
   reload: (opts?: { refreshInstruments?: boolean }) => Promise<void>;
@@ -27,11 +31,16 @@ export default function PortfolioAnalysis({ accounts, holdings, instruments, can
   const [radar, setRadar] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const { refreshingISIN, refreshInstrument } = useRefreshInstrument(reload);
+  const [batchBusy, setBatchBusy] = useState(false);
   // Background refresh replaces the catalog after each ETF. Only reload for owned profiles.
-  const revision = useMemo(() => {
-    const ids = new Set(holdings.map(h => h.instrument_id));
-    return instruments.filter(i => ids.has(i.id)).map(i => i.id + '/' + i.refreshed_at).sort().join(',');
-  }, [holdings, instruments]);
+  const owned = useMemo(() => {
+    const ids = new Set(allHoldings.map(h => h.instrument_id));
+    return instruments.filter(i => ids.has(i.id));
+  }, [allHoldings, instruments]);
+  const queue = profileQueue(allHoldings, owned, profiles ?? []);
+  const fetched = new Map(owned.filter(i => i.data_status === 'enriched' && Number.isFinite(Date.parse(i.refreshed_at ?? '')))
+    .map(i => [i.id, i.refreshed_at]));
+  const revision = owned.map(i => i.id + '/' + i.refreshed_at).sort().join(',');
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -43,7 +52,7 @@ export default function PortfolioAnalysis({ accounts, holdings, instruments, can
       if (!signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
     });
     return () => controller.abort();
-  }, [holdings, revision]);
+  }, [allHoldings, revision]);
 
   const held = new Set(holdings.map(h => h.account_id));
   const currencies = [...new Set(accounts.filter(a => !a.archived && (held.has(a.id) || a.pac_amount_minor)).map(a => a.currency))].sort();
@@ -59,16 +68,18 @@ export default function PortfolioAnalysis({ accounts, holdings, instruments, can
 
   return (
     <Stack gap="md" style={{ fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>
-      <SectionHeader title="Portfolio Analysis" subtitle="Investments across active accounts, grouped by ISIN."
+      <SectionHeader title="Portfolio Analysis" subtitle="Selected accounts, grouped by ISIN and shown one currency at a time."
         actions={<>
           {currencies.length > 1 && <SegmentedControl aria-label="Account currency" size="xs" data={currencies}
             value={currency} onChange={value => { setSelected(value); setScenario('Now'); }} />}
           <Button size="xs" variant="light" aria-expanded={radar} onClick={() => setRadar(!radar)}>Geo &amp; FX Radar</Button>
         </>} />
+      {canRefresh && queue.length > 0 && <ProfileRefresh queue={queue}
+        disabled={batchBusy || !!refreshingISIN || (!profiles && !error)} onBusyChange={setBatchBusy} reload={reload} />}
       {radar && <Card withBorder radius="md" className="section-card">
         <Title order={3} mb="sm">Geo &amp; FX Radar · All accounts in EUR</Title>
         <Text size="xs" c="dimmed" mb="sm">Current values only. The currency and PAC controls below do not affect this report.</Text>
-        <RadarView key={revision} accounts={accounts} />
+        <RadarView key={revision} accounts={allAccounts} />
       </Card>}
       {!funds.length ? <Text c="dimmed">No positions in {currency || 'active accounts'}. Add a position in Holdings &amp; PAC to see its exposure.</Text> : <>
         <Card withBorder radius="md" className="section-card">
@@ -106,11 +117,12 @@ export default function PortfolioAnalysis({ accounts, holdings, instruments, can
               {funds.map((f, index) => {
                 const value = f.now + (projected ? f.pac : 0);
                 const date = dimension === 'holdings' ? f.profile?.holdingsAsOf : f.profile?.asOf;
+                const refreshed = fetched.get(f.id);
                 const url = sourceURL(f.profile?.sourceUrl ?? '', 'justetf.com');
                 const status = f.stock && dimension === 'holdings' ? 'Direct holding'
                   : !profiles ? (error ? 'Unavailable' : 'Loading…')
                   : !f[dimension].size ? 'No identified weights'
-                  : date ? `${date} · ${relativeDate(date)}` : 'Report date unknown';
+                  : date ? `Reported ${date} · ${relativeDate(date)}` : 'Report date unknown';
                 return <Box key={f.id}>
                   <Group gap={6} align="start" wrap="nowrap">
                     <Text size="xs" c="dimmed" mt={2}>#{index + 1}</Text>
@@ -127,11 +139,12 @@ export default function PortfolioAnalysis({ accounts, holdings, instruments, can
                   <Group justify="space-between" gap={4}>
                     <Text size="xs" c="dimmed">
                       {url && <><Anchor href={url} size="xs" target="_blank" rel="noreferrer">justETF</Anchor> · </>}{status}
+                      {!f.stock && (refreshed ? ` · Fetched ${refreshed.slice(0, 10)}` : ' · Fetch date unknown')}
                       {monthly && f.pac > 0 && ` · +${format(f.pac)} PAC`}
                     </Text>
                     {canRefresh && !f.stock && f.isin && <Button size="compact-xs" variant="subtle"
                       leftSection={<IconRefresh size={13} />} aria-label={`Refresh justETF for ${f.isin}`}
-                      loading={refreshingISIN === f.isin} disabled={!!refreshingISIN}
+                      loading={refreshingISIN === f.isin} disabled={batchBusy || !!refreshingISIN}
                       onClick={() => void refreshInstrument(f.isin)}>Refresh</Button>}
                   </Group>
                 </Box>;

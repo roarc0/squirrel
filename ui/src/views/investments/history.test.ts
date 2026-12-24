@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Snapshot } from '../../api';
-import { allocationHistory, historyPoint, positionChanges } from './history.ts';
+import { allocationHistory, historyPoint, positionChanges, positionHistory } from './history.ts';
 
 const first: Snapshot = {
   id: 1, currency: 'EUR', observed_on: '2026-01-01', cash_minor: 900, total_minor: 1000,
@@ -55,4 +55,16 @@ test('allocation keeps the latest leaders fixed and leaves gaps in undetailed sn
   assert.deepEqual(lines.map(l => l.label), ['E', 'D', 'C', 'B', 'Others']);
   assert.deepEqual(lines[0].values, [undefined, undefined, 30]);
   assert.deepEqual(lines.at(-1)?.values, [100, undefined, 10]);
+});
+
+test('inline position history uses dated snapshots in account currency, preserving gaps and true zeros', () => {
+  const history = positionHistory([
+    { ...first, observed_on: '2026-03-01', positions: [] },
+    { ...first, observed_on: '2026-02-01', aggregate_only: true },
+    { ...first, currency: 'USD' },
+    first,
+  ], 'EUR', 'B');
+  assert.deepEqual(history.rows.map(row => row.observed_on), ['2026-01-01', '2026-02-01', '2026-03-01']);
+  assert.deepEqual(history.points.map(point => point?.value), [0, undefined, undefined]);
+  assert.deepEqual(history.points.map(point => point?.invested), [50, undefined, undefined]);
 });

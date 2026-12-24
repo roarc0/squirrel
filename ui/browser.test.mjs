@@ -9,7 +9,7 @@ import { createInterface } from 'node:readline';
 import test from 'node:test';
 import { chromium } from 'playwright';
 
-test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
+async function portfolioOnPhone(t) {
   const dir = await mkdtemp(join(tmpdir(), 'squirrel-browser-'));
   const config = join(dir, 'config.yaml');
   await writeFile(config, 'listen: 127.0.0.1:0\ndatabase: demo.db\n');
@@ -32,13 +32,19 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(6000);
+  page.setDefaultNavigationTimeout(15000);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   const open = async (path, text) => {
-    await page.goto(origin + path);
+    await page.goto(origin + path, {waitUntil:'domcontentloaded'});
     await page.getByText(text, {exact: true}).first().waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390, path);
   };
+  return {page, origin, errors, open};
+}
+
+test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
+  const {page, origin, errors, open} = await portfolioOnPhone(t);
   await open('/holdings', 'Investments');
   await page.getByRole('button', {name:'Open navigation'}).click();
   const enable = page.getByTitle('Enable auto-refresh');
@@ -537,4 +543,122 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   assert.equal(radarLoads, 2);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   assert.deepEqual(errors, []);
+});
+
+test('investment workspace and local calculations', {timeout: 45000}, async t => {
+  const {page, origin, errors, open} = await portfolioOnPhone(t);
+  const post = (path, data = {}) => page.request.post(origin + '/v1.' + path, {data});
+  const first = 'IE00BK5BQT80', second = 'IE00B4L5Y983';
+  const account = (currency, positions) => ({
+    name: currency + ' test', account_type:'broker', currency, pac_amount_minor: 10000,
+    holdings: positions.map((instrument_isin, i) => ({
+      instrument_isin, instrument_name: i ? 'Fund Two' : 'Fund One', instrument_type: 'etf',
+      invested_minor: 10000, value_minor: 10500, pac_frequency: 'monthly', is_pac:true, pac_bps:5000,
+    })),
+  });
+  const seed = {version:1, app:'squirrel', snapshots:[], accounts:[account('EUR',[first,second]),account('USD',[first])]};
+  const restored = await post('SystemService/RestoreBackup', {backupData:Buffer.from(JSON.stringify(seed)).toString('base64')});
+  assert.equal(restored.status(),200);
+  const holdings = async () => (await (await post('HoldingService/ListHoldings')).json()).holdings;
+  const before = await holdings();
+  const button = name => page.getByRole('button',{name, exact:true});
+  const tab = name => page.getByRole('tab',{name,exact:true}).click();
+  const mobile = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),390);
+
+  await open('/investments','Investments');
+  await button('Columns').click();
+  await page.getByRole('checkbox',{name:'Invested',exact:true}).uncheck();
+  await button('Reset columns').click();
+  await page.keyboard.press('Escape');
+  await button('Expand Fund One in EUR test').click();
+  await page.getByText(/Position history · All EUR/).waitFor();
+  await mobile();
+  await page.getByLabel('Filter by currency').selectOption('EUR');
+  await tab('Targets');
+  const target = page.getByLabel('Target for Fund One');
+  await target.fill('70');
+  await page.getByLabel('Target for Fund Two').fill('30');
+  await page.getByText('100.00% allocated').waitFor();
+  await button('Save targets').click();
+  await page.getByText(/Targets saved for EUR test/).waitFor();
+  await page.reload();
+  await target.waitFor();
+  assert.equal(await target.inputValue(), '70%');
+  assert.equal(await page.getByLabel('Filter by currency').inputValue(), 'EUR');
+  await mobile();
+
+  await tab('Performance');
+  const record = async (date, kind, amount) => {
+    await page.getByLabel('Activity date').fill(date);
+    await page.getByLabel('Activity kind').selectOption(kind);
+    await page.getByLabel('Amount in EUR').fill(amount);
+    await button('Record activity').click();
+    await page.getByText(date + ' · ', {exact:false}).first().waitFor();
+    await page.getByLabel('Amount in EUR').waitFor();
+  };
+  await record('2024-01-31','valuation','100');
+  await record('2024-02-14','contribution','20');
+  await record('2024-02-29','valuation','125');
+  await page.getByLabel('Performance position').selectOption(first);
+  await page.getByText('Monthly',{exact:true}).click();
+  await page.getByLabel(/I checked the cash flows/).check();
+  await page.getByText('€5.00',{exact:true}).waitFor();
+  await mobile();
+  await page.route('**/v1.InstrumentService/GetInstrumentPerformance', route => route.fulfill({ json:{
+    series:[{date:'2024-01-31'},{date:'2024-02-14'},{date:'2024-02-29',changeBps:'1000'}],fetchedAt:'2024-03-04',
+  }}));
+  await page.getByRole('combobox',{name:'ETF benchmark'}).fill('Fund Two');
+  await page.getByRole('option',{name:/Fund Two · IE00B4L5Y983/}).click();
+  await button('Compare returns').click();
+  await page.getByText(/Benchmark gain €12.00/).waitFor();
+  await mobile();
+
+  const requests = [];
+  await page.route('**/v1.InstrumentService/LookupInstrument', route => {
+    const {query} = route.request().postDataJSON();
+    requests.push(query);
+    if (query === second && requests.filter(q => q === second).length === 1)
+      return route.fulfill({status:404,json:{code:'not_found',message:'Missing'}});
+    return route.fulfill({json:{}});
+  });
+  const funds = before.filter(h => h.currency === 'EUR').map(h => ({instrumentId:h.instrumentId,
+    holdingsAsOf:'2025-01-31', holdings:[{name:'Example stock', isin:'US0378331005', weightBps:'1000'}]}));
+  await page.route('**/v1.SummaryService/ListFundCompositions', route => route.fulfill({json:{funds}}));
+  await tab('Portfolio Analysis');
+  await button('Refresh ETF profiles').click();
+  await button('Retry remaining (1)').click();
+  await page.getByText(/1 of 1 refreshed/).waitFor();
+  assert.equal(requests.length, 3);
+  assert.equal(requests[2], second);
+  assert.deepEqual(await holdings(),before);
+  await open('/agent','Agent');
+  await button('Most overlap').click();
+  await page.getByText(/10.00% shared · 2 of 2 ETFs comparable/).waitFor();
+  await button('PAC preview').click();
+  await page.getByLabel('Preview monthly budget').fill('50');
+  await mobile();
+  assert.deepEqual(errors,[]);
+});
+
+test('first paint reserves the same content width as the loaded workspace', async t => {
+  const {page, origin} = await portfolioOnPhone(t);
+  for (const [width, collapsed, left] of [[1366,false,256],[1366,true,70],[390,false,0]]) {
+    await page.setViewportSize({width,height:900});
+    if (page.url().startsWith(origin)) await page.evaluate(flag => localStorage.setItem('squirrel.sidebarCollapsed', String(flag)), collapsed);
+    const gate = Promise.withResolvers();
+    const hold = async route => { await gate.promise; await route.continue(); };
+    await page.route('**/v1.SummaryService/GetSummary', hold, {times: 1});
+    try {
+      await page.goto(origin+'/investments');
+      const skeleton = page.getByRole('status',{name:'Loading portfolio'});
+      await skeleton.waitFor();
+      const bounds = await skeleton.boundingBox();
+      assert.equal(bounds.x, left + (width === 390 ? 12 : 24));
+      assert.equal(bounds.width, width - left - (width === 390 ? 24 : 48));
+    } finally {
+      gate.resolve();
+    }
+    await page.getByText('Investments',{exact:true}).first().waitFor();
+    assert.equal((await page.locator('.app-content-container').boundingBox()).x,left);
+  }
 });

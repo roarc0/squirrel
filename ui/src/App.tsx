@@ -29,8 +29,7 @@ import {
   type Summary,
   type TaxRate,
 } from './api';
-import { SubnavTabs } from './components/SubnavTabs';
-import { AppSkeleton } from './components/AppSkeleton';
+import { AppSkeleton, InitialSkeleton } from './components/AppSkeleton';
 import { parseRoute } from './utils/routes';
 import { setHideBalancesState } from './utils/format';
 import { activateSession, captureTokenFromURL, clearToken, fetchMe, isUnauthenticatedError, listSignedInUsers, rememberSession, removeSession, type AuthUser } from './auth';
@@ -45,12 +44,11 @@ const UpdateSituationModal = lazy(() => import('./views/investments/review/Updat
 const QuickSearchModal = lazy(() => import('./components/QuickSearchModal').then(m => ({ default: m.QuickSearchModal })));
 const OverviewView = lazy(() => import('./views/overview/OverviewView').then(m => ({ default: m.OverviewView })));
 const AccountsView = lazy(() => import('./views/AccountsView').then(m => ({ default: m.AccountsView })));
-const PortfolioAnalysis = lazy(() => import('./views/investments/analysis/PortfolioAnalysis'));
 const BacktestView = lazy(() => import('./views/backtest/BacktestView').then(m => ({ default: m.BacktestView })));
 const SandboxView = lazy(() => import('./views/sandbox/SandboxView').then(m => ({ default: m.SandboxView })));
-const InvestmentsView = lazy(() => import('./views/investments/InvestmentsView').then(m => ({ default: m.InvestmentsView })));
 const InstrumentFinderView = lazy(() => import('./views/InstrumentFinderView').then(m => ({ default: m.InstrumentFinderView })));
 const InstrumentDetailView = lazy(() => import('./views/InstrumentDetailView').then(m => ({ default: m.InstrumentDetailView })));
+const InvestmentWorkspace = lazy(() => import('./views/investments/InvestmentWorkspace'));
 const AgentView = lazy(() => import('./views/agent/AgentView').then(m => ({ default: m.AgentView })));
 const BtpRankView = lazy(() => import('./views/BtpRankView').then(m => ({ default: m.BtpRankView })));
 const MarketContextView = lazy(() => import('./views/market/MarketContextView').then(m => ({ default: m.MarketContextView })));
@@ -172,7 +170,7 @@ export default function App() {
     }).catch(() => {});
     return () => { active = false; };
   }, [refreshTick, currentUser?.google_id]);
-  const isMobile = useMediaQuery('(max-width: 48em)');
+  const isMobile = useMediaQuery('(max-width: 48em)', undefined, { getInitialValueInEffect: false });
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     return localStorage.getItem('squirrel.sidebarCollapsed') === 'true';
   });
@@ -317,8 +315,8 @@ export default function App() {
     return (
       <MantineProvider theme={theme} forceColorScheme={scheme} cssVariablesResolver={themeCssResolver}>
         <Notifications position="top-right" />
-        <main className="shell" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '80vh' }}>
-          {error ? (
+        {error ? (
+          <main className="shell" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '80vh' }}>
             <Paper withBorder p="xl" radius="lg" style={{ maxWidth: 460, textAlign: 'center', margin: '0 auto' }}>
               <Stack align="center" gap="md">
                 <SquirrelIcon size={48} />
@@ -329,10 +327,8 @@ export default function App() {
                 </Button>
               </Stack>
             </Paper>
-          ) : (
-            <AppSkeleton />
-          )}
-        </main>
+          </main>
+        ) : <InitialSkeleton mobile={isMobile} collapsed={sidebarCollapsed} />}
       </MantineProvider>
     );
   }
@@ -422,15 +418,10 @@ export default function App() {
             </Tabs.Panel>
             <Tabs.Panel value="sandbox" className="tab-content"><SandboxView /></Tabs.Panel>
             <Tabs.Panel value="investments" className="tab-content">
-              <SubnavTabs size="sm" value={route.subtab ?? 'holdings'}
-                onChange={tab => handleSidebarNavigate(tab === 'analysis' ? 'investments/analysis' : 'investments')}
-                tabs={[{ value: 'holdings', label: 'Holdings & PAC' }, { value: 'analysis', label: 'Portfolio Analysis' }]} />
-              {route.subtab === 'analysis' ? <PortfolioAnalysis
+              <InvestmentWorkspace
                 key={currentUser?.google_id || 'guest'}
-                accounts={data.accounts} holdings={data.holdings} instruments={data.instruments} reload={load}
+                subtab={route.subtab} onNavigate={handleSidebarNavigate}
                 canRefresh={!currentUser || currentUser.is_admin}
-                onOpenDetail={isin => handleSubtabChange('instruments', isin)}
-              /> : <InvestmentsView
                 snapshots={data.snapshots}
                 onUpdateValues={scope => setUpdateMode(scope ?? 'values')}
                 holdings={data.holdings}
@@ -439,7 +430,7 @@ export default function App() {
                 taxRates={data.taxRates}
                 reload={load}
                 onOpenDetail={isin => handleSubtabChange('instruments', isin)}
-              />}
+              />
             </Tabs.Panel>
             <Tabs.Panel value="instruments" className="tab-content">
               {route.subtab && /^[A-Z]{2}[A-Z0-9]{10}$/.test(route.subtab)
@@ -465,6 +456,7 @@ export default function App() {
               <AgentView
                 key={currentUser?.google_id || 'guest'}
                 summary={data.summary}
+                snapshots={data.snapshots}
                 accounts={data.accounts}
                 holdings={data.holdings}
                 instruments={data.instruments}

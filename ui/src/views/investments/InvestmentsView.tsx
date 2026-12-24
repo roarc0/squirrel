@@ -1,11 +1,10 @@
 import { useState } from 'react';
-import { Badge, Box, Button, Group, MultiSelect, SimpleGrid, Text, TextInput } from '@mantine/core';
+import { Badge, Box, Button, Group, SimpleGrid, Text, TextInput } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
 import { useRefreshInstrument } from './useRefreshInstrument';
 import {
   listHoldings,
   deleteHolding,
-  type Account,
   type Snapshot,
   type Holding,
   type Instrument,
@@ -18,19 +17,20 @@ import { Empty } from '../../components/Empty';
 import { label } from '../../utils/format';
 import { useBackendRows } from '../../hooks/useBackendRows';
 import { useConfirmDelete } from '../../components/ConfirmDeleteModal';
-import { useQueryParamArray } from '../../hooks/useQueryParam';
+import { useLocalStorage } from '@mantine/hooks';
+import { HoldingColumns, defaultColumns, allColumns } from './HoldingColumns';
 import { ViewShell } from '../../components/ViewShell';
 import { SectionHeader } from '../../components/SectionHeader';
 import { HoldingModal } from './HoldingModal';
 import { accountPlan } from './pac';
-import { filterPositions } from './filters';
+import { filterPositions, type investmentScope } from './filters';
 import { AccountHoldings } from './AccountHoldings';
 
 export function InvestmentsView({
   onUpdateValues,
   snapshots,
-  holdings,
-  accounts,
+  scope,
+  onClearScope,
   instruments,
   taxRates,
   reload,
@@ -38,8 +38,8 @@ export function InvestmentsView({
 }: {
   onUpdateValues: (scope?: ReviewScope) => void;
   snapshots: Snapshot[];
-  holdings: Holding[];
-  accounts: Account[];
+  scope: ReturnType<typeof investmentScope>;
+  onClearScope: () => void;
   instruments: Instrument[];
   taxRates: TaxRate[];
   reload: (opts?: { refreshInstruments?: boolean }) => Promise<void>;
@@ -48,18 +48,19 @@ export function InvestmentsView({
   const [opened, setOpened] = useState(false);
   const [editing, setEditing] = useState<Holding>();
   const [error, setError] = useState('');
-  const [selectedIDs, setAccountIDs] = useQueryParamArray('accounts');
+  const [preferredColumns, setColumns] = useLocalStorage<string[]>({
+    key: 'squirrel.holdings.columns', defaultValue: defaultColumns, getInitialValueInEffect: false,
+  });
   const [selectedAssetClass, setSelectedAssetClass] = useState<string | null>(null);
   const { confirmDelete, modal: confirmDeleteModal } = useConfirmDelete();
   const { refreshingISIN, refreshInstrument } = useRefreshInstrument(reload);
   const [details, setDetails] = useState(false);
+  const columns = details ? allColumns : Array.isArray(preferredColumns) ? preferredColumns : defaultColumns;
   const [filterQuery, setFilterQuery] = useState('');
   const [reviewOnly, setReviewOnly] = useState(false);
 
-  const table = useBackendRows(listHoldings, holdings);
-  const activeAccounts = accounts.filter(account => !account.archived);
-  const activeAccountIDs = new Set(activeAccounts.map(account => account.id));
-  const accountIDs = selectedIDs.filter(id => activeAccountIDs.has(Number(id)));
+  const { allAccounts: activeAccounts, accounts: visibleAccounts, excluded } = scope;
+  const table = useBackendRows(listHoldings, scope.allHoldings);
   const instMap = new Map<number, Instrument>(instruments.map(i => [i.id, i]));
 
   const open = (holding?: Holding) => {
@@ -79,11 +80,9 @@ export function InvestmentsView({
   };
 
   const ready = activeAccounts.length > 0 && instruments.length > 0;
-  const activeHoldings = table.rows.filter(holding => activeAccountIDs.has(holding.account_id));
-  const visibleAccounts = activeAccounts.filter(account => accountIDs.length === 0 || accountIDs.includes(String(account.id)));
-
+  const activeHoldings = table.rows.filter(holding => scope.active.has(holding.account_id));
   const { shown, hidden, reviewCount } = filterPositions(activeHoldings, instMap, {
-    accountIDs, query: filterQuery, assetClass: selectedAssetClass, reviewOnly,
+    excluded, query: filterQuery, assetClass: selectedAssetClass, reviewOnly,
   });
   const zeroCount = shown.filter(h => !h.value_minor).length;
   const filtering = Boolean(filterQuery.trim() || selectedAssetClass || reviewOnly);
@@ -95,7 +94,7 @@ export function InvestmentsView({
   const displayedGroups = groups.filter(group => group.rows.length || !filtering);
 
   const currencies = [...new Set(groups.map(g => g.account.currency))];
-  const scoped = accountIDs.length > 0 || filtering;
+  const scoped = scope.scoped || filtering;
   const updateSelection = () => {
     if (!scoped) return onUpdateValues();
     onUpdateValues({
@@ -104,26 +103,27 @@ export function InvestmentsView({
       label: filtering ? 'Filtered investments' : 'Selected accounts',
     });
   };
-  const summaryCount = currencies.length + (snapshots.length ? 1 : 0);
+  // Snapshot positions are aggregated across accounts within a currency.
+  const selectedCurrencies = new Set(visibleAccounts.map(a => a.currency));
+  const history = scope.scoped ? snapshots.filter(s => selectedCurrencies.has(s.currency)) : snapshots;
+  const summaryCount = currencies.length + (history.length ? 1 : 0);
   return (
     <ViewShell error={error || table.sortError} onCloseError={() => setError('')}>
       <SectionHeader
         title="Investments"
         subtitle={`${shown.length} of ${activeHoldings.length} positions in active accounts${zeroCount ? ` · ${zeroCount} with zero value` : ''}`}
         actions={<>
-          <Button variant="light" onClick={updateSelection} disabled={!activeAccounts.length || (filtering && !shown.length)}>{scoped ? 'Update selection' : 'Update values'}</Button>
+          <Button variant="light" onClick={updateSelection} disabled={!visibleAccounts.length || (filtering && !shown.length)}>{scoped ? 'Update selection' : 'Update values'}</Button>
           <Button disabled={!ready} onClick={() => open()}>Add investment</Button>
         </>}
       />
       <Group gap="xs">
-        <MultiSelect size="sm" style={{ flex: '1 1 200px' }} searchable clearable aria-label="Filter by account"
-          placeholder="All active accounts" value={accountIDs} onChange={setAccountIDs}
-          data={activeAccounts.map(a => ({ value: String(a.id), label: a.name }))} />
         <TextInput size="sm" style={{ flex: '1 1 200px' }} type="search" aria-label="Search holdings" placeholder="Search name, ticker or ISIN"
           leftSection={<IconSearch size={15} />} value={filterQuery} onChange={e => setFilterQuery(e.currentTarget.value)} />
+        <HoldingColumns columns={columns} onChange={next => { setDetails(false); setColumns(next); }} />
         <Button size="sm" variant="default" aria-pressed={details} onClick={() => setDetails(v => !v)}>{details ? 'Hide details' : 'Show details'}</Button>
-        {(filtering || selectedIDs.length > 0) && (
-          <Button variant="subtle" size="sm" onClick={() => { setAccountIDs([]); setSelectedAssetClass(null); setFilterQuery(''); setReviewOnly(false); }}>
+        {scoped && (
+          <Button variant="subtle" size="sm" onClick={() => { onClearScope(); setSelectedAssetClass(null); setFilterQuery(''); setReviewOnly(false); }}>
             Clear filters
           </Button>
         )}
@@ -132,11 +132,11 @@ export function InvestmentsView({
         <SimpleGrid cols={{ base: 1, md: Math.min(summaryCount, 2) }}>
           {currencies.map(currency => (
             <InvestmentSummary key={currency} currency={currency} groups={groups.filter(g => g.account.currency === currency)}
-              selected={accountIDs.length > 0} details={details} assetClass={selectedAssetClass}
+              selected={scope.scoped} details={details} assetClass={selectedAssetClass}
               onSelectClass={setSelectedAssetClass} onReview={onUpdateValues} />
           ))}
-          {snapshots.length > 0 && <Box style={{ gridColumn: currencies.length % 2 ? undefined : '1 / -1', minWidth: 0 }}>
-            <InvestmentHistory snapshots={snapshots} />
+          {history.length > 0 && <Box style={{ gridColumn: currencies.length % 2 ? undefined : '1 / -1', minWidth: 0 }}>
+            <InvestmentHistory snapshots={history} />
           </Box>}
         </SimpleGrid>
       )}
@@ -169,7 +169,7 @@ export function InvestmentsView({
       )}
       {displayedGroups.length ? displayedGroups.map(({ account, positions, rows, plan }) => (
         <AccountHoldings key={account.id} account={account} plan={plan} positions={positions} rows={rows}
-          instruments={instMap} details={details} sort={table.sort} direction={table.direction} onSort={table.sortRows}
+          instruments={instMap} details={details} columns={columns} snapshots={history} sort={table.sort} direction={table.direction} onSort={table.sortRows}
           refreshing={refreshingISIN !== null} onRefresh={refreshInstrument}
           openDetail={onOpenDetail} edit={open} remove={remove} reload={reload} />
       )) : !ready && !activeHoldings.length ? (
@@ -187,7 +187,7 @@ export function InvestmentsView({
         instruments={instruments}
         taxRates={taxRates}
         holdings={activeHoldings}
-        defaultAccountID={accountIDs.length === 1 ? accountIDs[0] : undefined}
+        defaultAccountID={visibleAccounts.length === 1 ? String(visibleAccounts[0].id) : undefined}
         saved={async () => {
           setOpened(false);
           await reload();

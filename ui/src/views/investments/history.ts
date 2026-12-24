@@ -48,3 +48,9 @@ export function allocationHistory(rows: Snapshot[]) {
   if (others.some(n => n)) series.push({ label: 'Others', title: 'All other investments', color: 'gray', values: others });
   return series;
 }
+
+export function positionHistory(snapshots: Snapshot[], currency: string, isin: string) {
+  const rows = snapshots.filter(s => s.currency === currency).sort((a, b) => a.observed_on.localeCompare(b.observed_on));
+  const points = rows.map(row => historyPoint(row, isin));
+  return { rows, points };
+}

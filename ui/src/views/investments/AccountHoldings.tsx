@@ -1,7 +1,9 @@
-import { Badge, Box, Card, Divider, Group, Progress, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
+import { useState } from 'react';
+import { PositionDetails } from './PositionDetails';
+import { ActionIcon, Badge, Box, Card, Divider, Group, Progress, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
-import { IconPencil, IconRefresh, IconTrash } from '@tabler/icons-react';
-import { accountClient, updateHolding, type Account, type Holding, type Instrument } from '../../api';
+import { IconChevronDown, IconChevronRight, IconPencil, IconRefresh, IconTrash } from '@tabler/icons-react';
+import { accountClient, updateHolding, type Account, type Holding, type Instrument, type Snapshot } from '../../api';
 import { ISINBadge, TickerBadge } from '../../components/Chip';
 import { DataTable, TableAction, type DataColumn, type SortDirection } from '../../components/DataTable';
 import { LastCheck } from '../../components/LastCheck';
@@ -10,7 +12,7 @@ import { InlineAmount } from './InlineAmount';
 import type { accountPlan } from './pac';
 
 export function AccountHoldings({
-  account, plan, positions, rows, instruments, details, sort, direction, onSort,
+  account, plan, positions, rows, instruments, snapshots, details, columns, sort, direction, onSort,
   refreshing, onRefresh, openDetail, edit, remove, reload,
 }: {
   account: Account;
@@ -18,7 +20,9 @@ export function AccountHoldings({
   positions: Holding[];
   rows: Holding[];
   instruments: Map<number, Instrument>;
+  snapshots: Snapshot[];
   details: boolean;
+  columns: string[];
   sort?: string;
   direction?: SortDirection;
   onSort: (key: string, direction: SortDirection) => void;
@@ -29,7 +33,8 @@ export function AccountHoldings({
   remove: (h: Holding) => void;
   reload: () => Promise<void>;
 }) {
-  const mobile = useMediaQuery('(max-width: 48em)');
+  const [expanded, setExpanded] = useState<number>();
+  const mobile = useMediaQuery('(max-width: 48em)', undefined, { getInitialValueInEffect: false });
   const { currency } = account;
   const total = positions.reduce((sum, h) => sum + h.value_minor, 0);
   const setBudget = async (amount: number) => {
@@ -42,13 +47,27 @@ export function AccountHoldings({
       onSave={async amount => { await updateHolding(h.id, { [field]: amount }); await reload(); }} />
   );
 
+  const expandedRow = (h: Holding) => {
+    if (expanded !== h.id) return null;
+    const item = instruments.get(h.instrument_id);
+    const isin = h.instrument_isin || item?.isin;
+    return isin ? <PositionDetails isin={isin} instrument={item} currency={currency} snapshots={snapshots} openDetail={openDetail} /> : null;
+  };
+
   const instrument = (h: Holding) => {
     const isin = h.instrument_isin || instruments.get(h.instrument_id)?.isin;
     const name = h.instrument_name || isin || `Instrument ${h.instrument_id}`;
     return (
-      <Stack gap={3}>
-        {isin ? <UnstyledButton fw={650} fz="sm" lh={1.3} onClick={() => openDetail(isin)} title="View instrument details">{name}</UnstyledButton>
-          : <Text fw={650} size="sm">{name}</Text>}
+      <Stack gap={3} style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+        <Group align="start" gap={4} wrap="nowrap">
+          {isin && <ActionIcon size="sm" variant="subtle" aria-expanded={expanded === h.id}
+            aria-label={`${expanded === h.id ? 'Collapse' : 'Expand'} ${name} in ${account.name}`}
+            onClick={() => setExpanded(current => current === h.id ? undefined : h.id)}>
+            {expanded === h.id ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
+          </ActionIcon>}
+          {isin ? <UnstyledButton fw={650} fz="sm" lh={1.3} onClick={() => openDetail(isin)} title="View instrument details">{name}</UnstyledButton>
+            : <Text fw={650} size="sm">{name}</Text>}
+        </Group>
         <Group gap={5}>
           {h.instrument_ticker && <TickerBadge ticker={h.instrument_ticker} />}
           {isin && <ISINBadge isin={isin} />}
@@ -91,8 +110,6 @@ export function AccountHoldings({
         </Text>
       </Box>;
     } },
-  ];
-  if (details) fields.push(
     { key: 'actual', label: `All ${currency} %`, sortable: true, render: h => percent(h.actual_bps) },
     { key: 'type', label: 'Type', sortable: true, render: h => instrumentLabels[h.instrument_type ?? 'other'] },
     { key: 'asset_class', label: 'Asset class', sortable: true, render: h => label(h.asset_class || 'other') },
@@ -102,7 +119,8 @@ export function AccountHoldings({
       return size ? `€${size.toLocaleString()}m` : '—';
     } },
     { key: 'tax', label: 'Tax', render: h => percent(h.tax_bps) },
-  );
+  ];
+  const visible = fields.filter(f => f.key === 'value' || columns.includes(f.key));
 
   return (
     <Card withBorder radius="md" p="md" className="section-card">
@@ -145,18 +163,20 @@ export function AccountHoldings({
               {instrument(h)}{actions(h)}
             </Group>
             <SimpleGrid cols={2} spacing="xs">
-              {fields.map(field => <Box key={field.key}>
+              {visible.map(field => <Box key={field.key}>
                 <Text size="xs" c="dimmed">{field.label}</Text>
                 {field.render(h)}
               </Box>)}
             </SimpleGrid>
+            {expandedRow(h)}
           </Stack>
         )) : (
-          <DataTable rows={rows} rowKey={h => h.id} compact minWidth={810} stickyHeader
+          <DataTable rows={rows} rowKey={h => h.id} compact minWidth={Math.min(810, 315 + visible.length * 100)} stickyHeader
+            expandedRow={expandedRow}
             sort={sort} direction={direction} onSort={onSort}
             columns={[
               { key: 'name', label: 'Instrument', sortable: true, render: instrument, wrap: true, minWidth: 180 },
-              ...fields.map(field => ({ ...field, align: 'right' as const })),
+              ...visible.map(field => ({ ...field, align: 'right' as const })),
               { key: 'actions', align: 'right', render: actions },
             ]} />
         )}
