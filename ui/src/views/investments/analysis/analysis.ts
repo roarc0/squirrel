@@ -1,4 +1,4 @@
-import type { Account, Holding } from '../../../api';
+import type { Account, Holding, Instrument } from '../../../api';
 import type { FundComposition } from '../../../pb/v1/summary_pb.js';
 import { accountPlan } from '../pac.ts';
 
@@ -22,6 +22,30 @@ export function weights(profile: FundComposition | undefined, dimension: Dimensi
     result.set(key, { name, bps });
   }
   return result;
+}
+
+export function reportDate(profile: FundComposition | undefined, dimension: Dimension) {
+  if (!profile?.[dimension].length) return;
+  return dimension === 'holdings' ? profile.holdingsAsOf : profile.asOf;
+}
+
+export function unidentifiedBps(table: Weights) {
+  let missing = 10000;
+  for (const w of table.values()) missing -= w.bps;
+  return missing;
+}
+
+export function coverageReason(profile: FundComposition | undefined, dimension: Dimension, missing: number,
+  instrument?: Pick<Instrument, 'instrument_type' | 'data_status'>) {
+  if (!missing) return 'Fully identified';
+  if (missing < 10000) return 'Partial report';
+  if (instrument?.instrument_type === 'stock' && dimension === 'holdings') return 'Missing or invalid ISIN';
+  if (!profile && instrument?.instrument_type === 'etf' && instrument.data_status === 'catalog') return 'ETF profile missing';
+  if (profile?.[dimension].length) {
+    if (dimension === 'holdings' && !profile.holdings.some(w => isinPattern.test(w.isin))) return 'No matching security IDs';
+    return 'No usable weights';
+  }
+  return { holdings: 'No security breakdown', countries: 'No country breakdown', sectors: 'No sector breakdown' }[dimension];
 }
 
 export function positions(accounts: Account[], holdings: Holding[], currency: string, profiles: FundComposition[]) {
@@ -101,7 +125,7 @@ export function securityBreakdown(portfolio: Portfolio, isin: string) {
   let weighted = 0, contribution = 0;
   for (const fund of funds) {
     const bps = fund.holdings.get(isin)?.bps;
-    const unknownBps = 10000 - (overlap(fund.holdings, fund.holdings) ?? 0);
+    const unknownBps = unidentifiedBps(fund.holdings);
     if (bps === undefined) {
       if (unknownBps) unreported.push({ fund, unknownBps });
       continue;

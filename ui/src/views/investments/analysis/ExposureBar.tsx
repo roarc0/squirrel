@@ -1,16 +1,12 @@
 import { Box, Group, Progress, Text, Tooltip, UnstyledButton } from '@mantine/core';
 import { percent } from '../../../utils/format';
-import type { Dimension, ExposureSource, Fund } from './analysis';
+import { reportDate, type Dimension, type ExposureSource, type Fund } from './analysis';
 import { shareLabel } from './geoRadar';
 
 const colors = ['blue', 'orange', 'teal', 'grape', 'pink', 'cyan', 'indigo', 'lime'];
 
 export function fundColor(index: number) {
   return colors[index % colors.length] + '.6';
-}
-
-export function reportDate(fund: Fund, dimension: Dimension) {
-  return dimension === 'holdings' ? fund.profile?.holdingsAsOf : fund.profile?.asOf;
 }
 
 export function ExposureBar({ name, value, sources, total, dimension, format, funds, highlighted, onHighlight }: {
@@ -21,7 +17,7 @@ export function ExposureBar({ name, value, sources, total, dimension, format, fu
   if (!onHighlight) return <Progress value={width(value)} size={5} color="blue" my={4} aria-label={name} />;
 
   const describe = ({ fund, bps, value }: ExposureSource) => {
-    const date = reportDate(fund, dimension);
+    const date = reportDate(fund.profile, dimension);
     const basis = fund.stock && dimension === 'holdings' ? 'Direct holding'
       : percent(bps) + ' of position · ' + (date ? 'Reported ' + date : 'Report date unknown');
     return `${fund.name} · ${format(value)} (${shareLabel(width(value), 2)} of portfolio) · ${basis}`;

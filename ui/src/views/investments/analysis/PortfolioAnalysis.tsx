@@ -9,8 +9,9 @@ import { money, relativeDate } from '../../../utils/format';
 import { shareLabel, sourceURL } from './geoRadar';
 import { RadarView } from './RadarView';
 import { useRefreshInstrument } from '../useRefreshInstrument';
-import { exposure, positions, type Dimension } from './analysis';
-import { ExposureBar, fundColor, reportDate } from './ExposureBar';
+import { coverageReason, exposure, positions, reportDate, type Dimension } from './analysis';
+import { ExposureBar, fundColor } from './ExposureBar';
+import { CoverageNote, ExposureCoverage } from './ExposureCoverage';
 import { Overlap } from './Overlap';
 import { ProfileRefresh } from './ProfileRefresh';
 import { profileQueue } from './refresh';
@@ -47,8 +48,7 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
     return instruments.filter(i => ids.has(i.id));
   }, [allHoldings, instruments]);
   const queue = profileQueue(allHoldings, owned, profiles ?? []);
-  const fetched = new Map(owned.filter(i => i.data_status === 'enriched' && Number.isFinite(Date.parse(i.refreshed_at ?? '')))
-    .map(i => [i.id, i.refreshed_at]));
+  const catalog = new Map(owned.map(i => [i.id, i]));
   const revision = owned.map(i => i.id + '/' + i.refreshed_at).sort().join(',');
   useEffect(() => {
     const controller = new AbortController();
@@ -72,7 +72,8 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
   const projected = !!pac && scenario === 'After next PAC';
   const securities = exposure(funds, 'holdings', projected, true);
   const dimension = selectedDimension ?? (isin || securities.rows.length || !funds.some(f => f.countries.size) ? 'holdings' : 'countries');
-  const { rows, unknown, unknownSources, total } = dimension === 'holdings' ? securities : exposure(funds, dimension, projected);
+  const { rows, unknown, unknownSources, total } = dimension === 'holdings' ? securities : exposure(funds, dimension, projected, true);
+  const gaps = new Map(unknownSources.map(source => [source.fund.id, source]));
   const split = mode === 'By fund';
   const highlighted = split ? funds.find(f => f.id === highlight) : undefined;
   const bar = { total, dimension, format, funds, highlighted, onHighlight: split ? setHighlight : undefined };
@@ -106,7 +107,7 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
       {!funds.length ? <Text c="dimmed">No positions in {currency || 'active accounts'}. Add a position in Holdings &amp; PAC to see its exposure.</Text> : <>
         <Card withBorder radius="md" className="section-card">
           <Group justify="space-between">
-            <Text size="sm" fw={600}>{currency} · {funds.length} {funds.length === 1 ? 'position' : 'positions'} · Cash excluded</Text>
+            <Text size="sm" fw={600}>{currency} · Cash excluded</Text>
             {pac > 0 && <SegmentedControl size="xs" aria-label="PAC scenario" data={['Now', 'After next PAC']} value={scenario} onChange={setScenario} />}
           </Group>
           <SimpleGrid cols={{base: 2, sm: 4}} my="sm">
@@ -114,7 +115,7 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
               [projected ? 'Projected value' : 'Market value', format(total)],
               ['Largest position', share(largest)],
               ['Assigned PAC', monthly ? format(pac) : '—'],
-              ['Identified securities', profiles ? share(total - securities.unknown) : '—'],
+              ['Positions', String(funds.length)],
             ].map(([label, value]) => <Box key={label}>
               <Text c="dimmed" size="xs">{label}</Text>
               <Text size="xl" fw={700}>{value}</Text>
@@ -124,27 +125,30 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
             {monthly ? <>{pac > 0 && 'The preview adds assigned monthly contributions at unchanged prices. '} {remaining > 0 && `${format(remaining)} unassigned.`}</>
               : 'Preview unavailable. Check for non-monthly schedules or allocations over 100%.'}
           </Text>
+          <ExposureCoverage dimension={dimension} total={total} unknown={profiles ? unknown : undefined} format={format}
+            onChange={value => { setDimension(value); setExpanded(false); setQuery(''); }} />
         </Card>
-        {profiles && total > 0 && !securities.rows.length && dimension !== 'holdings' && (
-          <Text size="sm" c="dimmed">No security weights yet. Refresh ETF profiles for security coverage and overlap.</Text>
-        )}
         {error && <Alert color="orange" title="Could not load fund breakdowns">{error}
           <Button ml="xs" size="compact-xs" onClick={() => void reload()}>Retry</Button>
         </Alert>}
         <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md" style={{ alignItems: 'start' }}>
           <Card withBorder radius="md" className="section-card">
             <Title order={3}>Allocation</Title>
-            <Text size="xs" c="dimmed" mt={4}>Dates show when {dimension === 'holdings' ? 'securities' : dimension} were reported. Refresh updates only the justETF profile.</Text>
+            <Text size="xs" c="dimmed" mt={4}>Refresh can retrieve a missing ETF profile. If the fund reports only its largest holdings, the rest stays unknown.</Text>
             <Stack gap="md" mt="md">
               {funds.map((f, index) => {
                 const value = f.now + (projected ? f.pac : 0);
-                const date = reportDate(f, dimension);
-                const refreshed = fetched.get(f.id);
+                const date = reportDate(f.profile, dimension);
+                const item = catalog.get(f.id);
+                const refreshed = item?.data_status === 'enriched' && Number.isFinite(Date.parse(item.refreshed_at ?? '')) ? item.refreshed_at : undefined;
+                const gap = gaps.get(f.id);
                 const url = sourceURL(f.profile?.sourceUrl ?? '', 'justetf.com');
                 const status = f.stock && dimension === 'holdings' ? 'Direct holding'
                   : !profiles ? (error ? 'Unavailable' : 'Loading…')
-                  : !f[dimension].size ? 'No identified weights'
+                  : !f.profile?.[dimension].length ? ''
                   : date ? `Reported ${date} · ${relativeDate(date)}` : 'Report date unknown';
+                const details = [status, refreshed ? 'Fetched ' + refreshed.slice(0, 10) : !f.stock && f.profile && 'Fetch date unknown',
+                  monthly && f.pac > 0 && '+' + format(f.pac) + ' PAC'].filter(Boolean).join(' · ');
                 return <Box key={f.id}>
                   <Group gap={6} align="start" wrap="nowrap">
                     <Text size="xs" c="dimmed" mt={2}>#{index + 1}</Text>
@@ -158,12 +162,15 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
                     </Box>
                   </Group>
                   <Progress color={split ? fundColor(index) : undefined} value={total ? value * 100 / total : 0} size={5} my={6} aria-label={f.name} />
-                  <Group justify="space-between" gap={4}>
-                    <Text size="xs" c="dimmed">
-                      {url && <><Anchor href={url} size="xs" target="_blank" rel="noreferrer">justETF</Anchor> · </>}{status}
-                      {!f.stock && (refreshed ? ` · Fetched ${refreshed.slice(0, 10)}` : ' · Fetch date unknown')}
-                      {monthly && f.pac > 0 && ` · +${format(f.pac)} PAC`}
-                    </Text>
+                  <Group justify="space-between" gap="xs" wrap="nowrap">
+                    <Box flex={1}>
+                      {profiles && gap && <CoverageNote bps={gap.bps} amount={format(gap.value)}
+                        reason={coverageReason(f.profile, dimension, gap.bps, item)} />}
+                      <Text size="xs" c="dimmed">
+                        {url && <Anchor href={url} size="xs" target="_blank" rel="noreferrer">justETF</Anchor>}
+                        {url && details && ' · '}{details}
+                      </Text>
+                    </Box>
                     {canRefresh && !f.stock && f.isin && <Button size="compact-xs" variant="subtle"
                       leftSection={<IconRefresh size={13} />} aria-label={`Refresh justETF for ${f.isin}`}
                       loading={refreshingISIN === f.isin} disabled={batchBusy || !!refreshingISIN}
@@ -179,9 +186,6 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
               <SegmentedControl size="xs" aria-label="Exposure display" data={['Total', 'By fund']} value={mode}
                 onChange={value => { setMode(value); setHighlight(undefined); }} />
             </Group>
-            <SegmentedControl<Dimension> size="xs" mt="sm" aria-label="Exposure" value={dimension}
-              onChange={value => { setDimension(value); setExpanded(false); setQuery(''); }}
-              data={[{label:'Securities', value:'holdings'}, {label:'Countries', value:'countries'}, {label:'Sectors', value:'sectors'}]} />
             <Text size="xs" c="dimmed" mt="sm">
               {dimension === 'holdings' ? 'Select a security to see direct holdings and fund contributions matched by ISIN. Unreported holdings stay unknown.'
                 : 'Published weights only. Unspecified and “Other” weights stay unknown.'} Row totals use all selected {currency} investments.
@@ -196,13 +200,15 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
             </>}
             {!profiles && !error ? <Text mt="md" size="sm">Loading breakdowns…</Text> : <>
               {error && <Text size="xs" c="orange">Fund weights unavailable. Only direct holdings can be identified.</Text>}
-              <Group mt="sm" justify="space-between" gap={4}>
-                <Text fw={600} size="sm">Unknown</Text>
-                <Text size="sm">{format(unknown)} · {share(unknown)}</Text>
-              </Group>
-              <Box mb="sm"><ExposureBar {...bar} name="Unknown" value={unknown} sources={unknownSources} /></Box>
-              {!error && !rows.length && !traced && <Text c="dimmed" size="sm">{total ? 'No identified exposure yet. Refresh ETF profiles to check for published weights.' : 'No market value to analyse.'}</Text>}
-              <Stack gap="sm">
+              {profiles && split && <Box mt="sm">
+                <Group justify="space-between" gap={4}>
+                  <Text fw={600} size="sm">Unknown</Text>
+                  <Text size="sm">{format(unknown)} · {share(unknown)}</Text>
+                </Group>
+                <ExposureBar {...bar} name="Unknown" value={unknown} sources={unknownSources} />
+              </Box>}
+              {!error && !rows.length && !traced && total > 0 && <Text mt="sm" c="dimmed" size="sm">No identified weights. See Allocation for each position’s coverage.</Text>}
+              <Stack gap="sm" mt="sm">
                 {traced && !preview.some(r => r.key === traced) && <Box ref={target} style={{ scrollMarginTop: 80 }}>
                   <Group justify="space-between" mb={4}>
                     <Text size="sm" fw={600}>{traced}</Text>

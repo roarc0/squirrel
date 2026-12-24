@@ -53,7 +53,7 @@ export function AccountHoldings({
     if (expanded !== h.id) return null;
     const item = instruments.get(h.instrument_id);
     const isin = h.instrument_isin || item?.isin;
-    return isin ? <PositionDetails isin={isin} instrument={item} account={account}
+    return isin ? <PositionDetails isin={isin} valueMinor={h.value_minor} instrument={item} account={account}
       snapshots={snapshots} openDetail={openDetail} /> : null;
   };
 

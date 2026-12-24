@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { Anchor, Box, Button, Group, SegmentedControl, Stack, Text } from '@mantine/core';
 import { summaryClient, type Account, type Instrument, type Snapshot } from '../../api';
 import type { FundComposition } from '../../pb/v1/summary_pb.js';
-import { weights, type Dimension } from './analysis/analysis';
+import { coverageReason, reportDate, unidentifiedBps, weights, type Dimension } from './analysis/analysis';
+import { CoverageNote } from './analysis/ExposureCoverage';
 import { SnapshotPlot } from '../../components/SnapshotChart';
-import { label, percent, relativeDate } from '../../utils/format';
+import { label, money, percent, relativeDate } from '../../utils/format';
 import { positionHistory } from './history';
 
-export function PositionDetails({ instrument, isin, snapshots, account, openDetail }: {
+export function PositionDetails({ instrument, isin, valueMinor, snapshots, account, openDetail }: {
+  valueMinor: number;
   instrument?: Instrument;
   isin: string;
   snapshots: Snapshot[];
@@ -52,14 +54,15 @@ export function PositionDetails({ instrument, isin, snapshots, account, openDeta
         </> : <Text size="xs" c="dimmed">No snapshots with this position yet.</Text>}
       </Box>
       {instrument?.instrument_type === 'etf' && <FundExposure key={instrument.id + '/' + instrument.refreshed_at}
-        instrumentId={instrument.id} currency={currency} />}
+        instrument={instrument} currency={currency} valueMinor={valueMinor} />}
     </div>
   );
 }
 
 // Mounted only while the ETF is expanded. Opening the panel reads stored
 // composition data, never fetches a quote or initiates a provider refresh.
-function FundExposure({ instrumentId, currency }: { instrumentId: number; currency: string }) {
+function FundExposure({ instrument, currency, valueMinor }: { instrument: Instrument; currency: string; valueMinor: number }) {
+  const instrumentId = instrument.id;
   const [dimension, setDimension] = useState<Dimension>('holdings');
   const [profile, setProfile] = useState<FundComposition | null>();
   const [failed, setFailed] = useState(false);
@@ -74,26 +77,27 @@ function FundExposure({ instrumentId, currency }: { instrumentId: number; curren
 
   if (failed) return <Text size="xs" c="orange">Could not load fund weights. Reopen this position to retry.</Text>;
   if (profile === undefined) return <Text size="xs" c="dimmed">Loading fund weights…</Text>;
-  if (!profile) return <Text size="xs" c="dimmed">No fund weights on file.</Text>;
-
-  const date = dimension === 'holdings' ? profile.holdingsAsOf : profile.asOf;
-  const ranked = [...weights(profile, dimension)].sort(([, a], [, b]) => b.bps - a.bps);
+  const date = reportDate(profile ?? undefined, dimension);
+  const table = weights(profile ?? undefined, dimension);
+  const missing = unidentifiedBps(table);
+  const ranked = [...table].sort(([, a], [, b]) => b.bps - a.bps);
   return (
     <Stack gap={6}>
-      <Text size="xs" fw={600}>Fund weights · {date || 'Date unavailable'}</Text>
+      <Text size="xs" fw={600}>Fund weights{profile?.[dimension].length ? ' · ' + (date || 'Date unavailable') : ''}</Text>
       <SegmentedControl size="xs" value={dimension} onChange={value => setDimension(value as Dimension)} data={[
         { value: 'holdings', label: 'Holdings' }, { value: 'countries', label: 'Countries' }, { value: 'sectors', label: 'Sectors' },
       ]} />
-      {ranked.length === 0 ? <Text size="xs" c="dimmed">No verified weights in this category.</Text> :
-        ranked.slice(0, 5).map(([key, row]) => (
-          <Group key={key} gap="xs" justify="space-between" wrap="nowrap">
-            {dimension === 'holdings' ? <Anchor size="xs" title={`View ${key} across all ${currency} accounts`}
-              href={`/investments/analysis?currency=${encodeURIComponent(currency)}&isin=${key}`}>{row.name}</Anchor>
-              : <Text size="xs">{row.name}</Text>}
-            <Text size="xs" fw={600}>{percent(row.bps)}</Text>
-          </Group>
-        ))}
-      {!!ranked.length && <Text size="xs" c="dimmed">Largest reported weights · Coverage may be partial</Text>}
+      <CoverageNote bps={missing} amount={money(Math.round(valueMinor * missing / 10000), currency)}
+        reason={coverageReason(profile ?? undefined, dimension, missing, instrument)} />
+      {ranked.slice(0, 5).map(([key, row]) => (
+        <Group key={key} gap="xs" justify="space-between" wrap="nowrap">
+          {dimension === 'holdings' ? <Anchor size="xs" title={`View ${key} across all ${currency} accounts`}
+            href={`/investments/analysis?currency=${encodeURIComponent(currency)}&isin=${key}`}>{row.name}</Anchor>
+            : <Text size="xs">{row.name}</Text>}
+          <Text size="xs" fw={600}>{percent(row.bps)}</Text>
+        </Group>
+      ))}
+      {ranked.length > 5 && <Text size="xs" c="dimmed">Showing the five largest of {ranked.length} identified weights</Text>}
     </Stack>
   );
 }

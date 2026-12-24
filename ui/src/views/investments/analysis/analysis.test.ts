@@ -4,7 +4,7 @@ import { create } from '@bufbuild/protobuf';
 import { FundCompositionSchema } from '../../../pb/v1/summary_pb.js';
 import type { Account, Holding } from '../../../api';
 import { sourceURL, shareLabel } from './geoRadar.ts';
-import { exposure, overlap, positions, securityBreakdown } from './analysis.ts';
+import { coverageReason, exposure, overlap, positions, reportDate, securityBreakdown } from './analysis.ts';
 
 const accounts = ['EUR', 'EUR', 'USD', 'EUR'].map((currency, id) =>
   ({ id, currency, name: String(id), archived: id === 3, pac_amount_minor: id ? 0 : 101 } as Account));
@@ -135,4 +135,34 @@ test('missing weights stay unknown and a known zero position can still receive a
   assert.equal(weekly.added, undefined);
   assert.equal(weekly.after, undefined);
   assert.equal(weekly.matches[0].added, undefined);
+});
+
+test('unknown amounts keep their own denominator and distinguish a partial report from missing research', () => {
+  const etf = { instrument_type: 'etf', data_status: 'catalog' } as const;
+  const report = create(FundCompositionSchema, {
+    instrumentId: 1n, holdingsAsOf: '2025-01-31', asOf: '2025-02-28',
+    holdings: [{...apple, weightBps:6000n}], sectors: [{name:'Technology', weightBps:10000n}],
+  });
+  const {funds} = positions(accounts, [
+    {...holdings[0], value_minor:1000000}, {...holdings[4], value_minor:0},
+  ], 'EUR', [report]);
+  const current = exposure(funds, 'holdings', false, true);
+  assert.deepEqual(current.unknownSources.map(s => [s.value,s.bps,coverageReason(s.fund.profile, 'holdings', s.bps, etf)]),
+    [[400000,4000,'Partial report'], [0,10000,'ETF profile missing']]);
+  assert.equal(current.total-current.unknown,600000);
+  assert.equal(exposure(funds,'holdings',true).unknown,400051);
+  assert.equal(exposure(funds,'sectors',false).unknown,0);
+  assert.equal(coverageReason(report,'countries',10000,etf),'No country breakdown');
+  assert.equal(coverageReason(undefined,'holdings',10000,{...etf,data_status:'enriched'}),'No security breakdown');
+  assert.equal(coverageReason(undefined,'holdings',10000,{...etf,instrument_type:'stock'}),'Missing or invalid ISIN');
+  assert.equal(coverageReason(undefined,'sectors',10000,{...etf,instrument_type:'stock'}),'No sector breakdown');
+  assert.equal(coverageReason(undefined,'holdings',10000,{...etf,instrument_type:'bond'}),'No security breakdown');
+  const duplicate = create(FundCompositionSchema, {holdings:[apple,apple]});
+  assert.equal(coverageReason(duplicate,'holdings',10000,etf),'No usable weights');
+  const unnamed = create(FundCompositionSchema, {holdings:[{name:'Bank',weightBps:500n}]});
+  assert.equal(coverageReason(unnamed,'holdings',10000,etf),'No matching security IDs');
+  assert.equal(coverageReason(report,'sectors',0,etf),'Fully identified');
+  assert.equal(reportDate(report,'holdings'),'2025-01-31');
+  assert.equal(reportDate(report,'sectors'),'2025-02-28');
+  assert.equal(reportDate(report,'countries'),undefined);
 });

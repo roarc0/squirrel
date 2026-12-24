@@ -549,18 +549,23 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await open('/investments/analysis', 'Portfolio Analysis');
   await page.getByText('10.00% shared').waitFor();
   await page.getByText('Example stock', {exact:true}).waitFor();
-  await page.getByText('18.8%', {exact:true}).waitFor();
+  const coverage = page.getByRole('region',{name:'Exposure coverage'});
+  await coverage.getByText('Identified · 18.8%', {exact:true}).waitFor();
   await page.getByRole('button', {name:/Compare IE00B4L5Y983 with/}).click();
   await page.getByText('After next PAC', {exact:true}).click();
   await page.getByText('Projected value').waitFor();
-  await page.getByText('16.2%', {exact:true}).waitFor();
+  await coverage.getByText('Identified · 16.2%', {exact:true}).waitFor();
   await page.getByText('Countries', {exact:true}).click();
   await page.getByText('Example country').waitFor();
+  // Only the €70 fund reports countries. Its 60% weight covers €42 of the projected €170.
+  await coverage.getByText('Identified · 24.7%', {exact:true}).waitFor();
   await page.getByText(/2025-02-28/).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   await page.getByRole('button', {name:'Refresh justETF for ' + added.instrumentIsin}).click();
   await page.getByText(/2025-05-31/).waitFor();
-  await page.getByText('16.2%', {exact:true}).waitFor();
+  await coverage.getByText('Identified · 24.7%', {exact:true}).waitFor();
+  await coverage.getByText('Securities',{exact:true}).click();
+  await coverage.getByText('Identified · 16.2%', {exact:true}).waitFor();
   assert.equal(radarLoads, 0);
   await page.getByRole('button', {name:'Geo & FX Radar'}).click();
   await page.getByText('Currency estimates').waitFor();
@@ -1214,5 +1219,63 @@ test('topic explanation sends only the reviewed excerpt and question from a priv
   await click('Close resources');
   assert.equal(await target.inputValue(),'61%');
   assert.deepEqual(await post('SystemService/ListChatSessions'), sessions);
+  assert.deepEqual(errors,[]);
+});
+
+test('exposure coverage explains partial and missing reports across dimensions and PAC scenarios', async t => {
+  const {page, origin, errors, open} = await portfolioOnPhone(t);
+  const isins = ['IE00BK5BQT80','IE00B4L5Y983','IE00B3XXRP09'];
+  const seed = {app:'squirrel',version:1,snapshots:[],accounts:[{
+    name:'Broker',account_type:'broker',currency:'EUR',pac_amount_minor:50000,
+    holdings:isins.map((instrument_isin,i) => ({
+      instrument_isin, instrument_name:['World fund','Regional fund','New fund'][i],instrument_type:'etf',
+      value_minor:[1000000,200000,0][i],invested_minor:[900000,200000,0][i],
+      pac_frequency:'monthly',is_pac:i !== 1,pac_bps:[8000,0,2000][i],
+    })),
+  }]};
+  const restore = await page.request.post(origin+'/v1.SystemService/RestoreBackup',
+    {data:{backupData:Buffer.from(JSON.stringify(seed)).toString('base64')}});
+  assert.equal(restore.status(),200);
+  const holdings = async () => (await (await page.request.post(origin+'/v1.HoldingService/ListHoldings',{data:{}})).json()).holdings;
+  const before = await holdings();
+  const id = i => before.find(h => h.instrumentIsin === isins[i]).instrumentId;
+  await page.route('**/v1.SummaryService/ListFundCompositions', route => route.fulfill({json:{funds:[
+    {instrumentId:id(0), holdingsAsOf:'2025-02-28', holdings:[{name:'Example stock',isin:'US0378331005',weightBps:'6000'}],
+      asOf:'2025-01-31', countries:[{name:'Italy',weightBps:'10000'}]},
+    {instrumentId:id(2), countries:[{name:'Italy',weightBps:'5000'}]},
+  ]}}));
+  await page.route('**/v1.SummaryService/ListFundCompositions', route => route.fulfill({
+    status:503, json:{code:'unavailable',message:'Offline'},
+  }), {times:1});
+  await open('/investments/analysis','Portfolio Analysis');
+  const coverage = page.getByRole('region',{name:'Exposure coverage'});
+  const show = text => page.getByText(text,{exact:true}).first().waitFor();
+  await show('Could not load fund breakdowns');
+  assert.equal(await page.getByText(/ETF profile missing/).count(),0);
+  assert.doesNotMatch(await coverage.innerText(), /Unknown/);
+  await page.getByRole('button',{name:'Retry',exact:true}).click();
+  await show('Partial report · €4,000.00 unknown (40.00%)');
+  await show('ETF profile missing · €2,000.00 unknown (100.00%)');
+  await show('No security breakdown · €0.00 unknown (100.00%)');
+  await coverage.getByText('Identified · 50.0%').waitFor();
+  assert.equal(await coverage.getByText('€6,000.00').count(),2);
+  await page.getByText('After next PAC',{exact:true}).click();
+  await show('Partial report · €4,160.00 unknown (40.00%)');
+  await show('No security breakdown · €100.00 unknown (100.00%)');
+  await coverage.getByText('€6,240.00').waitFor();
+  await coverage.getByText('€6,260.00').waitFor();
+  await coverage.getByText('Countries',{exact:true}).click();
+  await coverage.getByText('Identified · 83.6%').waitFor();
+  await coverage.getByText('€2,050.00').waitFor();
+  await show('Partial report · €50.00 unknown (50.00%)');
+  await page.keyboard.press('Control+h');
+  await show('Partial report · •••••• unknown (50.00%)');
+  assert.doesNotMatch(await coverage.innerText(), /€/);
+  await page.keyboard.press('Control+h');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),390);
+  await page.getByRole('tab',{name:'Holdings & PAC'}).click();
+  await page.getByRole('button',{name:'Expand World fund in Broker'}).click();
+  await show('Partial report · €4,000.00 unknown (40.00%)');
+  assert.deepEqual(await holdings(),before);
   assert.deepEqual(errors,[]);
 });
