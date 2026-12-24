@@ -45,7 +45,7 @@ const UpdateSituationModal = lazy(() => import('./views/investments/review/Updat
 const QuickSearchModal = lazy(() => import('./components/QuickSearchModal').then(m => ({ default: m.QuickSearchModal })));
 const OverviewView = lazy(() => import('./views/overview/OverviewView').then(m => ({ default: m.OverviewView })));
 const AccountsView = lazy(() => import('./views/AccountsView').then(m => ({ default: m.AccountsView })));
-const RadarView = lazy(() => import('./views/radar/RadarView').then(m => ({ default: m.RadarView })));
+const PortfolioAnalysis = lazy(() => import('./views/investments/analysis/PortfolioAnalysis'));
 const BacktestView = lazy(() => import('./views/backtest/BacktestView').then(m => ({ default: m.BacktestView })));
 const SandboxView = lazy(() => import('./views/sandbox/SandboxView').then(m => ({ default: m.SandboxView })));
 const InvestmentsView = lazy(() => import('./views/investments/InvestmentsView').then(m => ({ default: m.InvestmentsView })));
@@ -423,9 +423,14 @@ export default function App() {
             <Tabs.Panel value="sandbox" className="tab-content"><SandboxView /></Tabs.Panel>
             <Tabs.Panel value="investments" className="tab-content">
               <SubnavTabs size="sm" value={route.subtab ?? 'holdings'}
-                onChange={tab => handleSidebarNavigate(tab === 'radar' ? 'investments/radar' : 'investments')}
-                tabs={[{ value: 'holdings', label: 'Holdings & PAC' }, { value: 'radar', label: 'Geo & FX Radar' }]} />
-              {route.subtab === 'radar' ? <RadarView /> : <InvestmentsView
+                onChange={tab => handleSidebarNavigate(tab === 'analysis' ? 'investments/analysis' : 'investments')}
+                tabs={[{ value: 'holdings', label: 'Holdings & PAC' }, { value: 'analysis', label: 'Portfolio Analysis' }]} />
+              {route.subtab === 'analysis' ? <PortfolioAnalysis
+                key={currentUser?.google_id || 'guest'}
+                accounts={data.accounts} holdings={data.holdings} instruments={data.instruments} reload={load}
+                canRefresh={!currentUser || currentUser.is_admin}
+                onOpenDetail={isin => handleSubtabChange('instruments', isin)}
+              /> : <InvestmentsView
                 snapshots={data.snapshots}
                 onUpdateValues={scope => setUpdateMode(scope ?? 'values')}
                 holdings={data.holdings}

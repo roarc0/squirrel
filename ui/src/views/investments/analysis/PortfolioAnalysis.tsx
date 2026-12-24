@@ -1,0 +1,176 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Anchor, Box, Button, Card, Group, Progress, SegmentedControl, SimpleGrid, Stack, Text, Title } from '@mantine/core';
+import { IconRefresh } from '@tabler/icons-react';
+import { summaryClient, type Account, type Holding, type Instrument } from '../../../api';
+import { SectionHeader } from '../../../components/SectionHeader';
+import type { FundComposition } from '../../../pb/v1/summary_pb.js';
+import { money, relativeDate } from '../../../utils/format';
+import { shareLabel, sourceURL } from './geoRadar';
+import { RadarView } from './RadarView';
+import { useRefreshInstrument } from '../useRefreshInstrument';
+import { exposure, positions, type Dimension } from './analysis';
+import { Overlap } from './Overlap';
+
+export default function PortfolioAnalysis({ accounts, holdings, instruments, canRefresh, reload, onOpenDetail }: {
+  accounts: Account[];
+  holdings: Holding[];
+  instruments: Instrument[];
+  canRefresh: boolean;
+  reload: (opts?: { refreshInstruments?: boolean }) => Promise<void>;
+  onOpenDetail: (isin: string) => void;
+}) {
+  const [profiles, setProfiles] = useState<FundComposition[]>();
+  const [error, setError] = useState('');
+  const [selected, setSelected] = useState('');
+  const [selectedDimension, setDimension] = useState<Dimension>();
+  const [scenario, setScenario] = useState('Now');
+  const [radar, setRadar] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const { refreshingISIN, refreshInstrument } = useRefreshInstrument(reload);
+  // Background refresh replaces the catalog after each ETF. Only reload for owned profiles.
+  const revision = useMemo(() => {
+    const ids = new Set(holdings.map(h => h.instrument_id));
+    return instruments.filter(i => ids.has(i.id)).map(i => i.id + '/' + i.refreshed_at).sort().join(',');
+  }, [holdings, instruments]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    setError('');
+    setProfiles(undefined);
+    summaryClient.listFundCompositions({}, { signal }).then(res => {
+      if (!signal.aborted) setProfiles(res.funds);
+    }).catch(cause => {
+      if (!signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
+    });
+    return () => controller.abort();
+  }, [holdings, revision]);
+
+  const held = new Set(holdings.map(h => h.account_id));
+  const currencies = [...new Set(accounts.filter(a => !a.archived && (held.has(a.id) || a.pac_amount_minor)).map(a => a.currency))].sort();
+  const currency = currencies.includes(selected) ? selected : currencies[0] ?? '';
+  const format = (amount: number) => money(Math.round(amount), currency);
+  const { funds, monthly, remaining, now, pac } = positions(accounts, holdings, currency, profiles ?? []);
+  const projected = !!pac && scenario === 'After next PAC';
+  const securities = exposure(funds, 'holdings', projected);
+  const dimension = selectedDimension ?? (securities.rows.length || !funds.some(f => f.countries.size) ? 'holdings' : 'countries');
+  const { rows, unknown, total } = dimension === 'holdings' ? securities : exposure(funds, dimension, projected);
+  const share = (amount: number) => shareLabel(100 * amount / total);
+  const largest = Math.max(0, ...funds.map(f => f.now + (projected ? f.pac : 0)));
+
+  return (
+    <Stack gap="md" style={{ fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>
+      <SectionHeader title="Portfolio Analysis" subtitle="Investments across active accounts, grouped by ISIN."
+        actions={<>
+          {currencies.length > 1 && <SegmentedControl aria-label="Account currency" size="xs" data={currencies}
+            value={currency} onChange={value => { setSelected(value); setScenario('Now'); }} />}
+          <Button size="xs" variant="light" aria-expanded={radar} onClick={() => setRadar(!radar)}>Geo &amp; FX Radar</Button>
+        </>} />
+      {radar && <Card withBorder radius="md" className="section-card">
+        <Title order={3} mb="sm">Geo &amp; FX Radar · All accounts in EUR</Title>
+        <Text size="xs" c="dimmed" mb="sm">Current values only. The currency and PAC controls below do not affect this report.</Text>
+        <RadarView key={revision} accounts={accounts} />
+      </Card>}
+      {!funds.length ? <Text c="dimmed">No positions in {currency || 'active accounts'}. Add a position in Holdings &amp; PAC to see its exposure.</Text> : <>
+        <Card withBorder radius="md" className="section-card">
+          <Group justify="space-between">
+            <Text size="sm" fw={600}>{currency} · {funds.length} {funds.length === 1 ? 'position' : 'positions'} · Cash excluded</Text>
+            {pac > 0 && <SegmentedControl size="xs" aria-label="PAC scenario" data={['Now', 'After next PAC']} value={scenario} onChange={setScenario} />}
+          </Group>
+          <SimpleGrid cols={{base: 2, sm: 4}} my="sm">
+            {[
+              [projected ? 'Projected value' : 'Market value', format(total)],
+              ['Largest position', share(largest)],
+              ['Assigned PAC', monthly ? format(pac) : '—'],
+              ['Identified securities', profiles ? share(total - securities.unknown) : '—'],
+            ].map(([label, value]) => <Box key={label}>
+              <Text c="dimmed" size="xs">{label}</Text>
+              <Text size="xl" fw={700}>{value}</Text>
+            </Box>)}
+          </SimpleGrid>
+          <Text size="xs" c="dimmed">
+            {monthly ? <>{pac > 0 && 'The preview adds assigned monthly contributions at unchanged prices. '} {remaining > 0 && `${format(remaining)} unassigned.`}</>
+              : 'Preview unavailable. Check for non-monthly schedules or allocations over 100%.'}
+          </Text>
+        </Card>
+        {profiles && total > 0 && !securities.rows.length && dimension !== 'holdings' && (
+          <Text size="sm" c="dimmed">No security weights yet. Refresh ETF profiles for security coverage and overlap.</Text>
+        )}
+        {error && <Alert color="orange" title="Could not load fund breakdowns">{error}
+          <Button ml="xs" size="compact-xs" onClick={() => void reload()}>Retry</Button>
+        </Alert>}
+        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md" style={{ alignItems: 'start' }}>
+          <Card withBorder radius="md" className="section-card">
+            <Title order={3}>Allocation</Title>
+            <Text size="xs" c="dimmed" mt={4}>Dates show when {dimension === 'holdings' ? 'securities' : dimension} were reported. Refresh updates only the justETF profile.</Text>
+            <Stack gap="md" mt="md">
+              {funds.map((f, index) => {
+                const value = f.now + (projected ? f.pac : 0);
+                const date = dimension === 'holdings' ? f.profile?.holdingsAsOf : f.profile?.asOf;
+                const url = sourceURL(f.profile?.sourceUrl ?? '', 'justetf.com');
+                const status = f.stock && dimension === 'holdings' ? 'Direct holding'
+                  : !profiles ? (error ? 'Unavailable' : 'Loading…')
+                  : !f[dimension].size ? 'No identified weights'
+                  : date ? `${date} · ${relativeDate(date)}` : 'Report date unknown';
+                return <Box key={f.id}>
+                  <Group gap={6} align="start" wrap="nowrap">
+                    <Text size="xs" c="dimmed" mt={2}>#{index + 1}</Text>
+                    <Box flex={1}>
+                      <Anchor component="button" ta="left" size="sm" fw={600} onClick={() => onOpenDetail(f.isin)}>{f.name}</Anchor>
+                      <Text size="xs" c="dimmed">{f.isin} · {f.accounts.join(', ')}</Text>
+                    </Box>
+                    <Box ta="right">
+                      <Text size="sm" fw={650}>{format(value)}</Text>
+                      <Text size="xs">{projected && now > 0 && `${shareLabel(100 * f.now / now)} → `}{share(value)}</Text>
+                    </Box>
+                  </Group>
+                  <Progress value={total ? value * 100 / total : 0} size={5} my={6} aria-label={f.name} />
+                  <Group justify="space-between" gap={4}>
+                    <Text size="xs" c="dimmed">
+                      {url && <><Anchor href={url} size="xs" target="_blank" rel="noreferrer">justETF</Anchor> · </>}{status}
+                      {monthly && f.pac > 0 && ` · +${format(f.pac)} PAC`}
+                    </Text>
+                    {canRefresh && !f.stock && f.isin && <Button size="compact-xs" variant="subtle"
+                      leftSection={<IconRefresh size={13} />} aria-label={`Refresh justETF for ${f.isin}`}
+                      loading={refreshingISIN === f.isin} disabled={!!refreshingISIN}
+                      onClick={() => void refreshInstrument(f.isin)}>Refresh</Button>}
+                  </Group>
+                </Box>;
+              })}
+            </Stack>
+          </Card>
+          <Card withBorder radius="md" className="section-card">
+            <Title order={3}>Exposure</Title>
+            <SegmentedControl<Dimension> size="xs" mt="sm" aria-label="Exposure" value={dimension}
+              onChange={value => { setDimension(value); setExpanded(false); }}
+              data={[{label:'Securities', value:'holdings'}, {label:'Countries', value:'countries'}, {label:'Sectors', value:'sectors'}]} />
+            <Text size="xs" c="dimmed" mt="sm">
+              {dimension === 'holdings' ? 'Direct stocks and published top holdings matched by ISIN. Share classes stay separate.'
+                : 'Published weights only. Unspecified and “Other” weights stay unknown.'} All percentages use the full investment value.
+            </Text>
+            {!profiles ? <Text mt="md" size="sm">{error ? 'Exposure unavailable' : 'Loading breakdowns…'}</Text> : <>
+              <Group my="sm" justify="space-between" gap={4}>
+                <Text fw={600} size="sm">Unknown</Text>
+                <Text size="sm">{format(unknown)} · {share(unknown)}</Text>
+              </Group>
+              {!rows.length && <Text c="dimmed" size="sm">{total ? 'No identified exposure yet. Refresh ETF profiles to check for published weights.' : 'No market value to analyse.'}</Text>}
+              <Stack gap="sm">
+                {(expanded ? rows : rows.slice(0, 8)).map(r => <Box key={r.key}>
+                  <Group justify="space-between" gap={6}>
+                    <Text size="sm" fw={600}>{r.name}</Text>
+                    <Text size="sm">{format(r.value)} · {share(r.value)}</Text>
+                  </Group>
+                  <Progress value={100 * r.value / total} size={5} color="blue" my={4} aria-label={r.name} />
+                  {dimension === 'holdings' && <Text size="xs" c="dimmed">{r.key} via {r.sources.join(', ')}</Text>}
+                </Box>)}
+                {rows.length > 8 && <Button size="compact-xs" variant="subtle" onClick={() => setExpanded(!expanded)}>
+                  {expanded ? 'Show fewer' : `Show all ${rows.length}`}
+                </Button>}
+              </Stack>
+            </>}
+          </Card>
+        </SimpleGrid>
+        {profiles && <Overlap funds={funds} />}
+      </>}
+    </Stack>
+  );
+}

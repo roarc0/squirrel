@@ -4,7 +4,7 @@ import { parseRoute } from './routes.ts';
 
 test('legacy links, saved tabs and direct navigation share a destination', () => {
   for (const [tab, section, subtab] of [
-    ['drafts', 'sandbox'], ['geo', 'investments', 'radar'], ['radar', 'investments', 'radar'],
+    ['drafts', 'sandbox'], ['geo', 'investments', 'analysis'], ['radar', 'investments', 'analysis'],
     ['diagnostics', 'overview', 'diagnostics'], ['holdings', 'investments'], ['pac', 'investments'],
     ['rates', 'market'], ['advisor', 'agent'], ['consultant', 'agent'], ['agent', 'agent'],
   ]) {
@@ -14,9 +14,9 @@ test('legacy links, saved tabs and direct navigation share a destination', () =>
     }
   }
   assert.equal(parseRoute('/', '?similarity=1').section, 'instruments');
-  for (const tab of ['pac', 'holdings', 'radar', 'sandbox', 'backtest']) {
+  for (const tab of ['pac', 'holdings', 'radar', 'analysis', 'sandbox', 'backtest']) {
     const section = ['backtest', 'sandbox'].includes(tab) ? tab : 'investments';
-    const expected = tab === 'radar' ? { section, subtab: tab } : { section };
+    const expected = ['radar', 'analysis'].includes(tab) ? { section, subtab: 'analysis' } : { section };
     assert.deepEqual(parseRoute('/investments/' + tab, '?tab=advisor'), expected);
     assert.deepEqual(parseRoute('/', '?tab=investments&subtab=' + tab), expected);
     assert.equal(parseRoute('/' + section).section, section);

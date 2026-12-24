@@ -48,13 +48,13 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await page.getByRole('link', {name:'Backtest', exact:true}).click();
   await page.getByText('Portfolio backtest', {exact: true}).waitFor();
   assert.equal(new URL(page.url()).pathname, '/backtest');
-  await open('/radar', 'Geo & FX Radar');
-  await page.getByRole('heading', {name:'Geo & FX Radar'}).waitFor();
+  await open('/radar', 'Portfolio Analysis');
+  await page.getByRole('heading', {name:'Portfolio Analysis'}).waitFor();
   await page.getByRole('tab', {name:'Holdings & PAC'}).click();
   assert.equal(new URL(page.url()).pathname, '/investments');
-  await page.getByRole('tab', {name:'Geo & FX Radar'}).click();
-  await page.getByRole('heading', {name:'Geo & FX Radar'}).waitFor();
-  assert.equal(new URL(page.url()).pathname, '/investments/radar');
+  await page.getByRole('tab', {name:'Portfolio Analysis'}).click();
+  await page.getByRole('heading', {name:'Portfolio Analysis'}).waitFor();
+  assert.equal(new URL(page.url()).pathname, '/investments/analysis');
   await open('/drafts', 'Model Holdings & Target Percentage Shares');
   await open('/?tab=diagnostics', 'Portfolio Diagnostics');
   await page.route('**/v1.RateService/GetMarketContext', route => route.fulfill({ json: {
@@ -463,7 +463,7 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
     const response = await route.fetch();
     const data = await response.json();
     const eurHolding = data.holdings.find(h => h.currency === 'EUR');
-    data.holdings.push({...eurHolding, id:'9999', instrumentId:'9999', instrumentName:'Missing basis fund',
+    data.holdings.push({...eurHolding, id:'9999', instrumentId:'9999', instrumentName:'Missing basis fund', pacBps:'5000', pacFrequency:'monthly',
       instrumentIsin:'IE00B4L5Y983', valueMinor:'5000', investedMinor:'0'});
     await route.fulfill({response, json:data});
   });
@@ -478,5 +478,46 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   assert.equal(await page.getByText(/140.0%/).count(), 0);
   await open('/overview', 'Overview');
   await page.getByText(/Missing cost basis. Review the invested amounts/).waitFor();
+  // Synthetic published lists and an assigned PAC. No live provider requests.
+  let refreshed = false;
+  await page.route('**/v1.InstrumentService/ImportInstruments', route => {
+    assert.deepEqual(route.request().postDataJSON().isins, [added.instrumentIsin]);
+    refreshed = true;
+    return route.fulfill({json:{}});
+  });
+  const stock = {name:'Example stock', isin:'US0378331005', weightBps:'2500'};
+  await page.route('**/v1.SummaryService/ListFundCompositions', route => route.fulfill({ json:{ funds:[
+    {instrumentId:added.instrumentId, holdingsAsOf:'2025-03-31', holdings:[stock],
+      asOf:refreshed ? '2025-05-31' : '2025-02-28', countries:[{name:'Example country',weightBps:'6000'}]},
+    {instrumentId:'9999', holdingsAsOf:'2025-04-30', holdings:[{...stock, weightBps:'1000'}]},
+  ]}}));
+  let radarLoads = 0;
+  await page.route('**/v1.SummaryService/GetGeoRadar', route => {
+    radarLoads++;
+    const cash = route.request().postDataJSON().includeCash;
+    return route.fulfill({json:{currencies:[{currency:cash?'EUR':'USD',valueMinor:'12000',percentage:100}]}});
+  });
+  await open('/investments/analysis', 'Portfolio Analysis');
+  await page.getByText('10.00% shared').waitFor();
+  await page.getByText('Example stock', {exact:true}).waitFor();
+  await page.getByText('18.8%', {exact:true}).waitFor();
+  await page.getByRole('button', {name:/Compare IE00B4L5Y983 with/}).click();
+  await page.getByText('After next PAC', {exact:true}).click();
+  await page.getByText('Projected value').waitFor();
+  await page.getByText('16.2%', {exact:true}).waitFor();
+  await page.getByText('Countries', {exact:true}).click();
+  await page.getByText('Example country').waitFor();
+  await page.getByText(/2025-02-28/).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  await page.getByRole('button', {name:'Refresh justETF for ' + added.instrumentIsin}).click();
+  await page.getByText(/2025-05-31/).waitFor();
+  await page.getByText('16.2%', {exact:true}).waitFor();
+  assert.equal(radarLoads, 0);
+  await page.getByRole('button', {name:'Geo & FX Radar'}).click();
+  await page.getByText('Currency estimates').waitFor();
+  await page.getByText('Include cash', {exact:true}).click();
+  await page.getByText('Currency estimates').waitFor();
+  assert.equal(radarLoads, 2);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   assert.deepEqual(errors, []);
 });

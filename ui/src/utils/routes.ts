@@ -6,8 +6,8 @@ const aliases = new Map<string, RouteState>([
   ['holdings', { section: 'investments' }],
   ['pac', { section: 'investments' }],
   ['drafts', { section: 'sandbox' }],
-  ['geo', { section: 'investments', subtab: 'radar' }],
-  ['radar', { section: 'investments', subtab: 'radar' }],
+  ['geo', { section: 'investments', subtab: 'analysis' }],
+  ['radar', { section: 'investments', subtab: 'analysis' }],
   ['advisor', { section: 'agent' }],
   ['consultant', { section: 'agent' }],
   ['rates', { section: 'market' }],
@@ -18,7 +18,7 @@ export function parseRoute(path: string, search = ''): RouteState {
   const params = new URLSearchParams(search);
   const resolve = (name: string, tab?: string) => {
     if (name === 'investments') {
-      if (tab === 'radar') return { section: name, subtab: tab };
+      if (tab === 'radar' || tab === 'analysis') return { section: name, subtab: 'analysis' };
       return { section: tab === 'backtest' || tab === 'sandbox' ? tab : name };
     }
     return aliases.get(name) ?? (sections.includes(name) ? { section: name, subtab: tab } : undefined);

@@ -15,6 +15,8 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] Show which positions the account, search, asset class and review filters exclude.
 - [x] Open a filtered set of investments or just overdue cash and positions in the [review](ui/src/views/investments/review/review.test.ts). Preserve pending edits and full snapshot totals across filters.
 - [x] Flag incomplete cost basis across Investments, Overview and historical gains. Link the warning to the affected rows.
+- [x] Add [Portfolio Analysis](ui/src/views/investments/analysis/) with dated justETF weights, direct stocks, overlap by security ISIN, per-currency PAC previews and an optional EUR Radar report. Keep shared-index diagnostics separate from measured overlap.
+- [ ] Evaluate dated issuer holdings files for broader coverage. Check identifier quality, redistribution terms and reporting dates before combining sources. Keep unknown weights visible.
 - [ ] Make archived positions inspectable separately from active totals.
 
 ## Next decisions

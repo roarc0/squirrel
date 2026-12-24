@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { Badge, Box, Button, Group, MultiSelect, SimpleGrid, Text, TextInput } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
-import { notifications } from '@mantine/notifications';
+import { useRefreshInstrument } from './useRefreshInstrument';
 import {
   listHoldings,
   deleteHolding,
-  importInstruments,
   type Account,
   type Snapshot,
   type Holding,
@@ -52,7 +51,7 @@ export function InvestmentsView({
   const [selectedIDs, setAccountIDs] = useQueryParamArray('accounts');
   const [selectedAssetClass, setSelectedAssetClass] = useState<string | null>(null);
   const { confirmDelete, modal: confirmDeleteModal } = useConfirmDelete();
-  const [refreshingISIN, setRefreshingISIN] = useState<string | null>(null);
+  const { refreshingISIN, refreshInstrument } = useRefreshInstrument(reload);
   const [details, setDetails] = useState(false);
   const [filterQuery, setFilterQuery] = useState('');
   const [reviewOnly, setReviewOnly] = useState(false);
@@ -77,20 +76,6 @@ export function InvestmentsView({
         setError(cause instanceof Error ? cause.message : String(cause));
       }
     });
-  };
-
-  const refreshInstrument = async (isin: string) => {
-    setRefreshingISIN(isin);
-    try {
-      const { failedIsins } = await importInstruments([isin]);
-      if (failedIsins.length) throw new Error(`Could not import ${isin}`);
-      await reload({ refreshInstruments: true });
-      notifications.show({ color: 'teal', message: `${isin} data refreshed` });
-    } catch (cause) {
-      notifications.show({ color: 'red', message: `Failed to refresh ${isin}: ${cause instanceof Error ? cause.message : String(cause)}` });
-    } finally {
-      setRefreshingISIN(null);
-    }
   };
 
   const ready = activeAccounts.length > 0 && instruments.length > 0;

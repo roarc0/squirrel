@@ -20,7 +20,7 @@ The summary groups current holdings by currency. Select the orange check count t
 
 **Compare snapshots** starts with the latest two dates in the range. Choose another pair to compare market value, invested capital and unrealized gain. Portfolio comparisons show up to five of the largest changes in recorded value. An entry can appear or disappear after a correction. Changes can also include purchases and sales, so they cannot establish contributions or a time-weighted return. Dates with only aggregate corrections have no reliable instrument breakdown.
 
-Use **Show details** for the weight across all active accounts in the same currency, fund size, costs and taxes. Search and asset filters narrow the rows while the totals still cover the selected accounts. Use **Geo & FX Radar** beside **Holdings & PAC** to inspect your exposure. **Tools** contains Market Context, BTP Rank (when enabled in Settings), Backtest and Sandbox. Existing links into Investments still open the corresponding pages.
+Use **Show details** for the weight across all active accounts in the same currency, fund size, costs and taxes. Search and asset filters narrow the rows while the totals still cover the selected accounts. Open **Portfolio Analysis** beside **Holdings & PAC** to compare allocations, underlying exposures and the next PAC. Expand **Geo & FX Radar** there for the combined EUR report. **Tools** contains Market Context, BTP Rank (when enabled in Settings), Backtest and Sandbox. Existing links into Investments still open the corresponding pages.
 
 ## Reviewing balances
 
@@ -113,7 +113,14 @@ Search justETF by ISIN or exact ticker. Ambiguous results require an ISIN. Bulk 
 
 Catalog sync requests up to 4,000 rows in pages of at most 500 and reports partial results. It protects enriched profiles and never infers delisting. The optional continuous worker prioritizes missing profiles, then older ones, and waits five minutes before retrying failed attempts. It starts disabled. Authenticated deployments require an administrator to enable it. Relative performance history must overlap and agree with saved dates. Conflicting or disjoint observations leave the prior series intact.
 
-Profile refresh also collects the published country and sector weights, including expanded tables when available, with their source and reporting date. Geo & FX Radar prefers these country weights to index estimates and recognizes explicit hedge currencies (for example, EUR Hedged). Sector percentages use total investment value excluding cash, display data coverage, and omit investments without sector data. Unspecified portions remain Other or Unknown; equity FX remains an estimate based on country currencies.
+Profile refresh collects published top holdings, countries and sectors from justETF. It uses expanded country and sector tables when available. For profiles saved before security coverage was added, use **Refresh** beside an ETF in **Portfolio Analysis**. Refreshing a profile updates shared research and leaves account values, confirmations and PACs alone. A missing or older top holdings table leaves the last usable list and its own reporting date intact.
+
+### Reading Portfolio Analysis
+
+- Select an account currency. The page combines the same ISIN across active accounts in that currency and keeps zero positions visible. **After next PAC** previews assigned monthly amounts at unchanged prices. Unassigned money stays out. The preview does not save transactions.
+- Exposure uses the full investment value. A fund worth €1,000 with a published security weight of 5% contributes €50 to that security. Unpublished amounts, unnamed categories and holdings without a matching identifier remain unknown. Countries and sectors use reported weights only.
+- **Security overlap** compares two published lists by ISIN. A security with weights of 5% and 3% adds three percentage points. Partial lists can miss matches, especially across reporting dates. Different share classes count separately. A dash means no comparison is available. “Only here” means absent from the other reported lists, including those for zero-value entries.
+- **Geo & FX Radar** uses current values across accounts in EUR. It prefers published country weights, falls back to index estimates where available and recognizes explicit hedge currencies. Equity currency estimates use the currencies of the underlying countries. Check the report for the exchange rate, observation date, sources and coverage.
 
 The alternatives view uses two conservative peer groups: the same normalized index, or the same asset class, justETF investment focus, strategy, and currency-hedging status. It never compares equity with bonds. “Strictly better” additionally requires no TER or fund-size regression and no change in distribution or replication; other matches are shown as trade-offs rather than recommendations.
 

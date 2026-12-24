@@ -82,6 +82,9 @@ export function DiagnosticsView({
                     Configure Emergency Reserve
                   </Button>
                 )}
+                {diag.category === 'overlap' && (
+                  <Button component="a" href="/investments/analysis" size="xs" variant="light">Compare holdings</Button>
+                )}
                 {diag.category === 'drift' && (
                   <Button
                     component="a"
