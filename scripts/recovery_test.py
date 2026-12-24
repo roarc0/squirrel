@@ -64,6 +64,16 @@ class Recovery(unittest.TestCase):
                         INSERT INTO investment_activity VALUES (1,7,'DE0000000000','2026-01-03','valuation',0);
                     """)
                     self.assertEqual(check(source, Path(directory) / "current"), f"{layout} v17")
+                    db.executescript("""
+                        INSERT INTO btp_cache (isin,name,bond_type,expiry_date,scraped_at)
+                        VALUES ('IT0000000001','Demo','Fixed','01/01/2030','2026-01-02');
+                    """)
+                    snapshot, = MIGRATIONS.glob("00018_*.sql")
+                    db.executescript(snapshot.read_text().split("-- +goose Down")[0])
+                    db.executescript("INSERT INTO goose_db_version VALUES (4,18,1)")
+                    self.assertEqual(db.execute("SELECT scraped_at,snapshot_at,period_coupon FROM btp_cache").fetchall(),
+                                     [("2026-01-02", "", None)])
+                    self.assertEqual(check(source, Path(directory) / "snapshot"), f"{layout} v18")
                     if legacy:
                         db.executescript("UPDATE holdings SET pac_amount_minor=1")
                         with self.assertRaisesRegex(ValueError, "legacy contributions"):

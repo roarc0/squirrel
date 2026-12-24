@@ -2,6 +2,10 @@
 
 Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.md) for the development loop. The September [finance review](docs/finance-review-plan.md) is historical. The [product plan](docs/financial-product-plan.md) contains longer-term ideas.
 
+## BTP Rank
+
+- [x] [Compare bonds by duration or maturity year](README.md#btp-rank). Verify the MOT listing against dated prices, protect the last good cache, explain market score v2 and exercise suggestions, favorites and CSV export on a phone.
+
 ## Resources
 
 - [x] Bundle the [investing guide](docs/investing-guide.md) for offline topic search and contextual help. All 15 topics open directly. Drift, overlap, net gain and XIRR work by touch and keyboard without discarding changes.
@@ -91,7 +95,7 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [ ] **Add preview-first CSV import.** Support accounts and holdings with column mapping, validation, duplicate detection, and an all-or-nothing commit; reuse existing domain validators and backup before import.
 - [ ] **Offer an optional consolidated base-currency view.** Enable it only for multi-currency portfolios, display the FX rate/timestamp, and always retain original-currency totals.
 - [ ] **Surface reference rates only in context.** Hide the standalone noise by default and show the rate, spread, effective yield, source, and freshness beside accounts that actually use a linked tier.
-- [ ] **Version ranking rules.** Display the BTP/instrument scoring version and factor weights so old recommendations remain explainable after tuning.
+- [ ] **Version ranking rules.** Display the instrument scoring version and factor weights so old recommendations remain explainable after tuning.
 
 ## P2 — Refactoring and performance
 

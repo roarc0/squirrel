@@ -29,6 +29,9 @@ message BtpBond {
   bool is_starred = 21;
   bool analytics_available = 22;
   string analytics_note = 23;
+  // Provider snapshot time, distinct from fetch time and individual trades.
+  string snapshot_at = 24;
+  optional double period_coupon = 25;
 }
 
 message ListBtpsRequest {

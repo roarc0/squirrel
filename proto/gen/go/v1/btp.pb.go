@@ -47,8 +47,11 @@ type BtpBond struct {
 	IsStarred          bool                   `protobuf:"varint,21,opt,name=is_starred,json=isStarred,proto3" json:"is_starred,omitempty"`
 	AnalyticsAvailable bool                   `protobuf:"varint,22,opt,name=analytics_available,json=analyticsAvailable,proto3" json:"analytics_available,omitempty"`
 	AnalyticsNote      string                 `protobuf:"bytes,23,opt,name=analytics_note,json=analyticsNote,proto3" json:"analytics_note,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Provider snapshot time, distinct from fetch time and individual trades.
+	SnapshotAt    string   `protobuf:"bytes,24,opt,name=snapshot_at,json=snapshotAt,proto3" json:"snapshot_at,omitempty"`
+	PeriodCoupon  *float64 `protobuf:"fixed64,25,opt,name=period_coupon,json=periodCoupon,proto3,oneof" json:"period_coupon,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *BtpBond) Reset() {
@@ -240,6 +243,20 @@ func (x *BtpBond) GetAnalyticsNote() string {
 		return x.AnalyticsNote
 	}
 	return ""
+}
+
+func (x *BtpBond) GetSnapshotAt() string {
+	if x != nil {
+		return x.SnapshotAt
+	}
+	return ""
+}
+
+func (x *BtpBond) GetPeriodCoupon() float64 {
+	if x != nil && x.PeriodCoupon != nil {
+		return *x.PeriodCoupon
+	}
+	return 0
 }
 
 type ListBtpsRequest struct {
@@ -566,7 +583,7 @@ var File_v1_btp_proto protoreflect.FileDescriptor
 
 const file_v1_btp_proto_rawDesc = "" +
 	"\n" +
-	"\fv1/btp.proto\x12\x02v1\"\x80\x06\n" +
+	"\fv1/btp.proto\x12\x02v1\"\xdd\x06\n" +
 	"\aBtpBond\x12\x12\n" +
 	"\x04isin\x18\x01 \x01(\tR\x04isin\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1b\n" +
@@ -594,7 +611,11 @@ const file_v1_btp_proto_rawDesc = "" +
 	"\n" +
 	"is_starred\x18\x15 \x01(\bR\tisStarred\x12/\n" +
 	"\x13analytics_available\x18\x16 \x01(\bR\x12analyticsAvailable\x12%\n" +
-	"\x0eanalytics_note\x18\x17 \x01(\tR\ranalyticsNote\"\x99\x01\n" +
+	"\x0eanalytics_note\x18\x17 \x01(\tR\ranalyticsNote\x12\x1f\n" +
+	"\vsnapshot_at\x18\x18 \x01(\tR\n" +
+	"snapshotAt\x12(\n" +
+	"\rperiod_coupon\x18\x19 \x01(\x01H\x00R\fperiodCoupon\x88\x01\x01B\x10\n" +
+	"\x0e_period_coupon\"\x99\x01\n" +
 	"\x0fListBtpsRequest\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\tR\x05query\x12\x1b\n" +
 	"\tbond_type\x18\x02 \x01(\tR\bbondType\x12!\n" +
@@ -663,6 +684,7 @@ func file_v1_btp_proto_init() {
 	if File_v1_btp_proto != nil {
 		return
 	}
+	file_v1_btp_proto_msgTypes[0].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

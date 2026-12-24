@@ -376,7 +376,7 @@ export function SettingsView({
                       </Text>
                     </Group>
                     <Text size="xs" c="dimmed">
-                      Adds BTP Rank to Tools with yield curve analytics, Macaulay/Modified duration, and 6-factor composite bond rankings.
+                      Compare Italian government bonds by price, estimated net yield, modified duration and maturity year in Tools.
                     </Text>
                   </Box>
                   <Switch

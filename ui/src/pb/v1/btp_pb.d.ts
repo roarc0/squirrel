@@ -130,6 +130,18 @@ export declare type BtpBond = Message<"v1.BtpBond"> & {
    * @generated from field: string analytics_note = 23;
    */
   analyticsNote: string;
+
+  /**
+   * Provider snapshot time, distinct from fetch time and individual trades.
+   *
+   * @generated from field: string snapshot_at = 24;
+   */
+  snapshotAt: string;
+
+  /**
+   * @generated from field: optional double period_coupon = 25;
+   */
+  periodCoupon?: number | undefined;
 };
 
 /**

@@ -28,6 +28,16 @@ The summary groups current holdings by currency. Select the orange check count t
 
 Use **Show details** for the weight across all active accounts in the same currency, fund size, costs and taxes. Search and asset filters narrow the rows while the totals still cover the selected accounts. Open **Portfolio Analysis** beside **Holdings & PAC** to compare allocations, underlying exposures and the next PAC. Expand **Geo & FX Radar** there for the combined EUR report. **Tools** contains Market Context, BTP Rank (when enabled in Settings), Backtest and Sandbox. Existing links into Investments still open the corresponding pages.
 
+### BTP Rank
+
+Enable **BTP Rank** in Settings and open **Tools → BTP Rank**. Drag the chart or slider, or focus the slider and use the arrow keys. **Modified duration** measures sensitivity to a change in yields. A five-year target compares durations from 4.5 to 5.5 years. **Maturity year** selects bonds due in that calendar year. Use the date on each issue to check when principal is due.
+
+The three suggestions use the highest estimated annual net yield to maturity within the selection. Search, type and favorites apply before selection. Equal displayed yields favor closer duration and then ISIN. All matches appear first in the catalog. The separate **market score v2** uses net yield, spread over a fitted curve, duration, maturity/type and price relative to par, weighted 40, 25, 10, 10 and 5 out of 90. A missing curve earns neutral points. The score is scaled to 100 and ignores the timeline. Neither ranking accounts for the bid–ask spread or trade size.
+
+**Refresh BTPs** reads all [Borsa Italiana MOT BTP pages](https://www.borsaitaliana.it/borsa/obbligazioni/mot/btp/lista.html?lang=it) and joins the [Rendimenti.it snapshot](https://www.rendimenti.it/btp) by ISIN and maturity. Empty and pre-upgrade caches load on first open when refresh is permitted. With authentication enabled only the administrator can refresh. The [snapshot time](https://www.rendimenti.it/metodo-e-fonti) identifies the provider reading. Individual trades can be older. Prices without a snapshot are display-only. Suggestions pause after 96 hours. A failed refresh keeps the previous catalog. Check the linked exchange sheet for trading details and terms before relying on an estimate.
+
+Analytics cover conventional fixed-rate and zero-coupon bonds. Estimates use the price per €100 face value, accrued interest, inferred regular semiannual coupons, redemption at par, ACT/365.25 and 12.5% tax. They exclude settlement lag, fees, tax credits and irregular coupons. The exchange coupon per payment can differ from half the annual rate. Issues with special payment schedules remain visible without a modeled yield. Ranking also requires positive net yield and duration and more than 0.1 years left.
+
 ### Working across investment tabs
 
 Account and currency filters follow you between tabs. This browser remembers **Columns** and **Show details**. Expand a position for saved fund weights, reporting dates and its history across all accounts in the same currency. The Performance and Targets links open that account. Select a security in Portfolio Analysis to trace direct holdings, fund contributions and the effect of the next PAC. Unreported weights stay unknown. Snapshot history has no stable account identifier, so filtering accounts never splits a recorded position between them.
@@ -118,7 +128,7 @@ PLAYWRIGHT_SKIP_BROWSER_GC=1 ui/node_modules/.bin/playwright install chromium --
 just smoke
 ```
 
-Use `just test` for the offline UI and Go suites. Optional live ECB and web search probes require `SQUIRREL_INTEGRATION=1 CGO_ENABLED=0 go test ./backend/internal/ecb ./backend/internal/mcp`.
+Use `just test` for the offline UI and Go suites. Optional live ECB, BTP and web search probes require `SQUIRREL_INTEGRATION=1 CGO_ENABLED=0 go test ./backend/internal/ecb ./backend/internal/btp ./backend/internal/mcp`.
 
 ## Personal use
 
@@ -128,7 +138,7 @@ Google login and startup leave the local profile alone. To transfer local record
 
 ## Recovery
 
-Stop writers before rollout. Use a new destination in a private directory outside the repository. The command below uses SQLite online backup, including committed WAL data, and reopens the copy to compare all application records. Omit `--copy` for read-only inspection. It accepts both known layouts at v15, v16 and v17 and rejects unrecognized schema drift, broken references and invalid PACs.
+Stop writers before rollout. Use a new destination in a private directory outside the repository. The command below uses SQLite online backup, including committed WAL data, and reopens the copy to compare all application records. Omit `--copy` for read-only inspection. It accepts both known layouts at v15, v16, v17 and v18 and rejects unrecognized schema drift, broken references and invalid PACs.
 
 ```sh
 python3 scripts/recovery.py /absolute/path/to/source.db --copy /private/path/to/new-copy.db

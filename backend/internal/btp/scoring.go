@@ -277,56 +277,35 @@ func ComputeAdvancedScores(btps []BTP, cfg ScoringConfig) []BTP {
 	}
 	allCurve, allCurveOK := FitYieldCurve(allTraded)
 
-	type bondWithCurve struct {
-		btp     BTP
-		vSpread float64
-		fairYTM float64
-	}
-	bwc := make([]bondWithCurve, 0, len(allTraded))
-
+	rawYTMs := make([]float64, 0, len(allTraded))
+	var spreads []float64
+	spreadByISIN := map[string]float64{}
 	for _, b := range allTraded {
-		var fairYTM float64
-
-		switch b.BondType {
-		case BondTypeFixed:
-			if curves.FixOK {
-				fairYTM = EvalCurve(curves.Fix, b.DurationMod)
-			} else if allCurveOK {
-				fairYTM = EvalCurve(allCurve, b.DurationMod)
-			}
-		case BondTypeZeroCoupon:
-			if curves.ZcOK {
-				fairYTM = EvalCurve(curves.Zc, b.DurationMod)
-			} else if allCurveOK {
-				fairYTM = EvalCurve(allCurve, b.DurationMod)
-			}
-		default:
-			if allCurveOK {
-				fairYTM = EvalCurve(allCurve, b.DurationMod)
-			}
+		rawYTMs = append(rawYTMs, b.YTMNet)
+		curve, ok := allCurve, allCurveOK
+		if b.BondType == BondTypeFixed && curves.FixOK {
+			curve, ok = curves.Fix, true
 		}
-
-		vSpread := b.YTMNet - fairYTM
-		bwc = append(bwc, bondWithCurve{b, vSpread, fairYTM})
-	}
-
-	rawYTMs := make([]float64, len(bwc))
-	rawVSpreads := make([]float64, len(bwc))
-	for i, b := range bwc {
-		rawYTMs[i] = b.btp.YTMNet
-		rawVSpreads[i] = b.vSpread
+		if b.BondType == BondTypeZeroCoupon && curves.ZcOK {
+			curve, ok = curves.Zc, true
+		}
+		if ok {
+			spread := b.YTMNet - EvalCurve(curve, b.DurationMod)
+			spreadByISIN[b.ISIN] = spread
+			spreads = append(spreads, spread)
+		}
 	}
 	sort.Float64s(rawYTMs)
-	sort.Float64s(rawVSpreads)
+	sort.Float64s(spreads)
 
 	hasTarget := cfg.TargetMaturityYear > 0
 	scoredMap := make(map[string]BTP)
-
-	for _, item := range bwc {
-		b := item.btp
-
+	for _, b := range allTraded {
 		r := percentileRank(b.YTMNet, rawYTMs)
-		v := percentileRank(item.vSpread, rawVSpreads)
+		v := 5.0
+		if spread, ok := spreadByISIN[b.ISIN]; ok {
+			v = percentileRank(spread, spreads)
+		}
 		d := scoreD(&b, cfg.TargetMaturityYear)
 		l := scoreL(&b)
 		f := scoreF(&b, cfg.CommissionEur, cfg.InvestmentEur)
@@ -355,6 +334,9 @@ func ComputeAdvancedScores(btps []BTP, cfg ScoringConfig) []BTP {
 	}
 
 	sort.Slice(results, func(i, j int) bool {
+		if results[i].Score == results[j].Score {
+			return results[i].ISIN < results[j].ISIN
+		}
 		return results[i].Score > results[j].Score
 	})
 

@@ -650,6 +650,8 @@ export type BtpBond = {
   tier_rank: string;
   is_traded: boolean;
   scraped_at: string;
+  snapshot_at: string;
+  period_coupon?: number;
   is_starred: boolean;
 };
 
@@ -661,7 +663,7 @@ export async function listBtps(params?: { query?: string; bondType?: string; sta
     targetMaturityYear: params?.targetMaturityYear ?? 0,
   });
   return {
-    btps: (res.btps ?? []).map((b: any) => ({
+    btps: res.btps.map(b => ({
       isin: b.isin ?? '',
       name: b.name ?? '',
       analytics_available: Boolean(b.analyticsAvailable),
@@ -683,7 +685,9 @@ export async function listBtps(params?: { query?: string; bondType?: string; sta
       score: num(b.score),
       tier_rank: b.tierRank ?? 'F',
       is_traded: Boolean(b.isTraded),
-      scraped_at: b.scrapedAt ?? '',
+      scraped_at: b.scrapedAt,
+      snapshot_at: b.snapshotAt,
+      period_coupon: b.periodCoupon,
       is_starred: Boolean(b.isStarred),
     })),
     lastUpdated: res.lastUpdated ?? '',
