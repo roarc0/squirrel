@@ -33,6 +33,7 @@ type Config struct {
 	Database              string              `yaml:"database"`
 	BaseCurrency          string              `yaml:"base_currency"`
 	LogLevel              string              `yaml:"log_level"`
+	ContinuousRefresh     bool                `yaml:"continuous_etf_refresh"`
 	JustETFEnrichInterval time.Duration       `yaml:"justetf_enrich_interval"`
 	TaxRates              []portfolio.TaxRate `yaml:"tax_rates"`
 	AIProvider            string              `yaml:"ai_provider"`

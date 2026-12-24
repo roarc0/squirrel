@@ -117,7 +117,13 @@ func (s *Server) handlePatchAIConfig(w http.ResponseWriter, r *http.Request) {
 		next.AIContextSize = *patch.ContextSize
 	}
 	if s.configPath != "" {
-		if err := patchAIConfigYAML(s.configPath, next.AIProvider, next.AIEndpoint, next.AIModel, next.AIAPIKey, next.AIContextSize); err != nil {
+		if err := patchConfigYAML(s.configPath,
+			configEntry{"ai_provider", next.AIProvider},
+			configEntry{"ai_endpoint", next.AIEndpoint},
+			configEntry{"ai_model", next.AIModel},
+			configEntry{"ai_context_size", next.AIContextSize},
+			configEntry{"ai_api_key", next.AIAPIKey},
+		); err != nil {
 			http.Error(w, "write config: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
@@ -130,9 +136,13 @@ func (s *Server) handlePatchAIConfig(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(resp)
 }
 
-// patchAIConfigYAML surgically updates only the AI keys in the YAML file,
-// preserving all other keys and comments. Writes atomically via a temp file.
-func patchAIConfigYAML(path, provider, endpoint, model, apiKey string, contextSize int) error {
+type configEntry struct {
+	key string
+	val any
+}
+
+// Callers hold configMu across the file update and the corresponding live change.
+func patchConfigYAML(path string, updates ...configEntry) error {
 	// Read existing file (may or may not exist).
 	var root yaml.Node
 	data, err := os.ReadFile(path)
@@ -155,18 +165,6 @@ func patchAIConfigYAML(path, provider, endpoint, model, apiKey string, contextSi
 	if mapping.Kind != yaml.MappingNode {
 		return fmt.Errorf("expected YAML mapping at root, got kind %d", mapping.Kind)
 	}
-
-	type kv struct {
-		key string
-		val interface{}
-	}
-	updates := []kv{
-		{"ai_provider", provider},
-		{"ai_endpoint", endpoint},
-		{"ai_model", model},
-		{"ai_context_size", contextSize},
-	}
-	updates = append(updates, kv{"ai_api_key", apiKey})
 
 	for _, u := range updates {
 		setMappingKey(mapping, u.key, u.val)

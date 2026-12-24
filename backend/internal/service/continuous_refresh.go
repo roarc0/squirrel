@@ -126,6 +126,14 @@ func (s *Server) SetContinuousRefresh(ctx context.Context, req *connect.Request[
 	if err := s.requireAdmin(ctx); err != nil {
 		return nil, err
 	}
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
+	if s.configPath != "" {
+		if err := patchConfigYAML(s.configPath, configEntry{"continuous_etf_refresh", req.Msg.Enabled}); err != nil {
+			return nil, connect.NewError(connect.CodeInternal, errors.New("could not save ETF refresh setting"))
+		}
+	}
+	s.config.ContinuousRefresh = req.Msg.Enabled
 	s.refresh.enabled.Store(req.Msg.Enabled)
 	s.refresh.broadcast(&portv1.RefreshTick{
 		Enabled: req.Msg.Enabled,

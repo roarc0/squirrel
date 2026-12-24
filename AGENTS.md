@@ -1,5 +1,7 @@
 # Working on Squirrel
 
+Squirrel is private. Never use Linear for this project, including searches. Track work locally in `todo.md`.
+
 Read [the current work list](todo.md) and check git status before editing. The [cleanup review](docs/cleanup-plan.md) records the data model and rollout constraints.
 
 ## Protect the portfolio

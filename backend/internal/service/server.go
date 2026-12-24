@@ -93,6 +93,7 @@ func NewWithConfig(ctx context.Context, data *store.Store, cfg config.Config, co
 		activeDownloads: new(sync.Map),
 	}
 
+	s.refresh.enabled.Store(cfg.ContinuousRefresh)
 	go s.startContinuousRefresh(ctx)
 
 	mux := http.NewServeMux()

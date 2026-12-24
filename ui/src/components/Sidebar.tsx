@@ -625,7 +625,7 @@ export function Sidebar({
             label={
               refreshTick?.enabled
                 ? `${refreshTick.refreshedToday ?? 0} refreshed today${refreshTick.ticker ? ` · last: ${refreshTick.ticker}` : ''}`
-                : 'Auto-refresh paused'
+                : refreshTick ? 'Auto-refresh paused' : 'Connecting to ETF refresh'
             }
             position="top"
             withArrow
@@ -668,7 +668,8 @@ export function Sidebar({
             variant={refreshTick?.enabled ? 'light' : 'subtle'}
             color={refreshTick?.enabled ? 'green' : 'gray'}
             radius="md"
-            title={refreshTick?.enabled ? 'Disable auto-refresh' : 'Enable auto-refresh'}
+            loading={!refreshTick}
+            title={!refreshTick ? 'Connecting to ETF refresh' : refreshTick.enabled ? 'Disable auto-refresh' : 'Enable auto-refresh'}
             onClick={onToggleRefresh}
           >
             <IconActivity size={13} />
