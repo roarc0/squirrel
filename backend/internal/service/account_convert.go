@@ -74,6 +74,7 @@ func accountToProto(a portfolio.Account) *portv1.Account {
 		PacAmountMinor:     a.PACAmountMinor,
 		Notes:              a.Notes,
 		UpdatedAt:          a.UpdatedAt,
+		BalanceConfirmedAt: a.BalanceConfirmedAt,
 	}
 }
 

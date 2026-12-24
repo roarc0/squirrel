@@ -8,13 +8,16 @@ from recovery import check, MIGRATIONS
 
 
 class Recovery(unittest.TestCase):
-    def test_backup(self):
+    def test_backup_and_upgrade(self):
+        upgrade, = MIGRATIONS.glob("00016_*.sql")
         for legacy in (False, True):
             with self.subTest(legacy=legacy), tempfile.TemporaryDirectory() as directory:
-                source, copy = (Path(directory) / name for name in ("source", "copy"))
+                source, before, after = (Path(directory) / name for name in ("source", "before", "after"))
                 with closing(sqlite3.connect(source)) as db:
                     db.execute("PRAGMA journal_mode=WAL")
                     for path in sorted(MIGRATIONS.glob("*.sql")):
+                        if path == upgrade:
+                            break
                         sql = path.read_text().split("-- +goose Down")[0]
                         if legacy:
                             # SQLite can put adjacent constraints on one line after ALTER TABLE.
@@ -25,19 +28,43 @@ class Recovery(unittest.TestCase):
                     db.executescript("""
                         CREATE TABLE goose_db_version(id INTEGER PRIMARY KEY, version_id INTEGER, is_applied INTEGER);
                         INSERT INTO goose_db_version VALUES (1,15,1);
-                        INSERT INTO accounts(name,currency,balance_minor,created_at,updated_at)
-                        VALUES ('Demo','EUR',100,'','');
+                        INSERT INTO accounts(id,name,currency,balance_minor,pac_amount_minor,created_at,updated_at)
+                        VALUES (7,'Demo','EUR',100,200,'','2026-01-01');
+                        INSERT INTO instruments(id,isin,name,distribution,replication,fund_currency,ter_bps,refreshed_at,created_at,updated_at)
+                        VALUES (9,'DE0000000000','ETF','accumulating','physical_full','EUR',10,'','','');
+                        INSERT INTO holdings(id,account_id,instrument_id,invested_minor,value_minor,is_pac,pac_bps,updated_at)
+                        VALUES (8,7,9,500,0,1,10000,'2026-01-01');
                     """)
                     layout = "legacy" if legacy else "current"
-                    self.assertEqual(check(source, copy), layout)
-                    self.assertEqual(check(copy), layout)
-                    self.assertEqual(copy.stat().st_mode & 0o777, 0o600)
+                    self.assertEqual(check(source, before), f"{layout} v15")
+                    self.assertEqual(before.stat().st_mode & 0o777, 0o600)
                     with self.assertRaises(FileExistsError):
-                        check(source, copy)
+                        check(source, before)
+
+                    db.executescript(upgrade.read_text().split("-- +goose Down")[0])
+                    with self.assertRaisesRegex(ValueError, "schema"):
+                        check(source)
+                    db.executescript("INSERT INTO goose_db_version VALUES (2,16,1)")
+                    self.assertEqual(db.execute("""
+                        SELECT a.id, a.balance_minor, a.pac_amount_minor, h.id, h.instrument_id,
+                               h.invested_minor, h.value_minor, h.pac_bps,
+                               a.balance_confirmed_at, h.value_confirmed_at, h.invested_confirmed_at
+                        FROM accounts a JOIN holdings h ON a.id=h.account_id
+                    """).fetchall(), [(7, 100, 200, 8, 9, 500, 0, 10000, "", "", "")])
+                    db.executescript("""
+                        UPDATE accounts SET balance_confirmed_at='2026-01-05T00:00:00Z';
+                        UPDATE holdings SET value_confirmed_at='2026-01-06T00:00:00Z';
+                    """)
+                    self.assertEqual(check(source, after), f"{layout} v16")
+                    if legacy:
+                        db.executescript("UPDATE holdings SET pac_amount_minor=1")
+                        with self.assertRaisesRegex(ValueError, "legacy contributions"):
+                            check(source)
                     db.execute("ALTER TABLE accounts ADD COLUMN unexpected TEXT")
                     with self.assertRaisesRegex(ValueError, "schema"):
                         check(source)
-                    self.assertEqual(check(copy), layout)
+                    self.assertEqual(check(before), f"{layout} v15")
+                    self.assertEqual(check(after), f"{layout} v16")
 
 
 if __name__ == "__main__":

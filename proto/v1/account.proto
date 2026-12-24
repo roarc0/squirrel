@@ -62,6 +62,8 @@ message Account {
   string notes = 19;
   // Server time of the last record edit, including metadata changes (RFC 3339).
   string updated_at = 20;
+  // Last user update or confirmation (RFC 3339), empty when unknown.
+  string balance_confirmed_at = 21;
 }
 
 message ListAccountsRequest {

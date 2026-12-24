@@ -4,14 +4,14 @@ Reviewed 24 December 2026 at `b26dacf` · Original findings · No migration appl
 
 ## Implementation status
 
-The numbered findings below describe the original baseline. The [work list](../todo.md) tracks remaining decisions. Local rollout verified the pre-restart copy and preserved portfolio records. No schema migration was required.
+The numbered findings below describe the original baseline. The [work list](../todo.md) tracks remaining decisions. Local rollout verified the pre-restart copy and preserved portfolio records. The initial rollout required no schema change. The subsequent amount checks upgrade and v15 rollback were rehearsed on separate copies, comparing every original application column.
 
 | Area | Changes and checks |
 | --- | --- |
 | Recovery | [SQLite rehearsal](../scripts/recovery_test.py) covers two layouts, WAL, refusal to overwrite and drift. [Store tests](../backend/internal/store/recovery_test.go) cover incomplete archives, linked rates, empty replacements, snapshot scope and admin profile collisions. |
 | Workflow | [Agent instructions](../AGENTS.md) and [CI](../.github/workflows/ci.yml) share bootstrap and verification. Development and [browser checks](../ui/browser.test.mjs) use temporary databases. Startup and Google login no longer claim data. |
 | Portfolio | [Account positions](../ui/src/views/investments/AccountHoldings.tsx) show every holding with its actual weight and PAC share. [PAC examples](../ui/src/views/investments/pac.test.ts) cover contribution weighting and residual cents. Summary owns the reserve target. Positive stored goals are preserved, including possible older defaults. |
-| Status | [Value editor](../ui/src/components/UpdateSituationModal.tsx) shows the last record edit and flags unknown dates or edits at least seven days old. Notes and PAC changes can affect this date. Confirmed balances and valuation dates need separate storage. |
+| Status | [Value editor](../ui/src/components/UpdateSituationModal.tsx) groups cash and holdings by account with per-currency totals. [Amount checks](../ui/src/components/LastCheck.tsx) flag unknown dates and checks at least seven days old. [Migration 16](../backend/internal/store/migrations/00016_amount_confirmations.sql) adds three columns without inferring any dates. |
 | Market context | [FRED T5YIFR](https://fred.stlouisfed.org/series/T5YIFR) uses US Treasury yields. [Cboe](https://cdn.cboe.com/resources/indices/governance/Volatility_Index_Methodology_Selected_Broad_Based_Index_Equity_and_ETF_Volatility_Indices.pdf#page=14) discontinued EVZ. Exclude the mislabeled euro expectation, its derived yield, substituted European volatility and unverified recession scores when reading the old research cache. Retain all original rows. |
 | Structure | [Feature map](../AGENTS.md#keep-features-self-contained) is shared with [Claude](../CLAUDE.md). Each of the agent, market context and investments views owns its private components and mappings. |
 | Research | [Provider fixtures](../backend/internal/justetf/justetf_test.go) cover pagination, ambiguous matches and partial profiles. [Persistence tests](../backend/internal/service/refresh_persistence_test.go) cover imports, conflicting histories, failed writes and restart. Missing facts for newly discovered funds can still use legacy inference where the schema requires a value. |

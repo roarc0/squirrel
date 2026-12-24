@@ -21,7 +21,7 @@ import {
 } from '@mantine/core';
 import { listAccounts, createAccount, updateAccount, deleteAccount, type Account, type ReferenceRate, type TaxRate } from '../api';
 import { useBackendRows } from '../hooks/useBackendRows';
-import { LastEdit } from '../components/LastEdit';
+import { LastCheck } from '../components/LastCheck';
 import { Chip } from '../components/Chip';
 import { Empty } from '../components/Empty';
 import { DataTable, TableAction, TableActions, type DataColumn } from '../components/DataTable';
@@ -71,7 +71,7 @@ export function AccountsView({ accounts, rates, taxRates, reload, onUpdateValues
             <Chip size="xs">{account.type}</Chip>
             {account.institution && <Text size="xs" c="dimmed">{account.institution}</Text>}
           </Group>
-          <LastEdit at={account.updated_at} />
+          <LastCheck account={account} />
           {account.notes && (
             <Group gap={4} align="center" wrap="nowrap">
               <IconNotes size={13} color="var(--mantine-color-dimmed)" style={{ flexShrink: 0 }} />

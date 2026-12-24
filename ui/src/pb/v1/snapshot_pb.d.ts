@@ -242,6 +242,13 @@ export declare type AccountCashUpdate = Message<"v1.AccountCashUpdate"> & {
    * @generated from field: int64 balance_minor = 2;
    */
   balanceMinor: bigint;
+
+  /**
+   * Verify the stored amount matches without overwriting it.
+   *
+   * @generated from field: bool confirm_unchanged = 3;
+   */
+  confirmUnchanged: boolean;
 };
 
 /**
@@ -268,6 +275,13 @@ export declare type HoldingValueUpdate = Message<"v1.HoldingValueUpdate"> & {
    * @generated from field: optional int64 invested_minor = 3;
    */
   investedMinor?: bigint | undefined;
+
+  /**
+   * Verify both stored amounts match without overwriting them.
+   *
+   * @generated from field: bool confirm_unchanged = 4;
+   */
+  confirmUnchanged: boolean;
 };
 
 /**

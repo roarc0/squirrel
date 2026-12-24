@@ -48,6 +48,10 @@ message Holding {
   string notes = 20;
   // Server time of the last record edit, including metadata changes (RFC 3339).
   string updated_at = 21;
+  // Last user update or confirmation (RFC 3339), empty when unknown.
+  string value_confirmed_at = 22;
+  // Last user update or confirmation (RFC 3339), empty when unknown.
+  string invested_confirmed_at = 23;
 }
 
 message ListHoldingsRequest {

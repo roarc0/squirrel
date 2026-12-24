@@ -1,4 +1,4 @@
-import type { InstrumentType } from '../api';
+import type { Account, Holding, InstrumentType } from '../api';
 
 type Numeric = string | number;
 
@@ -99,9 +99,17 @@ export function relativeDate(dateString: string | undefined | null, now: number 
 }
 
 
-export function editAge(updatedAt?: string, now = Date.now()) {
-  const age = now - Date.parse(updatedAt ?? '');
-  if (!Number.isFinite(age) || age < -60000) return { label: 'Edit date unknown · Review', review: true };
-  const review = age >= 7 * 86400000;
-  return { label: `Edited ${relativeDate(updatedAt, now)}${review ? ' · Review' : ''}`, review };
+type CheckedAmounts = Pick<Account, 'balance_confirmed_at'> | Pick<Holding, 'account_id' | 'value_confirmed_at' | 'invested_confirmed_at'>;
+
+export function checkAge(record: CheckedAmounts, now = Date.now()) {
+  const dates = 'account_id' in record
+    ? [record.value_confirmed_at, record.invested_confirmed_at]
+    : [record.balance_confirmed_at];
+  const times = dates.map(date => Date.parse(date ?? ''));
+  if (times.some(time => !Number.isFinite(time) || time > now + 60000)) {
+    return { label: 'Unchecked · Review', review: true };
+  }
+  const oldest = times.indexOf(Math.min(...times));
+  const review = now - times[oldest] >= 7 * 86400000;
+  return { label: `Checked ${relativeDate(dates[oldest], now)}${review ? ' · Review' : ''}`, review };
 }

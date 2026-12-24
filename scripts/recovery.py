@@ -10,9 +10,12 @@ import sqlite3
 MIGRATIONS = Path(__file__).resolve().parents[1] / "backend/internal/store/migrations"
 
 
-def fresh(db):
+def fresh(db, version):
     for path in sorted(MIGRATIONS.glob("*.sql")):
         db.executescript(path.read_text().split("-- +goose Down")[0])
+        if int(path.name.split("_", 1)[0]) == version:
+            return
+    raise ValueError(f"missing migration for version {version}")
 
 
 def schema(db):
@@ -39,11 +42,13 @@ def schema(db):
 def verify(db):
     if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)] or db.execute("PRAGMA foreign_key_check").fetchone():
         raise ValueError("integrity or foreign key failure")
-    if db.execute("SELECT version_id, is_applied FROM goose_db_version ORDER BY id DESC LIMIT 1").fetchone() != (15, 1):
-        raise ValueError("expected Goose version 15")
+    latest = db.execute("SELECT version_id, is_applied FROM goose_db_version ORDER BY id DESC LIMIT 1").fetchone()
+    if latest not in ((15, 1), (16, 1)):
+        raise ValueError("expected Goose version 15 or 16")
+    version = latest[0]
     actual = schema(db)
     with closing(sqlite3.connect(":memory:")) as reference:
-        fresh(reference)
+        fresh(reference, version)
         expected = schema(reference)
     legacy = actual != expected
     if legacy:
@@ -62,7 +67,7 @@ def verify(db):
         UNION ALL SELECT 1 FROM holdings GROUP BY account_id HAVING sum(pac_bps) > 10000 LIMIT 1
     """).fetchone():
         raise ValueError("invalid PAC data")
-    return "legacy" if legacy else "current"
+    return f"{'legacy' if legacy else 'current'} v{version}"
 
 
 def check(source, destination=None):
@@ -95,6 +100,6 @@ if __name__ == "__main__":
     parser.add_argument("--copy", type=Path)
     args = parser.parse_args()
     try:
-        print("Verified", check(args.source, args.copy), "v15 database" + (" and copy" if args.copy else ""))
+        print("Verified", check(args.source, args.copy), "database" + (" and copy" if args.copy else ""))
     except (OSError, sqlite3.Error, ValueError) as error:
         parser.exit(1, f"Verification failed ({error}). Do not use any incomplete copy.\n")

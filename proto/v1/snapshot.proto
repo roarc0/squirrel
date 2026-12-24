@@ -61,12 +61,16 @@ message DeleteSnapshotResponse {}
 message AccountCashUpdate {
   int64 account_id = 1;
   int64 balance_minor = 2;
+  // Verify the stored amount matches without overwriting it.
+  bool confirm_unchanged = 3;
 }
 
 message HoldingValueUpdate {
   int64 holding_id = 1;
   int64 value_minor = 2;
   optional int64 invested_minor = 3;
+  // Verify both stored amounts match without overwriting them.
+  bool confirm_unchanged = 4;
 }
 
 message UpdateSituationRequest {

@@ -24,6 +24,7 @@ import { ViewShell } from '../../components/ViewShell';
 import { SectionHeader } from '../../components/SectionHeader';
 import { HoldingModal } from './HoldingModal';
 import { accountPlan } from './pac';
+import { filterPositions } from './filters';
 import { AccountHoldings } from './AccountHoldings';
 
 export function InvestmentsView({
@@ -54,6 +55,7 @@ export function InvestmentsView({
   const [refreshingISIN, setRefreshingISIN] = useState<string | null>(null);
   const [details, setDetails] = useState(false);
   const [filterQuery, setFilterQuery] = useState('');
+  const [reviewOnly, setReviewOnly] = useState(false);
 
   const table = useBackendRows(listHoldings, holdings);
   const activeAccounts = accounts.filter(account => !account.archived);
@@ -93,27 +95,16 @@ export function InvestmentsView({
 
   const ready = activeAccounts.length > 0 && instruments.length > 0;
   const activeHoldings = table.rows.filter(holding => activeAccountIDs.has(holding.account_id));
-  const visibleHoldings = activeHoldings.filter(holding => accountIDs.length === 0 || accountIDs.includes(String(holding.account_id)));
   const visibleAccounts = activeAccounts.filter(account => accountIDs.length === 0 || accountIDs.includes(String(account.id)));
 
-  const queryLower = filterQuery.trim().toLowerCase();
-  const displayedHoldings = visibleHoldings.filter(holding => {
-    if (selectedAssetClass && (holding.asset_class || 'other') !== selectedAssetClass) return false;
-    if (queryLower) {
-      const nameMatch = holding.instrument_name?.toLowerCase().includes(queryLower);
-      const tickerMatch = holding.instrument_ticker?.toLowerCase().includes(queryLower);
-      const isin = holding.instrument_isin || instMap.get(holding.instrument_id)?.isin;
-      const isinMatch = isin?.toLowerCase().includes(queryLower);
-      if (!nameMatch && !tickerMatch && !isinMatch) return false;
-    }
-    return true;
+  const { shown, hidden, reviewCount } = filterPositions(activeHoldings, instMap, {
+    accountIDs, query: filterQuery, assetClass: selectedAssetClass, reviewOnly,
   });
-
-  const zeroCount = displayedHoldings.filter(h => !h.value_minor).length;
-  const filtering = Boolean(queryLower || selectedAssetClass);
+  const zeroCount = shown.filter(h => !h.value_minor).length;
+  const filtering = Boolean(filterQuery.trim() || selectedAssetClass || reviewOnly);
   const groups = visibleAccounts.map(account => {
-    const positions = visibleHoldings.filter(h => h.account_id === account.id);
-    const rows = displayedHoldings.filter(h => h.account_id === account.id);
+    const positions = activeHoldings.filter(h => h.account_id === account.id);
+    const rows = shown.filter(h => h.account_id === account.id);
     return { account, positions, rows, plan: accountPlan(account, positions) };
   }).filter(group => group.positions.length || group.plan.budget);
   const displayedGroups = groups.filter(group => group.rows.length || !filtering);
@@ -147,7 +138,7 @@ export function InvestmentsView({
     <ViewShell error={error || table.sortError} onCloseError={() => setError('')}>
       <SectionHeader
         title="Investments"
-        subtitle={`${displayedHoldings.length} of ${activeHoldings.length} positions in active accounts${zeroCount ? ` · ${zeroCount} with zero value` : ''}`}
+        subtitle={`${shown.length} of ${activeHoldings.length} positions in active accounts${zeroCount ? ` · ${zeroCount} with zero value` : ''}`}
         actions={<>
           <Button variant="light" onClick={onUpdateValues} disabled={!activeAccounts.length}>Update values</Button>
           <Button disabled={!ready} onClick={() => open()}>Add investment</Button>
@@ -161,7 +152,7 @@ export function InvestmentsView({
           leftSection={<IconSearch size={15} />} value={filterQuery} onChange={e => setFilterQuery(e.currentTarget.value)} />
         <Button size="sm" variant="default" aria-pressed={details} onClick={() => setDetails(v => !v)}>{details ? 'Hide details' : 'Show details'}</Button>
         {(filtering || selectedIDs.length > 0) && (
-          <Button variant="subtle" size="sm" onClick={() => { setAccountIDs([]); setSelectedAssetClass(null); setFilterQuery(''); }}>
+          <Button variant="subtle" size="sm" onClick={() => { setAccountIDs([]); setSelectedAssetClass(null); setFilterQuery(''); setReviewOnly(false); }}>
             Clear filters
           </Button>
         )}
@@ -210,12 +201,31 @@ export function InvestmentsView({
       )}
 
       <Group gap="xs">
+        {(reviewCount > 0 || reviewOnly) && (
+          <Button size="compact-sm" variant={reviewOnly ? 'filled' : 'light'} color="orange" aria-pressed={reviewOnly}
+            title="Show positions with a missing or outdated value or invested amount check"
+            onClick={() => setReviewOnly(current => !current)}>
+            Needs review ({reviewCount})
+          </Button>
+        )}
         {selectedAssetClass && <Badge>{label(selectedAssetClass)}</Badge>}
-        <Text size="xs" c="dimmed">
-          Account % shows current weight. PAC share directs the monthly budget. Set a share to zero to stop contributions and keep the position.
-          {filtering && ' Search and asset filters only affect the rows shown. Totals include all positions in selected accounts.'}
+        <Text size="xs" c="dimmed" style={{ flex: '1 1 235px' }}>
+          {reviewOnly
+            ? 'The value or invested amount has no recorded check in the past 7 days.'
+            : 'Account % shows current weight. Set PAC share to zero to stop contributions and keep the position.'}
+          {filtering && ' Totals include all positions in selected accounts.'}
         </Text>
       </Group>
+      {hidden.length > 0 && (
+        <Box component="details" fz="xs" c="dimmed" mt="-xs">
+          <summary style={{ cursor: 'pointer' }}>{hidden.length} {hidden.length === 1 ? 'position' : 'positions'} hidden by filters</summary>
+          {hidden.map(({ holding, reason }) => (
+            <Text key={holding.id} size="xs" mt={4}>
+              {reason} · {holding.account_name} · {holding.instrument_name || holding.instrument_isin}
+            </Text>
+          ))}
+        </Box>
+      )}
       {displayedGroups.length ? displayedGroups.map(({ account, positions, rows, plan }) => (
         <AccountHoldings key={account.id} account={account} plan={plan} positions={positions} rows={rows}
           instruments={instMap} details={details} sort={table.sort} direction={table.direction} onSort={table.sortRows}

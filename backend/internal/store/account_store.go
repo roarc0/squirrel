@@ -50,7 +50,7 @@ func (s *Store) SaveReferenceRate(ctx context.Context, rate portfolio.ReferenceR
 }
 
 func (s *Store) ListAccounts(ctx context.Context, userID string) ([]portfolio.Account, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, institution, account_type, preferred, archived, currency, balance_minor, tax_bps, annual_fee_minor, pac_amount_minor, COALESCE(notes, ''), updated_at FROM accounts WHERE user_id=? ORDER BY archived, name, id`, userID)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, institution, account_type, preferred, archived, currency, balance_minor, tax_bps, annual_fee_minor, pac_amount_minor, COALESCE(notes, ''), updated_at, balance_confirmed_at FROM accounts WHERE user_id=? ORDER BY archived, name, id`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +59,7 @@ func (s *Store) ListAccounts(ctx context.Context, userID string) ([]portfolio.Ac
 	byID := make(map[int64]int)
 	for rows.Next() {
 		var account portfolio.Account
-		if err := rows.Scan(&account.ID, &account.Name, &account.Institution, &account.Type, &account.Preferred, &account.Archived, &account.Currency, &account.BalanceMinor, &account.TaxBPS, &account.AnnualFeeMinor, &account.PACAmountMinor, &account.Notes, &account.UpdatedAt); err != nil {
+		if err := rows.Scan(&account.ID, &account.Name, &account.Institution, &account.Type, &account.Preferred, &account.Archived, &account.Currency, &account.BalanceMinor, &account.TaxBPS, &account.AnnualFeeMinor, &account.PACAmountMinor, &account.Notes, &account.UpdatedAt, &account.BalanceConfirmedAt); err != nil {
 			return nil, err
 		}
 		accounts = append(accounts, account)
@@ -129,21 +129,38 @@ func (s *Store) SaveAccount(ctx context.Context, account *portfolio.Account, use
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	if account.ID == 0 {
-		result, err := tx.ExecContext(ctx, `INSERT INTO accounts (name, institution, account_type, preferred, archived, currency, balance_minor, tax_bps, annual_fee_minor, pac_amount_minor, notes, user_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, account.Name, account.Institution, account.Type, account.Preferred, account.Archived, account.Currency, account.BalanceMinor, account.TaxBPS, account.AnnualFeeMinor, account.PACAmountMinor, account.Notes, userID, now, now)
+		result, err := tx.ExecContext(ctx, `INSERT INTO accounts (name, institution, account_type, preferred, archived, currency, balance_minor, tax_bps, annual_fee_minor, pac_amount_minor, notes, user_id, created_at, updated_at, balance_confirmed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, account.Name, account.Institution, account.Type, account.Preferred, account.Archived, account.Currency, account.BalanceMinor, account.TaxBPS, account.AnnualFeeMinor, account.PACAmountMinor, account.Notes, userID, now, now, now)
 		if err != nil {
 			return err
 		}
+		account.BalanceConfirmedAt = now
 		account.ID, err = result.LastInsertId()
 		if err != nil {
 			return err
 		}
 	} else {
-		result, err := tx.ExecContext(ctx, `UPDATE accounts SET name=?, institution=?, account_type=?, preferred=?, archived=?, currency=?, balance_minor=?, tax_bps=?, annual_fee_minor=?, pac_amount_minor=?, notes=?, updated_at=? WHERE id=? AND user_id=?`, account.Name, account.Institution, account.Type, account.Preferred, account.Archived, account.Currency, account.BalanceMinor, account.TaxBPS, account.AnnualFeeMinor, account.PACAmountMinor, account.Notes, now, account.ID, userID)
+		var currency string
+		var balance int64
+		err := tx.QueryRowContext(ctx, `SELECT currency, balance_minor, balance_confirmed_at FROM accounts WHERE id=? AND user_id=?`, account.ID, userID).
+			Scan(&currency, &balance, &account.BalanceConfirmedAt)
+		if err == sql.ErrNoRows {
+			return errors.New("account not found")
+		}
 		if err != nil {
 			return err
 		}
-		if changed, _ := result.RowsAffected(); changed == 0 {
-			return errors.New("account not found")
+		if balance != account.BalanceMinor {
+			account.BalanceConfirmedAt = now
+		}
+		if currency != account.Currency {
+			account.BalanceConfirmedAt = ""
+			if _, err := tx.ExecContext(ctx, `UPDATE holdings SET value_confirmed_at='', invested_confirmed_at='' WHERE account_id=?`, account.ID); err != nil {
+				return err
+			}
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE accounts SET name=?, institution=?, account_type=?, preferred=?, archived=?, currency=?, balance_minor=?, tax_bps=?, annual_fee_minor=?, pac_amount_minor=?, notes=?, updated_at=?, balance_confirmed_at=? WHERE id=? AND user_id=?`, account.Name, account.Institution, account.Type, account.Preferred, account.Archived, account.Currency, account.BalanceMinor, account.TaxBPS, account.AnnualFeeMinor, account.PACAmountMinor, account.Notes, now, account.BalanceConfirmedAt, account.ID, userID)
+		if err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM interest_tiers WHERE account_id=?`, account.ID); err != nil {
 			return err

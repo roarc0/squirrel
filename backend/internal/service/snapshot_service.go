@@ -10,6 +10,7 @@ import (
 
 	"github.com/roarc0/squirrel/backend/internal/auth"
 	"github.com/roarc0/squirrel/backend/internal/portfolio"
+	"github.com/roarc0/squirrel/backend/internal/store"
 	portv1 "github.com/roarc0/squirrel/proto/gen/go/v1"
 )
 
@@ -84,27 +85,22 @@ func (s *Server) DeleteSnapshot(ctx context.Context, req *connect.Request[portv1
 }
 
 func (s *Server) UpdateSituation(ctx context.Context, req *connect.Request[portv1.UpdateSituationRequest]) (*connect.Response[portv1.UpdateSituationResponse], error) {
-	accountUpdates := make(map[int64]int64, len(req.Msg.AccountUpdates))
+	cash := make(map[int64]store.CashUpdate, len(req.Msg.AccountUpdates))
 	for _, u := range req.Msg.AccountUpdates {
-		accountUpdates[u.AccountId] = u.BalanceMinor
-	}
-
-	holdingValueUpdates := make(map[int64]int64, len(req.Msg.HoldingUpdates))
-	holdingInvestedUpdates := make(map[int64]*int64, len(req.Msg.HoldingUpdates))
-	for _, u := range req.Msg.HoldingUpdates {
-		holdingValueUpdates[u.HoldingId] = u.ValueMinor
-		if u.InvestedMinor != nil {
-			val := *u.InvestedMinor
-			holdingInvestedUpdates[u.HoldingId] = &val
+		if _, duplicate := cash[u.GetAccountId()]; duplicate || u.GetAccountId() <= 0 {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid or duplicate account"))
 		}
+		cash[u.AccountId] = store.CashUpdate{BalanceMinor: u.BalanceMinor, ConfirmUnchanged: u.ConfirmUnchanged}
+	}
+	positions := make(map[int64]store.PositionUpdate, len(req.Msg.HoldingUpdates))
+	for _, u := range req.Msg.HoldingUpdates {
+		if _, duplicate := positions[u.GetHoldingId()]; duplicate || u.GetHoldingId() <= 0 {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid or duplicate holding"))
+		}
+		positions[u.HoldingId] = store.PositionUpdate{ValueMinor: u.ValueMinor, InvestedMinor: u.InvestedMinor, ConfirmUnchanged: u.ConfirmUnchanged}
 	}
 
-	observedOn := ""
-	if req.Msg.ObservedOn != nil {
-		observedOn = *req.Msg.ObservedOn
-	}
-
-	saved, err := s.store.UpdateSituation(ctx, auth.UserIDOrEmpty(ctx), accountUpdates, holdingValueUpdates, holdingInvestedUpdates, req.Msg.SaveSnapshot, observedOn, req.Msg.ReplaceId)
+	saved, err := s.store.UpdateSituation(ctx, auth.UserIDOrEmpty(ctx), cash, positions, req.Msg.SaveSnapshot, req.Msg.GetObservedOn(), req.Msg.ReplaceId)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}

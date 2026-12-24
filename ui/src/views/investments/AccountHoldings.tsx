@@ -4,7 +4,7 @@ import { IconPencil, IconRefresh, IconTrash } from '@tabler/icons-react';
 import { accountClient, updateHolding, type Account, type Holding, type Instrument } from '../../api';
 import { ISINBadge, TickerBadge } from '../../components/Chip';
 import { DataTable, TableAction, type DataColumn, type SortDirection } from '../../components/DataTable';
-import { LastEdit } from '../../components/LastEdit';
+import { LastCheck } from '../../components/LastCheck';
 import { instrumentLabels, label, money, percent } from '../../utils/format';
 import { InlineAmount } from './InlineAmount';
 import type { accountPlan } from './pac';
@@ -53,7 +53,7 @@ export function AccountHoldings({
           {h.instrument_ticker && <TickerBadge ticker={h.instrument_ticker} />}
           {isin && <ISINBadge isin={isin} />}
         </Group>
-        <LastEdit at={h.updated_at} />
+        <LastCheck holding={h} />
         {h.notes && <Text size="xs" c="dimmed" fs="italic">{h.notes}</Text>}
       </Stack>
     );

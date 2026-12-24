@@ -515,11 +515,13 @@ func (*DeleteSnapshotResponse) Descriptor() ([]byte, []int) {
 }
 
 type AccountCashUpdate struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AccountId     int64                  `protobuf:"varint,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
-	BalanceMinor  int64                  `protobuf:"varint,2,opt,name=balance_minor,json=balanceMinor,proto3" json:"balance_minor,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	AccountId    int64                  `protobuf:"varint,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	BalanceMinor int64                  `protobuf:"varint,2,opt,name=balance_minor,json=balanceMinor,proto3" json:"balance_minor,omitempty"`
+	// Verify the stored amount matches without overwriting it.
+	ConfirmUnchanged bool `protobuf:"varint,3,opt,name=confirm_unchanged,json=confirmUnchanged,proto3" json:"confirm_unchanged,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *AccountCashUpdate) Reset() {
@@ -566,13 +568,22 @@ func (x *AccountCashUpdate) GetBalanceMinor() int64 {
 	return 0
 }
 
+func (x *AccountCashUpdate) GetConfirmUnchanged() bool {
+	if x != nil {
+		return x.ConfirmUnchanged
+	}
+	return false
+}
+
 type HoldingValueUpdate struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	HoldingId     int64                  `protobuf:"varint,1,opt,name=holding_id,json=holdingId,proto3" json:"holding_id,omitempty"`
 	ValueMinor    int64                  `protobuf:"varint,2,opt,name=value_minor,json=valueMinor,proto3" json:"value_minor,omitempty"`
 	InvestedMinor *int64                 `protobuf:"varint,3,opt,name=invested_minor,json=investedMinor,proto3,oneof" json:"invested_minor,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Verify both stored amounts match without overwriting them.
+	ConfirmUnchanged bool `protobuf:"varint,4,opt,name=confirm_unchanged,json=confirmUnchanged,proto3" json:"confirm_unchanged,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *HoldingValueUpdate) Reset() {
@@ -624,6 +635,13 @@ func (x *HoldingValueUpdate) GetInvestedMinor() int64 {
 		return *x.InvestedMinor
 	}
 	return 0
+}
+
+func (x *HoldingValueUpdate) GetConfirmUnchanged() bool {
+	if x != nil {
+		return x.ConfirmUnchanged
+	}
+	return false
 }
 
 type UpdateSituationRequest struct {
@@ -787,17 +805,19 @@ const file_v1_snapshot_proto_rawDesc = "" +
 	"\x15DeleteSnapshotRequest\x12%\n" +
 	"\x0eall_currencies\x18\x02 \x01(\bR\rallCurrencies\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\"\x18\n" +
-	"\x16DeleteSnapshotResponse\"W\n" +
+	"\x16DeleteSnapshotResponse\"\x84\x01\n" +
 	"\x11AccountCashUpdate\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\x03R\taccountId\x12#\n" +
-	"\rbalance_minor\x18\x02 \x01(\x03R\fbalanceMinor\"\x93\x01\n" +
+	"\rbalance_minor\x18\x02 \x01(\x03R\fbalanceMinor\x12+\n" +
+	"\x11confirm_unchanged\x18\x03 \x01(\bR\x10confirmUnchanged\"\xc0\x01\n" +
 	"\x12HoldingValueUpdate\x12\x1d\n" +
 	"\n" +
 	"holding_id\x18\x01 \x01(\x03R\tholdingId\x12\x1f\n" +
 	"\vvalue_minor\x18\x02 \x01(\x03R\n" +
 	"valueMinor\x12*\n" +
-	"\x0einvested_minor\x18\x03 \x01(\x03H\x00R\rinvestedMinor\x88\x01\x01B\x11\n" +
+	"\x0einvested_minor\x18\x03 \x01(\x03H\x00R\rinvestedMinor\x88\x01\x01\x12+\n" +
+	"\x11confirm_unchanged\x18\x04 \x01(\bR\x10confirmUnchangedB\x11\n" +
 	"\x0f_invested_minor\"\x93\x02\n" +
 	"\x16UpdateSituationRequest\x12\x1d\n" +
 	"\n" +

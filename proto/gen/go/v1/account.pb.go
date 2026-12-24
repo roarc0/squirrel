@@ -154,9 +154,11 @@ type Account struct {
 	// Private user notes.
 	Notes string `protobuf:"bytes,19,opt,name=notes,proto3" json:"notes,omitempty"`
 	// Server time of the last record edit, including metadata changes (RFC 3339).
-	UpdatedAt     string `protobuf:"bytes,20,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	UpdatedAt string `protobuf:"bytes,20,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// Last user update or confirmation (RFC 3339), empty when unknown.
+	BalanceConfirmedAt string `protobuf:"bytes,21,opt,name=balance_confirmed_at,json=balanceConfirmedAt,proto3" json:"balance_confirmed_at,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Account) Reset() {
@@ -325,6 +327,13 @@ func (x *Account) GetNotes() string {
 func (x *Account) GetUpdatedAt() string {
 	if x != nil {
 		return x.UpdatedAt
+	}
+	return ""
+}
+
+func (x *Account) GetBalanceConfirmedAt() string {
+	if x != nil {
+		return x.BalanceConfirmedAt
 	}
 	return ""
 }
@@ -787,7 +796,7 @@ const file_v1_account_proto_rawDesc = "" +
 	"\f_up_to_minorB\x11\n" +
 	"\x0f_fixed_rate_bpsB\x11\n" +
 	"\x0f_reference_codeB\x14\n" +
-	"\x12_resolved_rate_bps\"\xa6\x05\n" +
+	"\x12_resolved_rate_bps\"\xd8\x05\n" +
 	"\aAccount\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
@@ -810,7 +819,8 @@ const file_v1_account_proto_rawDesc = "" +
 	"\x10pac_amount_minor\x18\x12 \x01(\x03R\x0epacAmountMinor\x12\x14\n" +
 	"\x05notes\x18\x13 \x01(\tR\x05notes\x12\x1d\n" +
 	"\n" +
-	"updated_at\x18\x14 \x01(\tR\tupdatedAt\"7\n" +
+	"updated_at\x18\x14 \x01(\tR\tupdatedAt\x120\n" +
+	"\x14balance_confirmed_at\x18\x15 \x01(\tR\x12balanceConfirmedAt\"7\n" +
 	"\x13ListAccountsRequest\x12\x17\n" +
 	"\x04sort\x18\x01 \x01(\tH\x00R\x04sort\x88\x01\x01B\a\n" +
 	"\x05_sort\"?\n" +

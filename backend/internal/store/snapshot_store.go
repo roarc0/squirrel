@@ -159,7 +159,18 @@ func (s *Store) DeleteSnapshot(ctx context.Context, id int64, userID string, all
 	return nil
 }
 
-func (s *Store) UpdateSituation(ctx context.Context, userID string, accountUpdates map[int64]int64, holdingValueUpdates map[int64]int64, holdingInvestedUpdates map[int64]*int64, saveSnapshot bool, observedOn string, replaceID int64) (bool, error) {
+type CashUpdate struct {
+	BalanceMinor     int64
+	ConfirmUnchanged bool
+}
+
+type PositionUpdate struct {
+	ValueMinor       int64
+	InvestedMinor    *int64
+	ConfirmUnchanged bool
+}
+
+func (s *Store) UpdateSituation(ctx context.Context, userID string, cash map[int64]CashUpdate, positions map[int64]PositionUpdate, saveSnapshot bool, observedOn string, replaceID int64) (bool, error) {
 	if saveSnapshot {
 		if observedOn == "" {
 			observedOn = time.Now().Format(time.DateOnly)
@@ -176,46 +187,41 @@ func (s *Store) UpdateSituation(ctx context.Context, userID string, accountUpdat
 
 	now := time.Now().UTC().Format(time.RFC3339)
 
-	accountOwner := ` AND user_id=?`
-	holdingOwner := ` AND account_id IN (SELECT id FROM accounts WHERE user_id=?)`
-
-	for accountID, balanceMinor := range accountUpdates {
-		if balanceMinor < 0 || balanceMinor > 1_000_000_000_000 {
+	for id, u := range cash {
+		if u.BalanceMinor < 0 || u.BalanceMinor > 1_000_000_000_000 {
 			return false, errors.New("account balance is outside the supported range")
 		}
-		result, err := tx.ExecContext(ctx, `UPDATE accounts SET balance_minor=?, updated_at=? WHERE id=?`+accountOwner, balanceMinor, now, accountID, userID)
+		result, err := tx.ExecContext(ctx, `UPDATE accounts SET
+			balance_confirmed_at=CASE WHEN ?1 OR balance_minor<>?2 THEN ?3 ELSE balance_confirmed_at END,
+			updated_at=CASE WHEN ?1 THEN updated_at ELSE ?3 END, balance_minor=?2
+			WHERE id=?4 AND user_id=?5 AND archived=0 AND (NOT ?1 OR balance_minor=?2)`, u.ConfirmUnchanged, u.BalanceMinor, now, id, userID)
 		if err != nil {
-			return false, fmt.Errorf("update account %d cash: %w", accountID, err)
+			return false, fmt.Errorf("update account %d cash: %w", id, err)
 		}
-		if changed, _ := result.RowsAffected(); changed == 0 {
-			return false, fmt.Errorf("account %d not found", accountID)
+		if changed, err := result.RowsAffected(); err != nil || changed != 1 {
+			return false, errors.New("account changed or unavailable, reload before saving")
 		}
 	}
 
-	for holdingID, valueMinor := range holdingValueUpdates {
-		if valueMinor < 0 || valueMinor > 1_000_000_000_000 {
+	for id, u := range positions {
+		if u.ValueMinor < 0 || u.ValueMinor > 1_000_000_000_000 {
 			return false, errors.New("holding value is outside the supported range")
 		}
-		if investedPtr := holdingInvestedUpdates[holdingID]; investedPtr != nil {
-			investedMinor := *investedPtr
-			if investedMinor < 0 || investedMinor > 1_000_000_000_000 {
-				return false, errors.New("invested value is outside the supported range")
-			}
-			result, err := tx.ExecContext(ctx, `UPDATE holdings SET value_minor=?, invested_minor=?, updated_at=? WHERE id=?`+holdingOwner, valueMinor, investedMinor, now, holdingID, userID)
-			if err != nil {
-				return false, fmt.Errorf("update holding %d value and invested: %w", holdingID, err)
-			}
-			if changed, _ := result.RowsAffected(); changed == 0 {
-				return false, fmt.Errorf("holding %d not found", holdingID)
-			}
-		} else {
-			result, err := tx.ExecContext(ctx, `UPDATE holdings SET value_minor=?, updated_at=? WHERE id=?`+holdingOwner, valueMinor, now, holdingID, userID)
-			if err != nil {
-				return false, fmt.Errorf("update holding %d value: %w", holdingID, err)
-			}
-			if changed, _ := result.RowsAffected(); changed == 0 {
-				return false, fmt.Errorf("holding %d not found", holdingID)
-			}
+		if u.InvestedMinor != nil && (*u.InvestedMinor < 0 || *u.InvestedMinor > 1_000_000_000_000) {
+			return false, errors.New("invested value is outside the supported range")
+		}
+		result, err := tx.ExecContext(ctx, `UPDATE holdings SET
+			value_confirmed_at=CASE WHEN ?1 OR value_minor<>?2 THEN ?4 ELSE value_confirmed_at END,
+			invested_confirmed_at=CASE WHEN ?1 OR invested_minor<>?3 THEN ?4 ELSE invested_confirmed_at END,
+			updated_at=CASE WHEN ?1 THEN updated_at ELSE ?4 END, value_minor=?2, invested_minor=COALESCE(?3, invested_minor)
+			WHERE id=?5 AND account_id IN (SELECT id FROM accounts WHERE user_id=?6 AND archived=0)
+			AND (NOT ?1 OR (value_minor=?2 AND invested_minor=?3))`,
+			u.ConfirmUnchanged, u.ValueMinor, u.InvestedMinor, now, id, userID)
+		if err != nil {
+			return false, fmt.Errorf("update holding %d: %w", id, err)
+		}
+		if changed, err := result.RowsAffected(); err != nil || changed != 1 {
+			return false, errors.New("holding changed or unavailable, reload before saving")
 		}
 	}
 

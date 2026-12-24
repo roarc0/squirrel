@@ -7,19 +7,21 @@ import (
 
 func holdingToProto(h portfolio.Holding) *portv1.Holding {
 	res := &portv1.Holding{
-		Id:            h.ID,
-		AccountId:     h.AccountID,
-		InstrumentId:  h.InstrumentID,
-		InvestedMinor: h.InvestedMinor,
-		ValueMinor:    h.ValueMinor,
-		TaxBps:        h.TaxBPS,
-		ActualBps:     h.ActualBPS,
-		TerBps:        h.TERBPS,
-		IsPac:         h.IsPAC,
-		PacBps:        h.PACBPS,
-		PacFrequency:  h.PACFrequency,
-		Notes:         h.Notes,
-		UpdatedAt:     h.UpdatedAt,
+		Id:                  h.ID,
+		AccountId:           h.AccountID,
+		InstrumentId:        h.InstrumentID,
+		InvestedMinor:       h.InvestedMinor,
+		ValueMinor:          h.ValueMinor,
+		TaxBps:              h.TaxBPS,
+		ActualBps:           h.ActualBPS,
+		TerBps:              h.TERBPS,
+		IsPac:               h.IsPAC,
+		PacBps:              h.PACBPS,
+		PacFrequency:        h.PACFrequency,
+		Notes:               h.Notes,
+		UpdatedAt:           h.UpdatedAt,
+		ValueConfirmedAt:    h.ValueConfirmedAt,
+		InvestedConfirmedAt: h.InvestedConfirmedAt,
 	}
 	if h.AccountName != "" {
 		res.AccountName = &h.AccountName

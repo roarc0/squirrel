@@ -210,6 +210,13 @@ export declare type Account = Message<"v1.Account"> & {
    * @generated from field: string updated_at = 20;
    */
   updatedAt: string;
+
+  /**
+   * Last user update or confirmation (RFC 3339), empty when unknown.
+   *
+   * @generated from field: string balance_confirmed_at = 21;
+   */
+  balanceConfirmedAt: string;
 };
 
 /**

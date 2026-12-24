@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Instrument } from '../api.ts';
-import { editAge, compactMoney, currencySymbol, instrumentLabels, localDateISO, relativeDate, setHideBalancesState } from './format.ts';
+import { checkAge, compactMoney, currencySymbol, instrumentLabels, localDateISO, relativeDate, setHideBalancesState } from './format.ts';
 import { builtInPresets, computeInstrumentScore, defaultFilters, defaultRankFilters, isESG, matchesFilters, matchesRankFilters, parseSearchTerms, resolveInstrumentProvider } from './rankFilters.ts';
 import { chartGeometry, chartTickIndexes, chipColor, filterChartRange, matchesExactFilters, nearestChartIndex, pageBounds, performanceMood } from './visual.ts';
 
@@ -515,7 +515,8 @@ test('currencySymbol returns expected symbol or currency code', () => {
   assert.equal(currencySymbol('EUR'), '€');
   assert.equal(currencySymbol('USD'), '$');
   assert.equal(currencySymbol('GBP'), '£');
-  assert.equal(currencySymbol('CHF'), 'CHF');
+  // The narrow Swiss franc symbol differs between Node 24 and 26 ICU data.
+  assert.match(currencySymbol('CHF'), /^(CHF|Fr\.)$/);
   assert.equal(currencySymbol('JPY'), '¥');
   assert.equal(currencySymbol('ILS'), '₪');
   assert.equal(currencySymbol('CAD'), '$');
@@ -525,14 +526,25 @@ test('currencySymbol returns expected symbol or currency code', () => {
   assert.equal(currencySymbol('XYZ'), 'XYZ');
 });
 
-
-
-
-test('edits due for review include unknown dates and future dates', () => {
+test('cash checks expire at seven days and flag missing, invalid or future dates', () => {
   const now = Date.parse('2026-01-08T00:00:00Z');
-  assert.deepEqual(editAge('2026-01-02T00:00:00Z', now), { label: 'Edited 6d ago', review: false });
-  assert.deepEqual(editAge('2026-01-01T00:00:00Z', now), { label: 'Edited 7d ago · Review', review: true });
-  for (const date of [undefined, 'invalid', '2027-01-01T00:00:00Z']) {
-    assert.deepEqual(editAge(date, now), { label: 'Edit date unknown · Review', review: true });
+  assert.deepEqual(checkAge({ balance_confirmed_at: '2026-01-02T00:00:00Z' }, now), { label: 'Checked 6d ago', review: false });
+  assert.deepEqual(checkAge({ balance_confirmed_at: '2026-01-01T00:00:00Z' }, now), { label: 'Checked 7d ago · Review', review: true });
+  for (const balance_confirmed_at of [undefined, 'invalid', '2027-01-01T00:00:00Z']) {
+    assert.deepEqual(checkAge({ balance_confirmed_at }, now), { label: 'Unchecked · Review', review: true });
+  }
+});
+
+test('gain and loss use the older confirmation even after a record edit', () => {
+  const recent = '2026-01-08T00:00:00Z';
+  const old = '2026-01-01T00:00:00Z';
+  const now = Date.parse(recent);
+  const position = { account_id: 1, updated_at: recent, value_confirmed_at: recent, invested_confirmed_at: recent };
+  assert.deepEqual(checkAge(position, now), { label: 'Checked just now', review: false });
+  for (const field of ['value_confirmed_at', 'invested_confirmed_at']) {
+    assert.deepEqual(checkAge({ ...position, [field]: old }, now), { label: 'Checked 7d ago · Review', review: true });
+    for (const date of [undefined, 'invalid', '2027-01-01T00:00:00Z']) {
+      assert.deepEqual(checkAge({ ...position, [field]: date }, now), { label: 'Unchecked · Review', review: true });
+    }
   }
 });

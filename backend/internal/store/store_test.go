@@ -140,7 +140,7 @@ func TestMigratesLegacyDatabase(t *testing.T) {
 	defer s.Close()
 	var version int64
 	var errVersion error
-	if version, errVersion = goose.GetDBVersion(s.db); errVersion != nil || version != 15 {
+	if version, errVersion = goose.GetDBVersion(s.db); errVersion != nil || version != 16 {
 		t.Fatalf("migration version=%d err=%v", version, errVersion)
 	}
 }
@@ -477,7 +477,7 @@ func TestUpdateSituationRollsBackWhenSnapshotFails(t *testing.T) {
 	if _, err := s.DB().Exec(`CREATE TRIGGER reject_test_snapshot BEFORE INSERT ON snapshots BEGIN SELECT RAISE(ABORT, 'snapshot rejected'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.UpdateSituation(ctx, "user1", map[int64]int64{account.ID: 20_000}, nil, nil, true, "2026-09-04", 0); err == nil {
+	if _, err := s.UpdateSituation(ctx, "user1", map[int64]CashUpdate{account.ID: {BalanceMinor: 20_000}}, nil, true, "2026-09-04", 0); err == nil {
 		t.Fatal("snapshot failure should fail the update")
 	}
 	accounts, err := s.ListAccounts(ctx, "user1")
@@ -586,5 +586,89 @@ func TestGetInstrumentByIDAndISIN(t *testing.T) {
 	}
 	if _, err := s.GetInstrumentByISIN(ctx, "UNKNOWNISIN"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected ErrNotFound for missing ISIN, got %v", err)
+	}
+}
+
+func TestAmountChecksAreIndependentAndAtomic(t *testing.T) {
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := t.Context()
+	const owner = "owner"
+	const old = "2021-01-01T00:00:00Z"
+	backup := []byte(`{"version":1,"app":"squirrel","accounts":[{"name":"Cash","account_type":"bank","currency":"EUR","balance_minor":5,
+		"balance_confirmed_at":"2021-01-01T00:00:00Z","holdings":[{"instrument_isin":"IE00B4L5Y983","pac_frequency":"monthly",
+		"value_minor":1000,"invested_minor":600,"invested_confirmed_at":"2021-01-01T00:00:00Z"}]}],"snapshots":[]}`)
+	if err := s.RestoreBackup(ctx, owner, backup, true, false); err != nil {
+		t.Fatal(err)
+	}
+	read := func() (portfolio.Account, portfolio.Holding) {
+		t.Helper()
+		accounts, err := s.ListAccounts(ctx, owner)
+		if err != nil || len(accounts) != 1 {
+			t.Fatalf("read accounts: %v", err)
+		}
+		holdings, err := s.ListHoldings(ctx, owner)
+		if err != nil || len(holdings) != 1 {
+			t.Fatalf("read holdings: %v", err)
+		}
+		return accounts[0], holdings[0]
+	}
+	a, h := read()
+	a.Notes = "Note"
+	if err := s.SaveAccount(ctx, &a, owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdatePacBudget(ctx, owner, a.ID, 300); err != nil {
+		t.Fatal(err)
+	}
+	h.PACBPS = 5000
+	if err := s.SaveHolding(ctx, &h); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveSnapshot(ctx, "2024-01-01", owner, 0); err != nil {
+		t.Fatal(err)
+	}
+	a, h = read()
+	if a.BalanceConfirmedAt != old || h.ValueConfirmedAt != "" || h.InvestedConfirmedAt != old {
+		t.Fatal("metadata or a dated snapshot confirmed an amount")
+	}
+	h.ValueMinor = 0
+	if err := s.SaveHolding(ctx, &h); err != nil {
+		t.Fatal(err)
+	}
+	if h.ValueConfirmedAt == "" || h.InvestedConfirmedAt != old {
+		t.Fatal("zero price update must only check the value")
+	}
+	cash := map[int64]CashUpdate{a.ID: {BalanceMinor: 5, ConfirmUnchanged: true}}
+	positions := map[int64]PositionUpdate{h.ID: {ValueMinor: 1000, InvestedMinor: &h.InvestedMinor, ConfirmUnchanged: true}}
+	if _, err := s.UpdateSituation(ctx, owner, cash, positions, false, "", 0); err == nil {
+		t.Fatal("stale confirmation overwrote a newer edit")
+	}
+	if _, err := s.UpdateSituation(ctx, "other", nil, positions, false, "", 0); err == nil {
+		t.Fatal("accepted another user's position")
+	}
+	a, h = read()
+	if a.BalanceConfirmedAt != old || h.ValueMinor != 0 || h.InvestedConfirmedAt != old {
+		t.Fatal("failed confirmation did not roll back")
+	}
+	positions[h.ID] = PositionUpdate{ValueMinor: 700}
+	if _, err := s.UpdateSituation(ctx, owner, nil, positions, true, "2023-01-01", 0); err != nil {
+		t.Fatal(err)
+	}
+	a, h = read()
+	if h.InvestedConfirmedAt != old || h.InvestedMinor != 600 || h.ValueMinor != 700 || h.ValueConfirmedAt != h.UpdatedAt {
+		t.Fatal("a dated value update must preserve the basis and use server time")
+	}
+	positions[h.ID] = PositionUpdate{ValueMinor: 700, InvestedMinor: &h.InvestedMinor, ConfirmUnchanged: true}
+	if _, err := s.UpdateSituation(ctx, owner, cash, positions, false, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	afterA, afterH := read()
+	if afterA.BalanceConfirmedAt == old || afterA.BalanceConfirmedAt == "" || afterH.InvestedConfirmedAt != afterA.BalanceConfirmedAt ||
+		afterH.ValueConfirmedAt != afterA.BalanceConfirmedAt || afterA.UpdatedAt != a.UpdatedAt || afterH.UpdatedAt != h.UpdatedAt {
+		t.Fatal("confirmation must check amounts independently of edit timestamps")
 	}
 }

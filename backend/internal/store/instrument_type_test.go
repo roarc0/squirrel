@@ -24,11 +24,9 @@ func TestETPMigrationPreservesSavedData(t *testing.T) {
 	if _, err := s.db.Exec(`INSERT INTO instruments (id,isin,name,instrument_type,data_status,distribution,replication,fund_currency,ter_bps,refreshed_at,created_at,updated_at,starred,last_refresh_attempt_at) VALUES (42,'CH1135202120','21shares Aave ETP','etf','enriched','accumulating','physical_full','USD',250,'2026-09-27T12:00:00Z','','',1,'2026-09-27T12:00:00Z')`); err != nil {
 		t.Fatal(err)
 	}
-	account := portfolio.Account{Name: "Broker", Currency: "EUR"}
-	if err := s.SaveAccount(ctx, &account, "user"); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.SaveHolding(ctx, &portfolio.Holding{AccountID: account.ID, InstrumentID: 42, ValueMinor: 10000}); err != nil {
+	if _, err := s.db.Exec(`INSERT INTO accounts (id, name, currency, balance_minor, created_at, updated_at, user_id)
+		VALUES (1, 'Broker', 'EUR', 0, '', '', 'user');
+		INSERT INTO holdings (account_id, instrument_id, value_minor, updated_at) VALUES (1, 42, 10000, '')`); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SavePerformance(ctx, "CH1135202120", []portfolio.PerformancePoint{{Date: "2026-09-27", ChangeBPS: 123}}); err != nil {
@@ -50,7 +48,7 @@ func TestETPMigrationPreservesSavedData(t *testing.T) {
 		t.Fatalf("migration changed profile: %d %s %s %d %s", id, kind, refreshed, starred, attempted)
 	}
 	holdings, err := s.ListHoldings(ctx, "user")
-	if err != nil || len(holdings) != 1 || holdings[0].InstrumentType != "etp" || holdings[0].ValueMinor != 10000 {
+	if err != nil || len(holdings) != 1 || holdings[0].InstrumentType != "etp" || holdings[0].ValueMinor != 10000 || holdings[0].ValueConfirmedAt != "" || holdings[0].InvestedConfirmedAt != "" {
 		t.Fatalf("holding changed: %+v %v", holdings, err)
 	}
 	points, err := s.GetPerformance(ctx, "CH1135202120")

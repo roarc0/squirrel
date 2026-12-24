@@ -155,6 +155,20 @@ export declare type Holding = Message<"v1.Holding"> & {
    * @generated from field: string updated_at = 21;
    */
   updatedAt: string;
+
+  /**
+   * Last user update or confirmation (RFC 3339), empty when unknown.
+   *
+   * @generated from field: string value_confirmed_at = 22;
+   */
+  valueConfirmedAt: string;
+
+  /**
+   * Last user update or confirmation (RFC 3339), empty when unknown.
+   *
+   * @generated from field: string invested_confirmed_at = 23;
+   */
+  investedConfirmedAt: string;
 };
 
 /**

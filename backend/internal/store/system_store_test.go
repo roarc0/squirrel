@@ -119,15 +119,59 @@ func TestExportAndRestoreBackup(t *testing.T) {
 	}
 }
 
+func TestBackupConfirmationTimes(t *testing.T) {
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := t.Context()
+	data := []byte(`{"version":2,"app":"squirrel","exported_at":"2026-03-04T00:00:00Z","snapshots":[],
+		"accounts":[{"name":"Demo","account_type":"bank","currency":"EUR","balance_minor":0,
+			"balance_confirmed_at":"2026-03-01T04:05:06Z",
+			"holdings":[{"instrument_isin":"IE00B4L5Y983","pac_frequency":"monthly","invested_minor":0,"value_minor":0,
+				"value_confirmed_at":"2026-03-02T04:05:06.123Z","invested_confirmed_at":"2026-03-03T04:05:06+01:00"}]}]}`)
+	if err := s.RestoreBackup(ctx, "owner", data, true, false); err != nil {
+		t.Fatal(err)
+	}
+	exported, _, err := s.ExportBackup(ctx, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RestoreBackup(ctx, "copy", exported, false, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, stamp := range []string{"2026-03-01T04:05:06Z", "2026-03-02T04:05:06.123Z", "2026-03-03T04:05:06+01:00"} {
+		bad := bytes.Replace(data, []byte(stamp), []byte("invalid"), 1)
+		if err := s.RestoreBackup(ctx, "owner", bad, false, false); err == nil {
+			t.Errorf("accepted corrupt confirmation replacing %s", stamp)
+		}
+	}
+	for _, user := range []string{"owner", "copy"} {
+		var cash, value, invested string
+		err := s.DB().QueryRowContext(ctx, `SELECT balance_confirmed_at, value_confirmed_at, invested_confirmed_at
+			FROM accounts a JOIN holdings h ON h.account_id=a.id WHERE a.user_id=?`, user).Scan(&cash, &value, &invested)
+		if err != nil || cash != "2026-03-01T04:05:06Z" || value != "2026-03-02T04:05:06.123Z" || invested != "2026-03-03T04:05:06+01:00" {
+			t.Fatalf("confirmation mismatch for %s: %q %q %q %v", user, cash, value, invested, err)
+		}
+	}
+}
+
 func TestRestoreBackupWithoutAuth(t *testing.T) {
 	s, err := Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	data := []byte(`{"version":1,"app":"squirrel","accounts":[{"name":"Local","account_type":"other","currency":"EUR"}],"snapshots":[],"profile":{"theme":"dark","reserve_months":7}}`)
+	data := []byte(`{"version":1,"app":"squirrel","accounts":[{"name":"Local","account_type":"other","currency":"EUR",
+		"updated_at":"2026-03-01T00:00:00Z","holdings":[{"instrument_isin":"IE00B4L5Y983","pac_frequency":"monthly","updated_at":"2026-03-01T00:00:00Z"}]}],
+		"snapshots":[],"profile":{"theme":"dark","reserve_months":7}}`)
 	if err := s.RestoreBackup(context.Background(), "", data, true, false); err != nil {
 		t.Fatal(err)
+	}
+	exported, _, err := s.ExportBackup(t.Context(), "")
+	if err != nil || bytes.Contains(exported, []byte("_confirmed_at")) {
+		t.Fatalf("restoring older records must leave confirmations unknown: %v", err)
 	}
 	accounts, err := s.ListAccounts(context.Background(), "")
 	if err != nil || len(accounts) != 1 {

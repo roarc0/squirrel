@@ -42,6 +42,7 @@ type Account struct {
 	PACAmountMinor     int64          `json:"pac_amount_minor"`
 	Notes              string         `json:"notes,omitempty"`
 	UpdatedAt          string         `json:"updated_at,omitempty"`
+	BalanceConfirmedAt string         `json:"balance_confirmed_at,omitempty"`
 }
 
 type Revenue struct {

@@ -14,7 +14,9 @@ Use **Show details** for the weight across all active accounts in the same curre
 
 Open **Update values** on Accounts or Investments to edit cash, market values and returns across active accounts. Each account shows cash and positions together. Review the changed entries and before/after totals by currency. Only changed amounts are saved. Select **Save dated snapshot** to record history as part of the update. A price change keeps the invested amount. Entering a different return recalculates it.
 
-**Edited** includes notes and PAC settings. **Review** flags an unknown edit date or a record at least seven days old. Check the actual balance and valuation against your bank. A justETF refresh only updates research.
+**Checked** shows when you last changed or confirmed the amount. The position date uses the older check of market value and invested capital. Tap or focus it for both dates and the last record edit. **Needs review** filters to positions with any missing check or one at least seven days old. Older installations start with all checks unknown because a note or PAC edit could have set the previous date.
+
+Use **Confirm unchanged** beside cash or a position only after comparing the displayed amounts with your bank. The check is saved when you submit the review. Unchanged values must still match the database. A mismatch cancels the entire update. Saving a dated snapshot alone, editing notes or refreshing justETF never confirms an amount.
 
 ## Development
 
@@ -49,7 +51,7 @@ Google login and startup leave the local profile alone. To transfer local record
 
 ## Recovery
 
-Stop writers before rollout. Use a new destination in a private directory outside the repository. The command below uses SQLite online backup, including committed WAL data, and reopens the copy to compare all application records. Omit `--copy` for read-only inspection. It accepts the two known v15 layouts and rejects unrecognized schema drift, broken references and invalid PACs.
+Stop writers before rollout. Use a new destination in a private directory outside the repository. The command below uses SQLite online backup, including committed WAL data, and reopens the copy to compare all application records. Omit `--copy` for read-only inspection. It accepts both known layouts at v15 and v16 and rejects unrecognized schema drift, broken references and invalid PACs.
 
 ```sh
 python3 scripts/recovery.py /absolute/path/to/source.db --copy /private/path/to/new-copy.db

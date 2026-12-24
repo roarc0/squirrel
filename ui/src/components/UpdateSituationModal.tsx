@@ -15,7 +15,7 @@ import {
   ActionIcon,
   Tooltip,
 } from '@mantine/core';
-import { LastEdit } from './LastEdit';
+import { LastCheck } from './LastCheck';
 import { updateSituation, type Account, type Holding, type Snapshot } from '../api';
 import { notifications } from '@mantine/notifications';
 import { confirmReplacement, investedBasis, shownReturn } from '../utils/snapshot';
@@ -38,6 +38,14 @@ export function UpdateSituationModal({ initialSnapshot, onClose, accounts, holdi
   const [holdingReturns, setHoldingReturns] = useState<Record<number, number | ''>>({});
   const [saveSnapshot, setSaveSnapshot] = useState(initialSnapshot);
   const [observedOn, setObservedOn] = useState(localDateISO);
+  const [checks, setChecks] = useState<Record<string, boolean>>({});
+  const confirm = (key: string, label: string) => (
+    <Checkbox size="xs" mt={4} label="Confirm unchanged" aria-label={`Confirm unchanged ${label}`}
+      checked={Boolean(checks[key])} onChange={event => {
+        const checked = event.currentTarget.checked;
+        setChecks(prev => ({ ...prev, [key]: checked }));
+      }} />
+  );
   const [saving, setSaving] = useState(false);
 
   const balance = (a: Account) => accountBalances[a.id] ?? a.balance_minor / 100;
@@ -56,15 +64,19 @@ export function UpdateSituationModal({ initialSnapshot, onClose, accounts, holdi
       const pct = gain(h);
       const basis = investedBasis(h, amount, pct);
       const changed = amount !== h.value_minor || basis !== h.invested_minor;
-      return { h, amount, pct, basis, changed };
+      const confirmed = !changed && Boolean(checks['holding' + h.id]);
+      return { h, amount, pct, basis, changed, confirmed };
     });
     const before = positions.reduce((sum, p) => sum + p.h.value_minor, account.balance_minor);
     const after = positions.reduce((sum, p) => sum + p.amount, cash);
-    return { account, cash, positions, before, after };
+    const confirmed = cash === account.balance_minor && Boolean(checks['cash' + account.id]);
+    return { account, cash, positions, before, after, confirmed };
   });
-  const changedCash = groups.filter(g => g.cash !== g.account.balance_minor);
-  const changedHoldings = groups.flatMap(g => g.positions.filter(p => p.changed));
-  const changes = changedCash.length + changedHoldings.length;
+  const cashUpdates = groups.filter(g => g.confirmed || g.cash !== g.account.balance_minor);
+  const positionUpdates = groups.flatMap(g => g.positions.filter(p => p.changed || p.confirmed));
+  const changes = cashUpdates.length + positionUpdates.length;
+  const confirmations = [...cashUpdates, ...positionUpdates].filter(p => p.confirmed).length;
+  const edits = changes - confirmations;
   const totals = new Map<string, { before: number; after: number; invested: number; value: number }>();
   for (const { account, before, after, positions } of groups) {
     const row = totals.get(account.currency) ?? { before: 0, after: 0, invested: 0, value: 0 };
@@ -84,12 +96,13 @@ export function UpdateSituationModal({ initialSnapshot, onClose, accounts, holdi
       const replaceId = saveSnapshot ? confirmReplacement(snapshots, observedOn) : 0;
       if (replaceId === null) return;
       await updateSituation({
-        accountUpdates: changedCash.map(({ account, cash }) => ({
-          accountId: BigInt(account.id), balanceMinor: BigInt(cash),
+        accountUpdates: cashUpdates.map(({ account, cash, confirmed }) => ({
+          accountId: BigInt(account.id), balanceMinor: BigInt(cash), confirmUnchanged: confirmed,
         })),
-        holdingUpdates: changedHoldings.map(({ h, amount, basis }) => ({
+        holdingUpdates: positionUpdates.map(({ h, amount, basis, confirmed }) => ({
           holdingId: BigInt(h.id), valueMinor: BigInt(amount),
-          investedMinor: basis === h.invested_minor ? undefined : BigInt(basis),
+          investedMinor: !confirmed && basis === h.invested_minor ? undefined : BigInt(basis),
+          confirmUnchanged: confirmed,
         })),
         saveSnapshot,
         replaceId,
@@ -112,7 +125,7 @@ export function UpdateSituationModal({ initialSnapshot, onClose, accounts, holdi
       <Stack gap="sm">
         <Text size="sm" c="dimmed">
           Check cash and positions against your bank. Changing a value keeps the invested amount.
-          Edit the return to recalculate it. Edit dates include notes and PAC changes.
+          Edit the return to recalculate it. Confirm unchanged positions only after checking both amounts.
         </Text>
         {groups.map(({ account, positions, cash, before, after }) => {
           const { id, name, currency } = account;
@@ -123,9 +136,10 @@ export function UpdateSituationModal({ initialSnapshot, onClose, accounts, holdi
                 <Box style={{ flex: '1 1 125px' }}>
                   <Text fw={650} size="sm">{name} · {currency}</Text>
                   {account.institution && <Text size="xs" c="dimmed">{account.institution}</Text>}
-                  <LastEdit at={account.updated_at} />
+                  <LastCheck account={account} />
+                  {cash === account.balance_minor && balance(account) !== '' && confirm('cash' + id, 'cash in ' + name)}
                 </Box>
-                <NumberInput size="xs" label="Cash balance" aria-label={`Cash balance for ${name}`}
+                <NumberInput size="xs" disabled={checks['cash' + id]} label="Cash balance" aria-label={`Cash balance for ${name}`}
                   style={{ flex: '0 1 150px' }} min={0} decimalScale={2} fixedDecimalScale hideControls
                   value={balance(account)} error={balance(account) === '' && 'Enter a balance or zero'}
                   description={cash !== account.balance_minor && `Was ${fmt(account.balance_minor)}`}
@@ -141,20 +155,21 @@ export function UpdateSituationModal({ initialSnapshot, onClose, accounts, holdi
                       <Box style={{ flex: '1 1 175px' }}>
                         <Text size="sm" fw={600}>{title}</Text>
                         <Text size="xs" c="dimmed">{h.instrument_isin}</Text>
-                        <LastEdit at={h.updated_at} />
+                        <LastCheck holding={h} />
+                        {!changed && value(h) !== '' && confirm('holding' + h.id, title + ' in ' + name)}
                       </Box>
                       <SimpleGrid cols={2} spacing="xs" style={{ flex: '1 1 260px', minWidth: 0 }}>
                         <NumberInput size="xs" min={0} decimalScale={2} fixedDecimalScale hideControls
-                          label="Value" aria-label={`Value for ${title} in ${name}`}
+                          disabled={checks['holding' + h.id]} label="Value" aria-label={`Value for ${title} in ${name}`}
                           value={value(h)} error={value(h) === '' && 'Enter a value or zero'}
                           onChange={v => setHoldingValues(prev => ({ ...prev, [h.id]: v === '' ? '' : Number(v) }))} />
                         <NumberInput size="xs" decimalScale={2} placeholder="—" suffix="%" hideControls
-                          label="Return" aria-label={`Return for ${title} in ${name}`} value={pct}
+                          disabled={checks['holding' + h.id]} label="Return" aria-label={`Return for ${title} in ${name}`} value={pct}
                           error={invalidReturn(h) && 'Clear the return or use a positive value and a return above −100%'}
                           onChange={v => setHoldingReturns(prev => ({ ...prev, [h.id]: v === '' ? '' : Number(v) }))}
                           rightSection={<Tooltip label="Toggle gain or loss">
                             <ActionIcon size={20} variant="subtle" aria-label={`Toggle gain or loss for ${title} in ${name}`}
-                              disabled={!pct} onClick={() => setHoldingReturns(prev => ({ ...prev, [h.id]: -Number(pct) }))}>±</ActionIcon>
+                              disabled={!pct || checks['holding' + h.id]} onClick={() => setHoldingReturns(prev => ({ ...prev, [h.id]: -Number(pct) }))}>±</ActionIcon>
                           </Tooltip>} />
                       </SimpleGrid>
                     </Group>
@@ -178,7 +193,9 @@ export function UpdateSituationModal({ initialSnapshot, onClose, accounts, holdi
         })}
 
         {!invalid && <Stack gap={4} aria-live="polite">
-          <Text size="sm" fw={650}>{changes} {changes === 1 ? 'entry changed' : 'entries changed'}</Text>
+          <Text size="sm" fw={650}>{edits} {edits === 1 ? 'entry changed' : 'entries changed'}
+            {confirmations > 0 && ` · ${confirmations} unchanged to confirm`}
+          </Text>
           {[...totals].map(([currency, row]) => (
             <Group key={currency} justify="space-between" gap={4}>
               <Text fw={600} size="sm">

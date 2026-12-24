@@ -5,18 +5,19 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 ## Next investment workflow
 
 - [x] Show every position in active accounts, including zero market value, zero invested amount and no PAC. Keep separate rows when the same ISIN is held in two accounts. Only the owner decides which positions to remove. A price, PAC change, snapshot or provider refresh must never remove a holding.
-- [x] Add **Update values** on Accounts and Investments. Show compact record edits on each row and in the editor. Flag records at seven days or with unknown dates. Save only changed amounts and make the dated snapshot optional.
-- [ ] Track confirmed cash, position value and invested capital separately. Add a **Confirm unchanged** action and an optional review queue. Show the older input date for gain/loss, and flag missing inputs. Test a note edit, a PAC change, a price-only edit, a justETF refresh and a backdated snapshot. None should advance an unrelated confirmation. Start existing confirmations as unknown and preserve them in backup round trips.
+- [x] Add **Update values** on Accounts and Investments. Show compact amount checks on each row and in the editor. Flag records at seven days or with unknown dates. Save only changed amounts and make the dated snapshot optional.
+- [x] Track confirmed cash, position value and invested capital separately. Add a **Confirm unchanged** action and an optional review queue. Show the older input date for gain/loss, and flag missing inputs. Test a note edit, a PAC change, a price-only edit, a justETF refresh and a backdated snapshot. None should advance an unrelated confirmation. Start existing confirmations as unknown and preserve them in backup round trips.
 - [x] Combine holdings and PACs in one account view. Keep Geo & FX Radar with Investments. Group Market Context, optional BTP Rank, Backtest and Sandbox under Tools.
 - [x] Compare dated investment values with invested capital per currency. Distinguish the all-account snapshot series from the filtered live balances. Do not infer net contributions or investment performance from changes in value alone.
 - [x] Group cash and investment values by account, keep the controls on screen on phones and preview changes and totals per currency.
 - [ ] Extend the review to direct cost basis edits, additions and removals. Distinguish stopping a PAC, closing a position and deleting an erroneous entry. Show a before/after review by account and currency. Cancel must leave the database unchanged.
 - [ ] Save the reviewed changes and optional dated snapshot together. Confirm replacements explicitly. Keep historical entries and shared instrument metadata unchanged when a position is removed. Test a failed write, a zero-value position with no PAC and the same ISIN in multiple accounts.
-- [ ] Make archived positions inspectable separately from active totals. Show which rows account, search and asset-class filters exclude. Validate the design with a redacted old/new bank example before committing to the schedule and fee model.
+- [x] Show which positions the account, search, asset class and review filters exclude.
+- [ ] Make archived positions inspectable separately from active totals.
 
 ## Next decisions
 
-- Rehearse rollout and rollback on private copies. Preserve the legacy PAC amount column and existing identifiers. Stop on any nonzero legacy amounts.
+- Migration 16 and rollback were rehearsed on private copies. Preserve the legacy PAC amount column and existing identifiers. Stop on any nonzero legacy amounts.
 - Obtain a redacted old/new bank example before changing contribution schedules. Reconcile the bank's fees, timing, rounding, missed orders and cash handling.
 - Check external use before retiring REST reclassification. Measure the Vite entry chunk on a cold load. Verify provider parsing against a small opt-in live sample.
 
@@ -50,7 +51,7 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] **Make the default test suite hermetic.** ECB and MCP defaults use local fixtures/`httptest`, live probes require `SQUIRREL_INTEGRATION=1`, and `just test` builds the required embedded assets first.
 - [x] **Add financial golden cases.** Locked down tiered interest/tax rounding, boundary transitions, BTP zero-coupon closed form, matured/invalid bond boundaries, and multi-currency separation.
 - [x] [Phone journey](ui/browser.test.mjs) covers profile save failure and retry, backup preview/cancel/restore, snapshot confirmation and legacy navigation.
-- [ ] Extend the browser journey with interrupted agent sessions and partial catalog imports. The service tests cover provider failures separately.
+- [ ] Extend the browser journey with partial catalog imports. Failed agent session loads and title-only renames are covered. The service tests cover provider failures separately.
 
 ## P2 — Doable features
 

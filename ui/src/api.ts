@@ -88,6 +88,7 @@ export type Account = {
   total_assets_minor: number;
   pac_amount_minor?: number;
   notes?: string;
+  balance_confirmed_at?: string;
   updated_at?: string;
 };
 
@@ -182,6 +183,8 @@ export type Holding = {
   pac_bps?: number;
   pac_frequency?: string;
   notes?: string;
+  value_confirmed_at?: string;
+  invested_confirmed_at?: string;
   updated_at?: string;
 };
 
@@ -256,6 +259,7 @@ function protoToAccount(a: any): Account {
     pac_amount_minor: num(a.pacAmountMinor),
     notes: optStr(a.notes),
     updated_at: optStr(a.updatedAt),
+    balance_confirmed_at: optStr(a.balanceConfirmedAt),
   };
 }
 
@@ -314,6 +318,8 @@ function protoToHolding(h: any): Holding {
     pac_frequency: optStr(h.pacFrequency) ?? 'monthly',
     notes: optStr(h.notes),
     updated_at: optStr(h.updatedAt),
+    value_confirmed_at: optStr(h.valueConfirmedAt),
+    invested_confirmed_at: optStr(h.investedConfirmedAt),
   };
 }
 
@@ -597,15 +603,15 @@ export async function refreshReferenceRates(): Promise<ReferenceRate[]> {
 }
 
 export async function updateSituation(params: {
-  accountUpdates: { accountId: bigint; balanceMinor: bigint }[];
-  holdingUpdates: { holdingId: bigint; valueMinor: bigint; investedMinor?: bigint }[];
+  accountUpdates: { accountId: bigint; balanceMinor: bigint; confirmUnchanged?: boolean }[];
+  holdingUpdates: { holdingId: bigint; valueMinor: bigint; investedMinor?: bigint; confirmUnchanged?: boolean }[];
   saveSnapshot: boolean;
   replaceId: number;
   observedOn?: string;
 }): Promise<boolean> {
   const res = await snapshotClient.updateSituation({
-    accountUpdates: params.accountUpdates.map(u => ({ accountId: u.accountId, balanceMinor: u.balanceMinor })),
-    holdingUpdates: params.holdingUpdates.map(u => ({ holdingId: u.holdingId, valueMinor: u.valueMinor, investedMinor: u.investedMinor })),
+    accountUpdates: params.accountUpdates,
+    holdingUpdates: params.holdingUpdates,
     saveSnapshot: params.saveSnapshot,
     replaceId: BigInt(params.replaceId),
     observedOn: params.observedOn,
