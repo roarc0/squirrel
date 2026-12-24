@@ -786,6 +786,46 @@ test('investment workspace and local calculations', {timeout: 45000}, async t =>
   assert.deepEqual(errors,[]);
 });
 
+test('ETF Explorer shares Finder actions and keeps the category through detail navigation', async t => {
+  const {page, open, errors} = await portfolioOnPhone(t);
+  await open('/instruments?finder=discover', 'No ETFs to explore yet');
+  const first = 'IE0000000001', second = 'IE0000000002';
+  const instruments = [first, second, 'IE0000000003'].map((isin, i) => ({
+    id: String(i + 1), isin, name: ['Atlas World', 'Atlas Global', 'Atlas Bonds'][i],
+    instrumentType: 'etf', assetClass: i === 2 ? 'bond' : 'equity', ucits: true, dataStatus: 'enriched',
+    indexName: ['World Index', 'Global Index', 'Aggregate Index'][i], terBps: '15', trackingErrorBps: '0',
+  }));
+  await page.route('**/v1.InstrumentService/ListInstruments', route => route.fulfill({json: {instruments}}));
+  await page.route('**/v1.InstrumentService/StarInstrument', route => {
+    assert.deepEqual(route.request().postDataJSON(), {isin: first, starred: true});
+    return route.fulfill({json: {}});
+  });
+  await page.route('**/v1.InstrumentService/GetInstrument*', route => route.fulfill({json: {}}));
+  await open('/instruments', 'Instrument finder');
+  await page.getByPlaceholder('Search (e.g.', {exact: false}).fill('Bonds');
+  await page.getByRole('tab', {name: 'Discover'}).click();
+  await page.getByText('Atlas World', {exact: true}).waitFor();
+  await page.getByText('Tracking difference — · Error 0.00%').first().waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  await page.getByRole('button', {name: 'Star ' + first, exact: true}).click();
+  await page.getByRole('button', {name: 'Unstar ' + first}).waitFor();
+  for (const isin of [first, second]) await page.getByRole('checkbox', {name: 'Select ' + isin + ' for comparison'}).check();
+  await page.getByRole('button', {name: 'Compare 2 Selected Side-by-Side'}).click();
+  await page.getByRole('dialog').getByText('Atlas Global').waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('tab', {name: 'All instruments'}).click();
+  assert.equal(await page.getByPlaceholder('Search (e.g.').inputValue(), 'Bonds');
+  await page.getByRole('tab', {name: 'Discover'}).click();
+  await page.getByRole('button', {name: /Fixed income/}).click();
+  await page.getByRole('button', {name: 'Details for Atlas Bonds'}).click();
+  await page.getByRole('button', {name: 'Back to finder'}).click();
+  await page.getByRole('button', {name: 'Details for Atlas Bonds'}).waitFor();
+  await page.setViewportSize({width: 1366, height: 900});
+  await page.reload();
+  await page.getByRole('button', {name: 'Details for Atlas Bonds'}).waitFor();
+  assert.deepEqual(errors, []);
+});
+
 test('first paint reserves the same content width as the loaded workspace', async t => {
   const {page, origin} = await portfolioOnPhone(t);
   for (const [width, collapsed, left] of [[1366,false,256],[1366,true,70],[390,false,0]]) {

@@ -179,6 +179,10 @@ In **Return heatmap**, select a month to compare simulated deposits, investment 
 
 ETF selection first applies hard filters such as index, distribution policy, replication, domicile, TER, size, and age. It then calculates an explainable weighted score from TER (35%), tracking difference (30%), tracking error (15%), fund size (15%), and age (5%). Missing tracking data scores zero for that component instead of being silently guessed.
 
+**Instruments → Discover** opens ETF Explorer. It scans the full local catalog independently of your saved filters. Open a category to see up to three different exposures, star a fund or select funds to compare across categories. Return to **All instruments** to use your filters.
+
+Explorer groups refreshed UCITS ETFs by asset class, strategy and words in the investment focus and index name. It keeps the highest Finder score for each normalized index name, falling back to the investment focus when the index is missing. Ties use ISIN order. Different benchmarks can still hold many of the same securities. Profiles without a recognized asset class, exposure or positive TER stay out of Discover because the catalog cannot distinguish a zero fee from a missing fee.
+
 Search justETF by ISIN or exact ticker. Ambiguous results require an ISIN. Bulk imports validate and deduplicate requests before fetching. Successful rows remain available and failed ISINs can be retried.
 
 Catalog sync requests up to 4,000 rows in pages of at most 500 and reports partial results. It protects enriched profiles and never infers delisting. Relative performance history must overlap and agree with saved dates. Conflicting or disjoint observations leave the prior series intact.
