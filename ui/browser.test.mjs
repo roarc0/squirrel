@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,8 +16,18 @@ async function portfolioOnPhone(t) {
   await writeFile(config, 'listen: 127.0.0.1:0\ndatabase: demo.db\n');
   const app = spawn(fileURLToPath(new URL('../bin/squirrel', import.meta.url)), ['-config', config], { cwd: dir });
   const exit = once(app, 'exit');
-  let browser;
+  let browser, page;
   t.after(async () => {
+    if (page && !page.isClosed() && !t.passed) {
+      const output = fileURLToPath(new URL('../tmp/browser-failures/', import.meta.url));
+      const prefix = join(output, t.name.replace(/[^a-z0-9]+/gi,'-'));
+      await mkdir(output,{recursive:true});
+      await Promise.allSettled([
+        page.screenshot({path:prefix+'.png',timeout:3000}),
+        page.context().tracing.stop({path:prefix+'.zip'}),
+      ]);
+      t.diagnostic('Browser failure artifacts: '+prefix);
+    }
     await browser?.close();
     app.kill();
     await exit;
@@ -31,7 +41,8 @@ async function portfolioOnPhone(t) {
   assert.equal(missing.status, 404);
   assert.equal(missing.headers.get('cache-control')?.includes('immutable') ?? false, false);
   browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.context().tracing.start({ screenshots:true, snapshots:true });
   page.setDefaultTimeout(6000);
   page.setDefaultNavigationTimeout(15000);
   const errors = [];
@@ -799,13 +810,19 @@ test('first paint reserves the same content width as the loaded workspace', asyn
       const skeleton = page.getByRole('status',{name:'Loading portfolio'});
       await skeleton.waitFor();
       const bounds = await skeleton.boundingBox();
+      const cards = await skeleton.locator('.metric').evaluateAll(nodes=>nodes.slice(0,4).map(n=>n.getBoundingClientRect().top));
+      assert.equal(new Set(cards).size,width===390 ? 4 : 1,'Skeleton card rows');
       assert.equal(bounds.x, left + (width === 390 ? 12 : 24));
       assert.equal(bounds.width, width - left - (width === 390 ? 24 : 48));
     } finally {
       gate.resolve();
     }
     await page.getByText('Investments',{exact:true}).first().waitFor();
-    assert.equal((await page.locator('.app-content-container').boundingBox()).x,left);
+    const main = page.getByRole('main');
+    assert.equal((await main.boundingBox()).x,left);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    assert.equal(await main.getByRole('button',{name:'',exact:true}).count(),0,'Unlabelled action');
+    assert.equal(await main.getByRole('combobox',{name:'',exact:true}).count(),0,'Unlabelled filter');
   }
 });
 

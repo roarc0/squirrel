@@ -18,6 +18,12 @@ Read [the current work list](todo.md) and check git status before editing. The [
 3. Run focused tests, then `just verify`. Run `just smoke` for UI or cross-layer changes. Report the regression test and any skipped checks. Keep live provider tests opt-in.
 4. If the failure could recur elsewhere, improve a shared check. Add a short instruction here only when automation cannot catch it. Remove stale tasks and obsolete instructions in the same change.
 
+## UI verification
+
+- For layout changes, test the affected flow at phone and desktop widths with the disposable server. Assert visible geometry and accessible names. For charts also exercise pointer, keyboard, touch and hidden balances. Pair each interaction bug with a failing browser assertion.
+- Failed browser tests leave local screenshots and Playwright traces in ignored `tmp/browser-failures/`. Inspect locally with `cd ui && npx playwright show-trace ../tmp/browser-failures/<test>.zip`. Keep traces private.
+- Vite checks reachable source modules, static import cycles and initial JS including static dependencies (240,000 bytes gzip). Put standalone type declarations in `.d.ts`. If the budget trips, measure what entered the startup path before changing it.
+
 ## Ownership
 
 - Edit contracts in `proto/v1`. Run `just bootstrap` once and `just generate` after edits. Review and commit both generated trees. Preserve field numbers, RPC paths, URLs and backup keys.
