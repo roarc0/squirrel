@@ -1,0 +1,12 @@
+.review-activity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9rem minmax(0, 6rem) auto;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.review-activity > * { min-width: 0; }
+@media (max-width: 38em) {
+  .review-activity { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; }
+  .review-activity > :first-child { grid-column: 1 / -1; }
+}

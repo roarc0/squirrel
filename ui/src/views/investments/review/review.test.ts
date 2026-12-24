@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Account, Holding, Instrument } from '../../../api';
+import { expectedPAC } from './activity.ts';
 import { editReturn, existingPosition, focusReview, newPosition, previewPosition, reviewPortfolio, reviewUpdates, startReview } from './review.ts';
 
 const account = { id: 1, currency: 'EUR', name: 'Cash', balance_minor: 300 } as Account;
@@ -41,7 +42,7 @@ test('closing or removing one account position sends the reviewed state and leav
     assert.deepEqual(review.totals.get('EUR'), { before: 12345978, after: 300, value: 0, invested: 0, missingBasis: false });
     assert.equal(review.totals.get('USD')?.after, 12345978);
     assert.equal(review.totals.get('USD')?.missingBasis, true);
-    assert.deepEqual(reviewUpdates(review), { accountUpdates: [], holdingUpdates: [], additions: [],
+    assert.deepEqual(reviewUpdates(review), { accountUpdates: [], activity: [], holdingUpdates: [], additions: [],
       actions: [{ accountId: 1n, currency: 'EUR', holdingId: 7n, instrumentId: 2n, kind: action,
         valueMinor: 12345678n, investedMinor: 9876543n, pacBps: 2500n, updatedAt: holding.updated_at }] });
   }
@@ -71,7 +72,7 @@ test('focused rows use holding IDs, keep zeros and leave the full review and tot
   assert.deepEqual(focusReview(review.groups, 'all', now).groups.map(g => g.positions.length), [2, 1]);
   assert.equal(review.totals.get('EUR')?.after, 12345978);
   assert.equal(review.totals.get('USD')?.after, 12345978);
-  assert.deepEqual(reviewUpdates(review), { accountUpdates: [], holdingUpdates: [], actions: [], additions: [] });
+  assert.deepEqual(reviewUpdates(review), { accountUpdates: [], activity: [], holdingUpdates: [], actions: [], additions: [] });
 });
 
 test('pending, invalid and confirmed rows stay visible outside a selection or review filter', () => {
@@ -94,4 +95,42 @@ test('pending, invalid and confirmed rows stay visible outside a selection or re
   draft.balance = 0;
   draft.confirmed = true;
   assert.ok(focusReview(reviewPortfolio([draft]).groups, outside, now).groups[0].showCash);
+});
+
+test('activity stays visible, needs a daily total, and never modifies cash or creates a trade from a PAC', () => {
+  const isin = 'IE00B4L5Y983';
+  const [draft] = startReview([{ ...account, pac_amount_minor: 10000 }], [{ ...checked, instrument_isin: isin }]);
+  assert.deepEqual(reviewUpdates(reviewPortfolio([draft])).activity, []);
+  const p = draft.positions[0];
+  const buy = { kind: 'contribution', observedOn: '2024-01-03', amount: 25.11 };
+  p.activity = [buy];
+  assert.throws(() => reviewUpdates(reviewPortfolio([draft])));
+  draft.ledger = [{ isin, observedOn: '2024-01-01', kind: 'valuation', amountMinor: 7500n }];
+  const review = reviewPortfolio([draft]);
+  assert.equal(review.groups[0].monthly?.get(7), 2500);
+  assert.equal(focusReview(review.groups, scope, now).pendingOutside, true);
+  assert.equal(review.operations.length, 1);
+  const changes = reviewUpdates(review);
+  assert.equal(changes.activity[0].entry.amountMinor, 2511n);
+  assert.equal(changes.activity[0].holdingId, 7n);
+  assert.deepEqual([changes.accountUpdates, changes.holdingUpdates], [[], []]);
+  for (const bad of [buy, { ...buy, amount: 0, observedOn:'2024-01-04' }, { ...buy, observedOn:'2024-02-31' },
+    { ...buy, observedOn:'2099-01-01' }, { ...buy, kind:'valuation', observedOn:'2024-01-01' }]) {
+    p.activity = [buy, bad];
+    assert.throws(() => reviewUpdates(reviewPortfolio([draft])));
+  }
+  p.value = 110;
+  p.activity = [buy, { kind:'valuation', observedOn:'2024-01-31', amount:'' }];
+  assert.equal(reviewPortfolio([draft]).groups[0].positions[0].activity?.period?.gain, 989);
+  p.action = 'close';
+  assert.equal(reviewUpdates(reviewPortfolio([draft])).activity[1].entry.amountMinor, 0n);
+  p.action = 'remove';
+  assert.throws(() => reviewUpdates(reviewPortfolio([draft])));
+});
+
+test('PAC estimates count calendar months since a basis check, including a year boundary', () => {
+  const now = new Date(2026, 1, 1);
+  assert.deepEqual(expectedPAC(1055, '2025-12-31T12:00:00', now), { since: '2025-12-31', months: 2, amount: 2110 });
+  assert.equal(expectedPAC(1055, '2026-02-01T00:00:00', now)?.amount, 0);
+  for (const date of [undefined, 'unknown', '2026-03-01']) assert.equal(expectedPAC(1055, date, now), undefined);
 });

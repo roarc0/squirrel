@@ -3,9 +3,14 @@ import { IconDots, IconPlayerPause, IconTrash, IconX } from '@tabler/icons-react
 import type { Account } from '../../../api';
 import { LastCheck } from '../../../components/LastCheck';
 import { money, percent } from '../../../utils/format';
+import { ActivityEditor } from './ActivityEditor';
+import { expectedPAC } from './activity';
 import { actionLabels, editReturn, existingPosition, validAmount, type PositionDraft, type previewPosition } from './review';
 
-export function PositionRow({ account, position, onChange }: {
+export function PositionRow({ account, position, monthly, date, onChange, onLoad }: {
+  monthly?: number;
+  date: string;
+  onLoad: () => void;
   account: Account;
   position: ReturnType<typeof previewPosition>;
   onChange: (draft: PositionDraft | null) => void;
@@ -15,10 +20,11 @@ export function PositionRow({ account, position, onChange }: {
   const label = `${name} in ${account.name}`;
   const fmt = (n: number) => money(n, account.currency);
   const patch = (fields: Partial<PositionDraft>) => onChange({ ...draft, ...fields });
+  const estimate = monthly ? expectedPAC(monthly, original?.invested_confirmed_at) : undefined;
   const pnl = value - invested;
   const changes = [
-    value !== original?.value_minor && `Value ${original ? fmt(original.value_minor) + ' → ' : ''}${fmt(value)}`,
-    invested !== original?.invested_minor && `Invested ${original ? fmt(original.invested_minor) + ' → ' : ''}${fmt(invested)}`,
+    original && value !== original.value_minor && `Δ value ${fmt(value - original.value_minor)}`,
+    original && invested !== original.invested_minor && `Δ invested ${fmt(invested - original.invested_minor)}`,
   ].filter(Boolean);
   const canConfirm = original && !changed && !invalid && !action;
   return (
@@ -34,7 +40,7 @@ export function PositionRow({ account, position, onChange }: {
         </Box>
         {!original || action || changed || confirmed || invalid ? (
           <Button size="compact-xs" variant="subtle" color="gray" aria-label={`Undo ${label}`}
-            onClick={() => onChange(original ? existingPosition(original) : null)}>
+            onClick={() => onChange(original ? { ...existingPosition(original), activity: draft.activity } : null)}>
             {original ? 'Undo' : 'Discard'}
           </Button>
         ) : (
@@ -45,7 +51,7 @@ export function PositionRow({ account, position, onChange }: {
             <Menu.Dropdown>
               {original.pac_bps ? <Menu.Item leftSection={<IconPlayerPause size={15} />} onClick={() => patch({ action: 'stop_pac' })}>Stop PAC</Menu.Item> : null}
               <Menu.Item leftSection={<IconX size={15} />} onClick={() => patch({ action: 'close' })}>Close position</Menu.Item>
-              <Menu.Item leftSection={<IconTrash size={15} />} color="red" onClick={() => patch({ action: 'remove' })}>Remove entry</Menu.Item>
+              <Menu.Item disabled={!!draft.activity?.length} leftSection={<IconTrash size={15} />} color="red" onClick={() => patch({ action: 'remove' })}>Remove entry</Menu.Item>
             </Menu.Dropdown>
           </Menu>
         )}
@@ -54,7 +60,7 @@ export function PositionRow({ account, position, onChange }: {
         <Box>
           <Text size="sm" fw={600} c={action === 'remove' ? 'red' : 'orange'}>{actionLabels[action]}</Text>
           <Text size="xs">
-            {action === 'remove' ? 'Delete this current row, its notes and PAC share. Earlier snapshots stay intact.'
+            {action === 'remove' ? 'Delete this row, its notes, target and PAC share. Earlier snapshots and activity stay intact.'
               : action === 'close' ? 'Stop the PAC and keep the row with zero value and zero invested.'
               : 'Set the PAC share to zero. Keep the current position and its amounts.'}
           </Text>
@@ -64,14 +70,17 @@ export function PositionRow({ account, position, onChange }: {
         <>
           <SimpleGrid cols={{ base: 2, sm: original ? 3 : 4 }} spacing="xs">
             <NumberInput size="xs" min={0} decimalScale={2} fixedDecimalScale hideControls
+              description={original && 'Was ' + fmt(original.value_minor)}
               disabled={confirmed} label="Value" aria-label={`Value for ${label}`}
               value={draft.value} error={!validAmount(draft.value) && 'Enter a value or zero'}
               onChange={v => patch({ value: v, returnEdit: undefined })} />
             <NumberInput size="xs" min={0} decimalScale={2} fixedDecimalScale hideControls
+              description={original && 'Was ' + fmt(original.invested_minor)}
               disabled={confirmed} label="Invested" aria-label={`Invested for ${label}`}
               value={draft.invested} error={!validAmount(draft.invested) && 'Enter a cost basis or zero'}
               onChange={v => patch({ invested: v, returnEdit: undefined })} />
             <NumberInput size="xs" decimalScale={2} placeholder="—" suffix="%" hideControls
+              description={original && 'From value and basis'}
               disabled={confirmed} label="Return" aria-label={`Return for ${label}`} value={pct}
               error={invalidReturn && 'Use a positive value and a return above −100%, or enter invested capital directly.'}
               onChange={v => onChange(editReturn(draft, v))}
@@ -86,13 +95,21 @@ export function PositionRow({ account, position, onChange }: {
           {!invalid && <Group gap="xs" justify="space-between">
             {canConfirm && <Checkbox size="xs" label="Confirm unchanged" aria-label={`Confirm unchanged ${label}`}
               checked={!!confirmed} onChange={e => patch({ confirmed: e.currentTarget.checked })} />}
-            {changed && <Text size="xs" c="dimmed">{changes.join(' · ')}</Text>}
+            {!!changes.length && <Text size="xs" c="dimmed">{changes.join(' · ')}</Text>}
             <Text size="xs" fw={600} c={!invested ? 'dimmed' : pnl >= 0 ? 'teal' : 'red'}>
-              {invested ? `Gain / loss ${fmt(pnl)}` : 'No cost basis'}
+              {invested ? `Unrealized gain / loss ${fmt(pnl)}` : 'No cost basis'}
             </Text>
           </Group>}
         </>
       )}
+      {action !== 'remove' && <>
+        {!!monthly && <Text size="xs" c="dimmed">
+          Current PAC {fmt(monthly)}/mo{estimate ? ' · ' + fmt(estimate.amount) + ' estimated over ' + estimate.months +
+            (estimate.months === 1 ? ' calendar month' : ' calendar months') + ' since basis check ' + estimate.since : ' · Basis check date unknown'}
+        </Text>}
+        {draft.isin && <ActivityEditor position={position} currency={account.currency} label={label}
+          date={date} onChange={activity => patch({ activity })} onLoad={onLoad} />}
+      </>}
     </Stack>
   );
 }

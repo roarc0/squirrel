@@ -1,5 +1,8 @@
 import type { Account, Holding, Instrument } from '../../../api';
-import { checkAge, minor, missingCostBasis } from '../../../utils/format.ts';
+import { accountPlan } from '../pac.ts';
+import { labels, type Entry } from '../performance/performance.ts';
+import { reviewActivity, type ActivityDraft } from './activity.ts';
+import { checkAge, minor, missingCostBasis, money } from '../../../utils/format.ts';
 import { investedBasis, shownReturn } from '../../../utils/snapshot.ts';
 
 type Input = number | string;
@@ -16,6 +19,7 @@ export type PositionDraft = {
   tax: Input;
   returnEdit?: { input: Input; basis: Input };
   action?: PositionAction;
+  activity?: ActivityDraft[];
   confirmed?: boolean;
 };
 
@@ -24,6 +28,9 @@ export type AccountDraft = {
   balance: Input;
   confirmed?: boolean;
   positions: PositionDraft[];
+  ledger?: Entry[];
+  loading?: boolean;
+  ledgerError?: string;
 };
 
 export function existingPosition(h: Holding): PositionDraft {
@@ -67,7 +74,7 @@ function validReturn(value: number, input?: Input) {
   return input === undefined || input === '' || (value > 0 && Number.isFinite(Number(input)) && Number(input) > -100);
 }
 
-export function previewPosition(draft: PositionDraft) {
+export function previewPosition(draft: PositionDraft, ledger?: Entry[]) {
   const { original, action } = draft;
   const returnInput = draft.returnEdit?.input;
   const zero = action === 'remove' || action === 'close';
@@ -78,7 +85,8 @@ export function previewPosition(draft: PositionDraft) {
   const invalid = !action && (invalidReturn || !validAmount(draft.value) || !validAmount(draft.invested) ||
     (!original && !validAmount(draft.tax, 10000)));
   const pct = returnInput ?? (draft.value === '' ? '' : shownReturn({ invested_minor: invested, value_minor: value }));
-  return { draft, value, invested, pct, changed, invalid, invalidReturn };
+  const activity = draft.activity && ledger ? reviewActivity(draft.isin ?? '', value, draft.activity, ledger) : undefined;
+  return { draft, value, invested, pct, changed, invalid, invalidReturn, activity };
 }
 
 export const actionLabels = { stop_pac: 'Stop PAC', close: 'Close position', remove: 'Remove entry' };
@@ -96,17 +104,23 @@ export function reviewPortfolio(drafts: AccountDraft[]) {
     if (!validAmount(draft.balance)) invalid = true;
     if (cashChanged) edits++;
     if (draft.confirmed) confirmations++;
-    const positions = draft.positions.map(previewPosition);
+    const positions = draft.positions.map(p => previewPosition(p, draft.ledger));
+    const plan = accountPlan(account, draft.positions.flatMap(p => p.original ?? []));
+    const monthly = plan.remaining !== undefined && plan.share <= 10000 ? plan.amounts : undefined;
     const total = totals.get(account.currency) ?? { before: 0, after: 0, invested: 0, value: 0, missingBasis: false };
     let before = account.balance_minor;
     let after = cash;
     for (const p of positions) {
       const { original, name, action, confirmed } = p.draft;
       if (p.invalid) invalid = true;
-      if (p.changed || action) edits++;
+      if (p.changed || action || p.draft.activity?.length) edits++;
+      if (p.draft.activity?.length && (action === 'remove' || !p.activity || p.activity.invalid)) invalid = true;
       if (confirmed) confirmations++;
       if (!original || action) {
         operations.push(`${account.name} · ${account.currency} · ${action ? actionLabels[action] : 'Add position'} · ${name}`);
+      }
+      for (const e of p.activity?.entries ?? []) {
+        operations.push([account.name, name, e.observedOn, labels[e.kind], money(Number(e.amountMinor), account.currency)].join(' · '));
       }
       before += original?.value_minor ?? 0;
       after += p.value;
@@ -117,7 +131,7 @@ export function reviewPortfolio(drafts: AccountDraft[]) {
     total.before += before;
     total.after += after;
     totals.set(account.currency, total);
-    return { draft, cash, cashChanged, before, after, positions };
+    return { draft, cash, cashChanged, before, after, positions, monthly };
   });
   return { groups, totals, edits, confirmations, operations, invalid };
 }
@@ -141,7 +155,7 @@ export function focusReview(all: ReturnType<typeof reviewPortfolio>['groups'], f
       const inFocus = focus === 'all' || (focus === 'review' ? needsReview
         : selected && original && focus.holdingIds.includes(original.id));
       if (inFocus) return true;
-      if (!p.changed && !p.invalid && !action && !confirmed) return false;
+      if (!p.changed && !p.invalid && !action && !confirmed && !p.draft.activity?.length) return false;
       pendingOutside = true;
       return true;
     });
@@ -156,6 +170,7 @@ export function reviewUpdates(review: ReturnType<typeof reviewPortfolio>) {
   const holdingUpdates = [];
   const additions = [];
   const actions = [];
+  const activity = [];
   for (const { draft, cash, cashChanged, positions } of review.groups) {
     const accountId = BigInt(draft.account.id);
     const currency = draft.account.currency;
@@ -163,9 +178,12 @@ export function reviewUpdates(review: ReturnType<typeof reviewPortfolio>) {
       accountUpdates.push({ accountId, balanceMinor: BigInt(cash), confirmUnchanged: draft.confirmed,
         expectedBalanceMinor: BigInt(draft.account.balance_minor), expectedCurrency: currency });
     }
-    for (const { draft: p, value, invested, changed } of positions) {
+    for (const { draft: p, value, invested, changed, activity: reviewed } of positions) {
       const h = p.original;
       const instrumentId = BigInt(p.instrumentId);
+      for (const entry of reviewed?.entries ?? []) {
+        activity.push({ accountId, instrumentId, currency, holdingId: h ? BigInt(h.id) : undefined, entry });
+      }
       if (!h) {
         additions.push({ accountId, instrumentId, currency, valueMinor: BigInt(value),
           investedMinor: BigInt(invested), taxBps: BigInt(minor(p.tax)) });
@@ -182,5 +200,5 @@ export function reviewUpdates(review: ReturnType<typeof reviewPortfolio>) {
       }
     }
   }
-  return { accountUpdates, holdingUpdates, additions, actions };
+  return { accountUpdates, holdingUpdates, additions, actions, activity };
 }

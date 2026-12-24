@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Alert, Box, Button, Checkbox, Divider, Group, Modal, NumberInput, Paper, Stack, Text, TextInput } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconPlus } from '@tabler/icons-react';
-import { snapshotClient, type Account, type Holding, type Instrument, type Snapshot } from '../../../api';
+import { holdingClient, snapshotClient, type Account, type Holding, type Instrument, type Snapshot } from '../../../api';
 import { LastCheck } from '../../../components/LastCheck';
 import { localDateISO, money } from '../../../utils/format';
 import { confirmReplacement } from '../../../utils/snapshot';
 import { InstrumentSelect } from '../InstrumentSelect';
 import { PositionRow } from './PositionRow';
+import './review.css';
 import { focusReview, newPosition, reviewPortfolio, reviewUpdates, startReview, validAmount, type AccountDraft, type ReviewScope } from './review';
 
 type Props = {
@@ -35,6 +36,7 @@ export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, a
   const { groups, totals, edits, confirmations, operations, invalid } = review;
   const { groups: visible, cashDue, positionsDue, pendingOutside } = focusReview(groups, focus);
   const due = cashDue + positionsDue;
+  const removing = groups.some(group => group.positions.some(p => p.draft.action === 'remove'));
   const ready = !invalid && groups.length > 0 && (saveSnapshot ? !!observedOn : edits + confirmations > 0)
     && (!operations.length || reviewed);
 
@@ -42,6 +44,18 @@ export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, a
     setReviewed(false);
     setError('');
     setDrafts(rows => rows.map(row => row.account.id === draft.account.id ? { ...row, ...patch } : row));
+  };
+
+  const loadLedger = async (draft: AccountDraft) => {
+    if (draft.ledger || draft.loading) return;
+    const { id, currency } = draft.account;
+    update(draft, { loading: true, ledgerError: undefined });
+    try {
+      const { activity } = await holdingClient.listInvestmentRecords({ accountId: BigInt(id), currency });
+      update(draft, { ledger: activity, loading: false });
+    } catch (cause) {
+      update(draft, { loading: false, ledgerError: cause instanceof Error ? cause.message : String(cause) });
+    }
   };
 
   const handleSave = async () => {
@@ -72,6 +86,7 @@ export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, a
           <Text size="sm" c="dimmed">
             Check cash, values and invested amounts against your bank. Enter the return to calculate invested capital.
           </Text>
+          <Text size="xs" c="dimmed">Only activity you enter goes into Performance. PAC estimates use today’s plan and never create purchases.</Text>
           {(initialScope || due > 0) && (
             <Group gap={5} role="group" aria-label="Update focus">
               {initialScope && <Button size="compact-xs" variant={typeof focus === 'object' ? 'light' : 'default'}
@@ -92,7 +107,7 @@ export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, a
           </Text>}
         </Stack>
         {!visible.length && groups.length > 0 && <Text size="sm">No entries in this selection. Choose Show all to see every account.</Text>}
-        {visible.map(({ draft, positions, cashChanged, before, after, showCash }) => {
+        {visible.map(({ draft, positions, cashChanged, cash, before, after, showCash, monthly }) => {
           const { account, balance, confirmed } = draft;
           const { id, name, currency } = account;
           const fmt = (n: number) => money(n, currency);
@@ -112,13 +127,19 @@ export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, a
                 {showCash && <NumberInput size="xs" disabled={confirmed} label="Cash balance" aria-label={`Cash balance for ${name}`}
                   style={{ flex: '0 1 150px' }} min={0} decimalScale={2} fixedDecimalScale hideControls
                   value={balance} error={!validAmount(balance) && 'Enter a balance or zero'}
-                  description={cashChanged && `Was ${fmt(account.balance_minor)}`}
+                  description={'Was ' + fmt(account.balance_minor) + (cashChanged && validAmount(balance) ? ' · Δ ' + fmt(cash - account.balance_minor) : '')}
                   onChange={balance => update(draft, { balance })} />}
               </Group>
+              {draft.ledgerError && <Alert color="red" title="Could not load activity">{draft.ledgerError}
+                <Button size="compact-xs" variant="subtle" onClick={() => void loadLedger(draft)}>Retry</Button>
+              </Alert>}
               {positions.map(position => (
                 <Box key={position.draft.instrumentId}>
                   <Divider my="sm" />
-                  <PositionRow account={account} position={position} onChange={next => {
+                  <PositionRow account={account} position={position}
+                    date={saveSnapshot && observedOn ? observedOn : localDateISO()}
+                    monthly={position.draft.original && monthly?.get(position.draft.original.id)}
+                    onLoad={() => void loadLedger(draft)} onChange={next => {
                     const rows = next ? draft.positions.map(p => p === position.draft ? next : p)
                       : draft.positions.filter(p => p !== position.draft);
                     update(draft, { positions: rows });
@@ -156,7 +177,7 @@ export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, a
                 {currency} total · {row.before !== row.after && `${money(row.before, currency)} → `}{money(row.after, currency)}
               </Text>
               <Text size="xs" c="dimmed">Invested {money(row.invested, currency)}
-                {row.missingBasis ? ' · Incomplete cost basis' : row.invested > 0 && ` · Gain / loss ${money(row.value - row.invested, currency)} (${((row.value - row.invested) / row.invested * 100).toFixed(1)}%)`}
+                {row.missingBasis ? ' · Incomplete cost basis' : row.invested > 0 && ` · Unrealized gain / loss ${money(row.value - row.invested, currency)} (${((row.value - row.invested) / row.invested * 100).toFixed(1)}%)`}
               </Text>
             </Group>
           ))}
@@ -164,16 +185,28 @@ export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, a
         {operations.length > 0 && <Paper withBorder p="sm" radius="md">
           <Stack gap={6}>
             {operations.map((label, index) => <Text key={index} size="sm" fw={600}>{label}</Text>)}
-            <Text size="xs" c="dimmed">Cash changes only if you edit it. Removed entries cannot be undone after saving.</Text>
-            <Checkbox label="I reviewed these position changes" checked={reviewed} disabled={invalid}
+            <Text size="xs" c="dimmed">Cash changes only if you edit it. Check all movements against your statement.</Text>
+            {removing && <Text size="xs" c="red">Removed entries cannot be undone after saving.</Text>}
+            <Checkbox label="I reviewed these position changes and statement entries" checked={reviewed} disabled={invalid}
               onChange={e => setReviewed(e.currentTarget.checked)} />
+            {reviewed && !invalid && groups.flatMap(({draft, positions}) => positions.map(({activity, draft:p}) => {
+              const period = activity?.period;
+              if (!period) return null;
+              const { id, currency, name } = draft.account;
+              return <Text key={id + '/' + p.instrumentId} size="sm" fw={600}>
+                {name} · {p.name} · {period.start} → {period.end} · Net result {money(period.gain, currency)}
+                {period.rate !== undefined && ' (' + (period.rate * 100).toFixed(2) + '% estimated return)'}
+              </Text>;
+            }))}
           </Stack>
         </Paper>}
         <Divider />
-        <Checkbox checked={saveSnapshot} onChange={e => setSaveSnapshot(e.currentTarget.checked)}
+        <Checkbox checked={saveSnapshot} onChange={e => { setReviewed(false); setSaveSnapshot(e.currentTarget.checked); }}
           label="Save dated snapshot with this update" />
         {saveSnapshot && <TextInput size="xs" type="date" label="Snapshot date" value={observedOn}
-          error={!observedOn && 'Choose a snapshot date'} onChange={e => setObservedOn(e.currentTarget.value)} />}
+          error={!observedOn && 'Choose a snapshot date'} onChange={e => { setReviewed(false); setObservedOn(e.currentTarget.value); }} />}
+        {saveSnapshot && groups.some(g => g.positions.some(p => p.draft.activity?.length)) &&
+          <Text size="xs" c="dimmed">Changing the snapshot date keeps your activity dates as entered.</Text>}
         {error && <Alert color="red" title="Could not save changes">{error}</Alert>}
         <Group justify="end">
           <Button variant="subtle" onClick={onClose} disabled={saving}>Cancel</Button>

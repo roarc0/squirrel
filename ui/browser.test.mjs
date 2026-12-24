@@ -686,3 +686,73 @@ test('first paint reserves the same content width as the loaded workspace', asyn
     assert.equal((await page.locator('.app-content-container').boundingBox()).x,left);
   }
 });
+
+test('review activity, holdings and snapshot together without implicit cash or PAC changes', {timeout: 30000}, async t => {
+  const {page, origin, errors, open} = await portfolioOnPhone(t);
+  const post = async (path, data = {}) => {
+    const response = await page.request.post(origin + '/v1.' + path, {data});
+    assert.equal(response.status(), 200, path);
+    return response.json();
+  };
+  const isin = 'IE00BK5BQT80';
+  const seed = {version:1, app:'squirrel', snapshots:[], accounts:[{
+    name:'Demo', account_type:'broker', currency:'EUR', balance_minor:777, pac_amount_minor:2000,
+    holdings:[{instrument_isin:isin, instrument_name:'Fund', instrument_type:'etf', invested_minor:9000,
+      value_minor:10000, pac_frequency:'monthly', is_pac:true, pac_bps:10000}],
+  }]};
+  await post('SystemService/RestoreBackup', {backupData:Buffer.from(JSON.stringify(seed)).toString('base64')});
+  const holding = async () => (await post('HoldingService/ListHoldings')).holdings[0];
+  const before = await holding();
+  const account = {accountId:before.accountId, currency:'EUR'};
+  const ledger = async () => (await post('HoldingService/ListInvestmentRecords',account)).activity;
+  await post('HoldingService/AddInvestmentActivity',{...account, entry:{isin, observedOn:'2024-01-31',kind:'valuation',amountMinor:'10000'}});
+
+  await open('/investments','Investments');
+  const dialog = page.getByRole('dialog');
+  const button = name => dialog.getByRole('button',{name,exact:true});
+  const edit = async () => {
+    await page.getByRole('button',{name:'Update values',exact:true}).click();
+    await button('Activity for Fund in Demo').click();
+    await dialog.getByText('Prior close · 2024-01-31 · €100.00').waitFor();
+  };
+  await edit();
+  await button('Record closing value').click();
+  await dialog.getByLabel('Activity date 1 for Fund in Demo').fill('2024-01-31');
+  await dialog.getByText(/Already recorded/).waitFor();
+  assert.ok(await button('Update values').isDisabled());
+  await button('Cancel').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.equal((await ledger()).length,1);
+  assert.deepEqual(await holding(),before);
+
+  await edit();
+  await dialog.getByLabel('Value for Fund in Demo').fill('125');
+  await dialog.getByLabel('Invested for Fund in Demo').fill('110');
+  await dialog.getByLabel(/Save dated snapshot/).check();
+  await dialog.getByLabel('Snapshot date').fill('2024-02-29');
+  await button('Add movement').click();
+  await dialog.getByLabel('Activity date 1 for Fund in Demo').fill('2024-02-14');
+  await dialog.getByLabel('Activity amount 1 for Fund in Demo').fill('20');
+  await button('Record closing value').click();
+  assert.equal(await dialog.getByLabel('Activity date 2 for Fund in Demo').inputValue(), '2024-02-29');
+  const reviewed = dialog.getByLabel(/I reviewed/);
+  assert.ok(await button('Save snapshot').isDisabled());
+  await reviewed.check();
+  await dialog.getByText(/Net result €5.00/).waitFor();
+  await button('Add movement').click();
+  assert.ok(!await reviewed.isChecked());
+  await dialog.getByLabel('Activity type 3 for Fund in Demo').selectOption('dividend');
+  await dialog.getByLabel('Activity amount 3 for Fund in Demo').fill('2');
+  await reviewed.check();
+  await dialog.getByText(/Net result €7.00/).waitFor();
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await button('Save snapshot').click();
+  await dialog.waitFor({state:'hidden'});
+  const after = await holding();
+  assert.deepEqual([after.valueMinor, after.investedMinor, after.pacBps], ['12500','11000',before.pacBps]);
+  assert.deepEqual((await ledger()).map(e => [e.kind,e.amountMinor]),
+    [['valuation','10000'],['contribution','2000'],['dividend','200'],['valuation','12500']]);
+  const [snapshot] = (await post('SnapshotService/ListSnapshots')).snapshots;
+  assert.deepEqual([snapshot.cashMinor,snapshot.portfolioMinor,snapshot.observedOn],['777','12500','2024-02-29']);
+  assert.deepEqual(errors,[]);
+});
