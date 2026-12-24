@@ -114,6 +114,59 @@ service HoldingService {
   rpc CreateHolding(CreateHoldingRequest) returns (CreateHoldingResponse);
   // Update an existing holding's allocation, PAC share, or flags. Pass id + a holding object with only the fields to change. To remove a holding from PAC: set is_pac=false and pac_bps=0.
   rpc UpdateHolding(UpdateHoldingRequest) returns (UpdateHoldingResponse);
+  // Private allocation goals and reconciled investment activity for one account.
+  rpc ListInvestmentRecords(ListInvestmentRecordsRequest) returns (ListInvestmentRecordsResponse);
+  rpc SaveAllocationTargets(SaveAllocationTargetsRequest) returns (SaveAllocationTargetsResponse);
+  rpc AddInvestmentActivity(AddInvestmentActivityRequest) returns (AddInvestmentActivityResponse);
+  rpc DeleteInvestmentActivity(DeleteInvestmentActivityRequest) returns (DeleteInvestmentActivityResponse);
   // Delete a holding position.
   rpc DeleteHolding(DeleteHoldingRequest) returns (DeleteHoldingResponse);
 }
+
+message AllocationTarget {
+  int64 holding_id = 1;
+  int64 instrument_id = 2;
+  optional int64 weight_bps = 3;
+  optional int64 previous_bps = 4;
+}
+
+message InvestmentActivity {
+  int64 id = 1;
+  string isin = 2;
+  string observed_on = 3;
+  string kind = 4;
+  optional int64 amount_minor = 5;
+}
+
+message ListInvestmentRecordsRequest {
+  int64 account_id = 1;
+  string currency = 2;
+}
+
+message ListInvestmentRecordsResponse {
+  repeated AllocationTarget targets = 1;
+  repeated InvestmentActivity activity = 2;
+}
+
+message SaveAllocationTargetsRequest {
+  int64 account_id = 1;
+  string currency = 2;
+  repeated AllocationTarget targets = 3;
+}
+
+message SaveAllocationTargetsResponse {}
+
+message AddInvestmentActivityRequest {
+  int64 account_id = 1;
+  string currency = 2;
+  InvestmentActivity entry = 3;
+}
+
+message AddInvestmentActivityResponse {}
+
+message DeleteInvestmentActivityRequest {
+  int64 account_id = 1;
+  int64 id = 2;
+}
+
+message DeleteInvestmentActivityResponse {}

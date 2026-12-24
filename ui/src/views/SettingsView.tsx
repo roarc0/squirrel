@@ -128,14 +128,15 @@ export function SettingsView({
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const backup = JSON.parse(new TextDecoder().decode(bytes));
-      if (backup?.app !== 'squirrel' || ![1, 2].includes(backup.version) ||
+      if (backup?.app !== 'squirrel' || ![1, 2, 3].includes(backup.version) ||
           !['accounts', 'snapshots'].every(key => backup[key] === null || Array.isArray(backup[key]))) {
         throw new Error('Select a complete Squirrel backup.');
       }
       const accounts = backup.accounts?.length ?? 0;
       const snapshots = backup.snapshots?.length ?? 0;
       const holdings = (backup.accounts ?? []).reduce((count: number, account: { holdings?: unknown[] }) => count + (account.holdings?.length ?? 0), 0);
-      const preview = `${accounts} accounts, ${holdings} holdings, ${snapshots} dated snapshots and ${backup.chats?.length ?? 0} conversations. This replaces your portfolio, saved chats, favorites and settings.${backup.profile ? '' : ' This file has no saved profile.'}`;
+      const activity = (backup.accounts ?? []).reduce((count: number, a: { investment_activity?: unknown[] }) => count + (a.investment_activity?.length ?? 0), 0);
+      const preview = `${accounts} accounts, ${holdings} holdings, ${activity} investment entries, ${snapshots} dated snapshots and ${backup.chats?.length ?? 0} conversations. This replaces your portfolio, activity, targets, saved chats, favorites and settings.${backup.profile ? '' : ' This file has no saved profile.'}`;
       if (!accounts && window.prompt(`${preview} Type EMPTY to continue.`) !== 'EMPTY') return;
       confirmDelete('current data', 'your current portfolio and profile', async () => {
         setRestoring(true);

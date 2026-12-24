@@ -117,6 +117,10 @@ func (s *Store) SaveHolding(ctx context.Context, holding *portfolio.Holding) err
 		}
 		holding.ValueConfirmedAt, holding.InvestedConfirmedAt = now, now
 	} else {
+		// A target belongs to one account and security, never to its replacement.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM allocation_targets WHERE holding_id IN (SELECT id FROM holdings WHERE id=? AND (account_id<>? OR instrument_id<>?))`, holding.ID, holding.AccountID, holding.InstrumentID); err != nil {
+			return err
+		}
 		// Guard against moving to an (account, instrument) pair that already exists.
 		var conflict int64
 		if err := tx.QueryRowContext(ctx, `SELECT id FROM holdings WHERE account_id=? AND instrument_id=? AND id!=?`, holding.AccountID, holding.InstrumentID, holding.ID).Scan(&conflict); err == nil {

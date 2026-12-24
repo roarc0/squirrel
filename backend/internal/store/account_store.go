@@ -153,6 +153,9 @@ func (s *Store) SaveAccount(ctx context.Context, account *portfolio.Account, use
 			account.BalanceConfirmedAt = now
 		}
 		if currency != account.Currency {
+			if err := ensureNoActivity(ctx, tx, account.ID); err != nil {
+				return err
+			}
 			account.BalanceConfirmedAt = ""
 			if _, err := tx.ExecContext(ctx, `UPDATE holdings SET value_confirmed_at='', invested_confirmed_at='' WHERE account_id=?`, account.ID); err != nil {
 				return err
@@ -196,6 +199,9 @@ func (s *Store) DeleteAccount(ctx context.Context, id int64, userID string) erro
 		}
 		return err
 	}
+	if err := ensureNoActivity(ctx, tx, id); err != nil {
+		return err
+	}
 	result, err := tx.ExecContext(ctx, `DELETE FROM accounts WHERE id=? AND user_id=?`, id, userID)
 	if err != nil {
 		return err
@@ -225,6 +231,17 @@ func (s *Store) UpdatePacBudget(ctx context.Context, userID string, accountID, a
 	}
 	if changed != 1 {
 		return errors.New("active account not found")
+	}
+	return nil
+}
+
+func ensureNoActivity(ctx context.Context, tx *sql.Tx, id int64) error {
+	var found bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM investment_activity WHERE account_id=?)`, id).Scan(&found); err != nil {
+		return err
+	}
+	if found {
+		return errors.New("this account has investment activity, archive it to preserve the original currency and history")
 	}
 	return nil
 }

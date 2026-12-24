@@ -12,7 +12,7 @@ import (
 	"github.com/roarc0/squirrel/backend/internal/portfolio"
 )
 
-const backupVersion = 2
+const backupVersion = 3
 
 // UserBackup is the JSON schema for portable, user-scoped backups.
 type UserBackup struct {
@@ -28,22 +28,23 @@ type UserBackup struct {
 }
 
 type BackupAccount struct {
-	Name               string          `json:"name"`
-	Institution        string          `json:"institution"`
-	AccountType        string          `json:"account_type"`
-	Preferred          bool            `json:"preferred"`
-	Archived           bool            `json:"archived"`
-	Currency           string          `json:"currency"`
-	BalanceMinor       int64           `json:"balance_minor"`
-	BalanceConfirmedAt string          `json:"balance_confirmed_at,omitempty"`
-	TaxBps             int             `json:"tax_bps"`
-	AnnualFeeMinor     int64           `json:"annual_fee_minor"`
-	PacAmountMinor     int64           `json:"pac_amount_minor"`
-	Notes              string          `json:"notes"`
-	CreatedAt          string          `json:"created_at"`
-	UpdatedAt          string          `json:"updated_at"`
-	InterestTiers      []BackupTier    `json:"interest_tiers,omitempty"`
-	Holdings           []BackupHolding `json:"holdings,omitempty"`
+	Activity           []InvestmentActivity `json:"investment_activity,omitempty"`
+	Name               string               `json:"name"`
+	Institution        string               `json:"institution"`
+	AccountType        string               `json:"account_type"`
+	Preferred          bool                 `json:"preferred"`
+	Archived           bool                 `json:"archived"`
+	Currency           string               `json:"currency"`
+	BalanceMinor       int64                `json:"balance_minor"`
+	BalanceConfirmedAt string               `json:"balance_confirmed_at,omitempty"`
+	TaxBps             int                  `json:"tax_bps"`
+	AnnualFeeMinor     int64                `json:"annual_fee_minor"`
+	PacAmountMinor     int64                `json:"pac_amount_minor"`
+	Notes              string               `json:"notes"`
+	CreatedAt          string               `json:"created_at"`
+	UpdatedAt          string               `json:"updated_at"`
+	InterestTiers      []BackupTier         `json:"interest_tiers,omitempty"`
+	Holdings           []BackupHolding      `json:"holdings,omitempty"`
 }
 
 type BackupTier struct {
@@ -55,6 +56,7 @@ type BackupTier struct {
 }
 
 type BackupHolding struct {
+	TargetBPS           *int64 `json:"target_bps,omitempty"`
 	InstrumentISIN      string `json:"instrument_isin"`
 	InstrumentName      string `json:"instrument_name,omitempty"`
 	InstrumentType      string `json:"instrument_type,omitempty"`
@@ -190,9 +192,10 @@ func (s *Store) ExportBackup(ctx context.Context, userID string) ([]byte, string
 		holdingRows, err := tx.QueryContext(ctx, `
 			SELECT h.account_id, i.isin, i.name, i.instrument_type, i.fund_currency,
 			       i.distribution, i.replication, h.invested_minor, h.value_minor, h.tax_bps,
-			       h.is_pac, h.pac_bps, h.pac_frequency, h.notes, h.updated_at, h.invested_confirmed_at, h.value_confirmed_at
+			       h.is_pac, h.pac_bps, h.pac_frequency, h.notes, h.updated_at, h.invested_confirmed_at, h.value_confirmed_at, t.weight_bps
 			FROM holdings h
 			JOIN instruments i ON i.id = h.instrument_id
+            LEFT JOIN allocation_targets t ON t.holding_id=h.id
 			WHERE h.account_id IN (SELECT id FROM accounts WHERE user_id=?)
 			ORDER BY h.account_id`, userID)
 		if err != nil {
@@ -205,7 +208,7 @@ func (s *Store) ExportBackup(ctx context.Context, userID string) ([]byte, string
 			if err := holdingRows.Scan(&accountID, &h.InstrumentISIN, &h.InstrumentName, &h.InstrumentType,
 				&h.FundCurrency, &h.Distribution, &h.Replication, &h.InvestedMinor, &h.ValueMinor,
 				&h.TaxBps, &h.IsPac, &h.PacBps, &h.PacFrequency, &h.Notes, &h.UpdatedAt,
-				&h.InvestedConfirmedAt, &h.ValueConfirmedAt); err != nil {
+				&h.InvestedConfirmedAt, &h.ValueConfirmedAt, &h.TargetBPS); err != nil {
 				return nil, "", fmt.Errorf("scan holding: %w", err)
 			}
 			if index, ok := accountIDs[accountID]; ok {
@@ -215,6 +218,14 @@ func (s *Store) ExportBackup(ctx context.Context, userID string) ([]byte, string
 		if err := holdingRows.Err(); err != nil {
 			return nil, "", fmt.Errorf("read holdings: %w", err)
 		}
+	}
+
+	for id, index := range accountIDs {
+		entries, err := readActivity(ctx, tx, id)
+		if err != nil {
+			return nil, "", err
+		}
+		backup.Accounts[index].Activity = entries
 	}
 
 	// Snapshots
@@ -382,7 +393,7 @@ func (s *Store) RestoreBackup(ctx context.Context, userID string, backupData []b
 	if err := json.Unmarshal(backupData, &fields); err != nil || fields["accounts"] == nil || fields["snapshots"] == nil {
 		return errors.New("incomplete backup: missing accounts or snapshots")
 	}
-	if backup.Version == 2 {
+	if backup.Version >= 2 {
 		if _, err := time.Parse(time.RFC3339, backup.ExportedAt); err != nil {
 			return errors.New("invalid or missing export time")
 		}
@@ -434,7 +445,14 @@ func (s *Store) RestoreBackup(ctx context.Context, userID string, backupData []b
 			return fmt.Errorf("invalid backup account: %w", err)
 		}
 		total := 0
+		var assigned int64
 		for _, h := range a.Holdings {
+			if h.TargetBPS != nil {
+				assigned += *h.TargetBPS
+				if *h.TargetBPS < 0 || *h.TargetBPS > 10000 || assigned > 10000 {
+					return errors.New("invalid allocation target")
+				}
+			}
 			if !validConfirmation(h.ValueConfirmedAt) || !validConfirmation(h.InvestedConfirmedAt) {
 				return errors.New("invalid holding confirmation time")
 			}
@@ -496,7 +514,10 @@ func (s *Store) RestoreBackup(ctx context.Context, userID string, backupData []b
 			}
 		}
 	}
-	// Delete all existing user data (cascade handles child rows).
+	// Activity survives position deletion and is replaced only by a full restore.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM investment_activity WHERE account_id IN (SELECT id FROM accounts WHERE user_id=?)`, userID); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM snapshots WHERE user_id=?`, userID); err != nil {
 		return fmt.Errorf("delete snapshots: %w", err)
 	}
@@ -546,6 +567,11 @@ func (s *Store) RestoreBackup(ctx context.Context, userID string, backupData []b
 			return fmt.Errorf("insert account %q: %w", a.Name, err)
 		}
 
+		for _, entry := range a.Activity {
+			if err := insertActivity(ctx, tx, accountID, entry); err != nil {
+				return fmt.Errorf("restore activity: %w", err)
+			}
+		}
 		for _, t := range a.InterestTiers {
 			if _, err := tx.ExecContext(ctx, `
 				INSERT INTO interest_tiers (account_id, position, up_to_minor, fixed_rate_bps, reference_code, spread_bps)
@@ -606,6 +632,11 @@ func (s *Store) RestoreBackup(ctx context.Context, userID string, backupData []b
 				accountID, instrumentID, h.InvestedMinor, h.ValueMinor, h.TaxBps,
 				isPac, h.PacBps, h.PacFrequency, h.Notes, h.UpdatedAt, h.InvestedConfirmedAt, h.ValueConfirmedAt); err != nil {
 				return fmt.Errorf("insert holding %s for account %q: %w", h.InstrumentISIN, a.Name, err)
+			}
+			if h.TargetBPS != nil {
+				if _, err := tx.ExecContext(ctx, `INSERT INTO allocation_targets(holding_id,weight_bps) SELECT id,? FROM holdings WHERE account_id=? AND instrument_id=?`, *h.TargetBPS, accountID, instrumentID); err != nil {
+					return err
+				}
 			}
 		}
 	}

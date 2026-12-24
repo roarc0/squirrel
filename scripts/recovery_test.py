@@ -56,6 +56,14 @@ class Recovery(unittest.TestCase):
                         UPDATE holdings SET value_confirmed_at='2026-01-06T00:00:00Z';
                     """)
                     self.assertEqual(check(source, after), f"{layout} v16")
+                    records, = MIGRATIONS.glob("00017_*.sql")
+                    db.executescript(records.read_text().split("-- +goose Down")[0])
+                    db.executescript("""
+                        INSERT INTO goose_db_version VALUES (3,17,1);
+                        INSERT INTO allocation_targets VALUES (8,10000);
+                        INSERT INTO investment_activity VALUES (1,7,'DE0000000000','2026-01-03','valuation',0);
+                    """)
+                    self.assertEqual(check(source, Path(directory) / "current"), f"{layout} v17")
                     if legacy:
                         db.executescript("UPDATE holdings SET pac_amount_minor=1")
                         with self.assertRaisesRegex(ValueError, "legacy contributions"):

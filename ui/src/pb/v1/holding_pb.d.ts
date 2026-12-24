@@ -378,6 +378,224 @@ export declare type DeleteHoldingResponse = Message<"v1.DeleteHoldingResponse"> 
 export declare const DeleteHoldingResponseSchema: GenMessage<DeleteHoldingResponse>;
 
 /**
+ * @generated from message v1.AllocationTarget
+ */
+export declare type AllocationTarget = Message<"v1.AllocationTarget"> & {
+  /**
+   * @generated from field: int64 holding_id = 1;
+   */
+  holdingId: bigint;
+
+  /**
+   * @generated from field: int64 instrument_id = 2;
+   */
+  instrumentId: bigint;
+
+  /**
+   * @generated from field: optional int64 weight_bps = 3;
+   */
+  weightBps?: bigint | undefined;
+
+  /**
+   * @generated from field: optional int64 previous_bps = 4;
+   */
+  previousBps?: bigint | undefined;
+};
+
+/**
+ * Describes the message v1.AllocationTarget.
+ * Use `create(AllocationTargetSchema)` to create a new message.
+ */
+export declare const AllocationTargetSchema: GenMessage<AllocationTarget>;
+
+/**
+ * @generated from message v1.InvestmentActivity
+ */
+export declare type InvestmentActivity = Message<"v1.InvestmentActivity"> & {
+  /**
+   * @generated from field: int64 id = 1;
+   */
+  id: bigint;
+
+  /**
+   * @generated from field: string isin = 2;
+   */
+  isin: string;
+
+  /**
+   * @generated from field: string observed_on = 3;
+   */
+  observedOn: string;
+
+  /**
+   * @generated from field: string kind = 4;
+   */
+  kind: string;
+
+  /**
+   * @generated from field: optional int64 amount_minor = 5;
+   */
+  amountMinor?: bigint | undefined;
+};
+
+/**
+ * Describes the message v1.InvestmentActivity.
+ * Use `create(InvestmentActivitySchema)` to create a new message.
+ */
+export declare const InvestmentActivitySchema: GenMessage<InvestmentActivity>;
+
+/**
+ * @generated from message v1.ListInvestmentRecordsRequest
+ */
+export declare type ListInvestmentRecordsRequest = Message<"v1.ListInvestmentRecordsRequest"> & {
+  /**
+   * @generated from field: int64 account_id = 1;
+   */
+  accountId: bigint;
+
+  /**
+   * @generated from field: string currency = 2;
+   */
+  currency: string;
+};
+
+/**
+ * Describes the message v1.ListInvestmentRecordsRequest.
+ * Use `create(ListInvestmentRecordsRequestSchema)` to create a new message.
+ */
+export declare const ListInvestmentRecordsRequestSchema: GenMessage<ListInvestmentRecordsRequest>;
+
+/**
+ * @generated from message v1.ListInvestmentRecordsResponse
+ */
+export declare type ListInvestmentRecordsResponse = Message<"v1.ListInvestmentRecordsResponse"> & {
+  /**
+   * @generated from field: repeated v1.AllocationTarget targets = 1;
+   */
+  targets: AllocationTarget[];
+
+  /**
+   * @generated from field: repeated v1.InvestmentActivity activity = 2;
+   */
+  activity: InvestmentActivity[];
+};
+
+/**
+ * Describes the message v1.ListInvestmentRecordsResponse.
+ * Use `create(ListInvestmentRecordsResponseSchema)` to create a new message.
+ */
+export declare const ListInvestmentRecordsResponseSchema: GenMessage<ListInvestmentRecordsResponse>;
+
+/**
+ * @generated from message v1.SaveAllocationTargetsRequest
+ */
+export declare type SaveAllocationTargetsRequest = Message<"v1.SaveAllocationTargetsRequest"> & {
+  /**
+   * @generated from field: int64 account_id = 1;
+   */
+  accountId: bigint;
+
+  /**
+   * @generated from field: string currency = 2;
+   */
+  currency: string;
+
+  /**
+   * @generated from field: repeated v1.AllocationTarget targets = 3;
+   */
+  targets: AllocationTarget[];
+};
+
+/**
+ * Describes the message v1.SaveAllocationTargetsRequest.
+ * Use `create(SaveAllocationTargetsRequestSchema)` to create a new message.
+ */
+export declare const SaveAllocationTargetsRequestSchema: GenMessage<SaveAllocationTargetsRequest>;
+
+/**
+ * @generated from message v1.SaveAllocationTargetsResponse
+ */
+export declare type SaveAllocationTargetsResponse = Message<"v1.SaveAllocationTargetsResponse"> & {
+};
+
+/**
+ * Describes the message v1.SaveAllocationTargetsResponse.
+ * Use `create(SaveAllocationTargetsResponseSchema)` to create a new message.
+ */
+export declare const SaveAllocationTargetsResponseSchema: GenMessage<SaveAllocationTargetsResponse>;
+
+/**
+ * @generated from message v1.AddInvestmentActivityRequest
+ */
+export declare type AddInvestmentActivityRequest = Message<"v1.AddInvestmentActivityRequest"> & {
+  /**
+   * @generated from field: int64 account_id = 1;
+   */
+  accountId: bigint;
+
+  /**
+   * @generated from field: string currency = 2;
+   */
+  currency: string;
+
+  /**
+   * @generated from field: v1.InvestmentActivity entry = 3;
+   */
+  entry?: InvestmentActivity | undefined;
+};
+
+/**
+ * Describes the message v1.AddInvestmentActivityRequest.
+ * Use `create(AddInvestmentActivityRequestSchema)` to create a new message.
+ */
+export declare const AddInvestmentActivityRequestSchema: GenMessage<AddInvestmentActivityRequest>;
+
+/**
+ * @generated from message v1.AddInvestmentActivityResponse
+ */
+export declare type AddInvestmentActivityResponse = Message<"v1.AddInvestmentActivityResponse"> & {
+};
+
+/**
+ * Describes the message v1.AddInvestmentActivityResponse.
+ * Use `create(AddInvestmentActivityResponseSchema)` to create a new message.
+ */
+export declare const AddInvestmentActivityResponseSchema: GenMessage<AddInvestmentActivityResponse>;
+
+/**
+ * @generated from message v1.DeleteInvestmentActivityRequest
+ */
+export declare type DeleteInvestmentActivityRequest = Message<"v1.DeleteInvestmentActivityRequest"> & {
+  /**
+   * @generated from field: int64 account_id = 1;
+   */
+  accountId: bigint;
+
+  /**
+   * @generated from field: int64 id = 2;
+   */
+  id: bigint;
+};
+
+/**
+ * Describes the message v1.DeleteInvestmentActivityRequest.
+ * Use `create(DeleteInvestmentActivityRequestSchema)` to create a new message.
+ */
+export declare const DeleteInvestmentActivityRequestSchema: GenMessage<DeleteInvestmentActivityRequest>;
+
+/**
+ * @generated from message v1.DeleteInvestmentActivityResponse
+ */
+export declare type DeleteInvestmentActivityResponse = Message<"v1.DeleteInvestmentActivityResponse"> & {
+};
+
+/**
+ * Describes the message v1.DeleteInvestmentActivityResponse.
+ * Use `create(DeleteInvestmentActivityResponseSchema)` to create a new message.
+ */
+export declare const DeleteInvestmentActivityResponseSchema: GenMessage<DeleteInvestmentActivityResponse>;
+
+/**
  * HoldingService handles portfolio holding positions, allocation weights, and PAC plans.
  *
  * @generated from service v1.HoldingService
@@ -412,6 +630,40 @@ export declare const HoldingService: GenService<{
     methodKind: "unary";
     input: typeof UpdateHoldingRequestSchema;
     output: typeof UpdateHoldingResponseSchema;
+  },
+  /**
+   * Private allocation goals and reconciled investment activity for one account.
+   *
+   * @generated from rpc v1.HoldingService.ListInvestmentRecords
+   */
+  listInvestmentRecords: {
+    methodKind: "unary";
+    input: typeof ListInvestmentRecordsRequestSchema;
+    output: typeof ListInvestmentRecordsResponseSchema;
+  },
+  /**
+   * @generated from rpc v1.HoldingService.SaveAllocationTargets
+   */
+  saveAllocationTargets: {
+    methodKind: "unary";
+    input: typeof SaveAllocationTargetsRequestSchema;
+    output: typeof SaveAllocationTargetsResponseSchema;
+  },
+  /**
+   * @generated from rpc v1.HoldingService.AddInvestmentActivity
+   */
+  addInvestmentActivity: {
+    methodKind: "unary";
+    input: typeof AddInvestmentActivityRequestSchema;
+    output: typeof AddInvestmentActivityResponseSchema;
+  },
+  /**
+   * @generated from rpc v1.HoldingService.DeleteInvestmentActivity
+   */
+  deleteInvestmentActivity: {
+    methodKind: "unary";
+    input: typeof DeleteInvestmentActivityRequestSchema;
+    output: typeof DeleteInvestmentActivityResponseSchema;
   },
   /**
    * Delete a holding position.
