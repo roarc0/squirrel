@@ -7,7 +7,8 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] Show every position in active accounts, including zero market value, zero invested amount and no PAC. Keep separate rows when the same ISIN is held in two accounts. Only the owner decides which positions to remove. A price, PAC change, snapshot or provider refresh must never remove a holding.
 - [x] Add **Update values** on Accounts and Investments. Show compact record edits on each row and in the editor. Flag records at seven days or with unknown dates. Save only changed amounts and make the dated snapshot optional.
 - [ ] Track confirmed cash, position value and invested capital separately. Add a **Confirm unchanged** action and an optional review queue. Show the older input date for gain/loss, and flag missing inputs. Test a note edit, a PAC change, a price-only edit, a justETF refresh and a backdated snapshot. None should advance an unrelated confirmation. Start existing confirmations as unknown and preserve them in backup round trips.
-- [ ] Keep the existing snapshot dialog available while prototyping an in-place update on Investments. Start with one account and currency scope, holdings, contributions and a chart. Open details on demand.
+- [x] Combine holdings and PACs in one account view. Keep Tools separate with direct links for Radar, Backtest and Sandbox.
+- [ ] Add a dated history chart to Investments with separate currencies and a clear distinction between contributions and performance. Keep the existing snapshot dialog while prototyping an in-place review.
 - [ ] Stage edits to cash, current value and cost basis alongside additions and removals. Distinguish stopping a PAC, closing a position and deleting an erroneous entry. Show a before/after review by account and currency. Cancel must leave the database unchanged.
 - [ ] Save the reviewed changes and optional dated snapshot together. Confirm replacements explicitly. Keep historical entries and shared instrument metadata unchanged when a position is removed. Test a failed write, a zero-value position with no PAC and the same ISIN in multiple accounts.
 - [ ] Make archived positions inspectable separately from active totals. Show which rows account, search and asset-class filters exclude. Validate the design with a redacted old/new bank example before committing to the schedule and fee model.
@@ -48,7 +49,7 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] **Make the default test suite hermetic.** ECB and MCP defaults use local fixtures/`httptest`, live probes require `SQUIRREL_INTEGRATION=1`, and `just test` builds the required embedded assets first.
 - [x] **Add financial golden cases.** Locked down tiered interest/tax rounding, boundary transitions, BTP zero-coupon closed form, matured/invalid bond boundaries, and multi-currency separation.
 - [x] [Phone journey](ui/browser.test.mjs) covers profile save failure and retry, backup preview/cancel/restore, snapshot confirmation and legacy navigation.
-- [ ] Extend the browser journey with PAC edits across accounts, interrupted advisor sessions and partial catalog imports. The service tests cover provider failures separately.
+- [ ] Extend the browser journey with interrupted advisor sessions and partial catalog imports. The service tests cover provider failures separately.
 
 ## P2 — Doable features
 
@@ -67,7 +68,7 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] **Delete verified dead UI code and break the `App.tsx` import cycle.** Remove unused `SettingsModal`, `DraftPortfoliosModal`, alias views, dead types/wrappers, and obsolete panels; move only actually shared table/chart helpers out of `App.tsx` (roughly 700+ removable lines before CSS cleanup).
 - [x] **Remove `samber/lo`.** Replaced with standard idiomatic Go loops in diagnostics; dropped third-party dependency from `go.mod`.
 - [x] **Query instruments directly by ID/ISIN.** Replaced full-table catalog scans in `GetInstrumentByID` and `GetInstrumentByISIN` with direct indexed SQL queries and shared `scanInstrument` row scanner.
-- [x] **Decompose `InvestmentsView.tsx` subtabs.** Keep the position editor, PAC calculations, allocation tests, drafts and exposure analysis with [Investments](ui/src/views/investments/).
+- [x] **Consolidate Investments.** Keep the position editor, PAC calculations and allocation tests with [Investments](ui/src/views/investments/).
 - [x] **Stop full-app reloads after every mutation.** Cached shared instrument catalog in memory; holding/account/snapshot mutations reload only user portfolio slices without re-downloading thousands of instrument records.
 - [x] **Share one feature map.** [AGENTS.md](AGENTS.md) and [CLAUDE.md](CLAUDE.md) cover ownership, regression tests and safe local development.
 - [ ] Verify sources for euro-area forward inflation, real yields and European equity volatility before reintroducing those indicators. Keep unverified legacy research rows separate from sourced history.

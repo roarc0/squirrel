@@ -1,4 +1,5 @@
 import React from 'react';
+import { tools } from './tools';
 import {
   ActionIcon,
   Avatar,
@@ -42,6 +43,7 @@ import {
   IconSun,
   IconUser,
   IconUserPlus,
+  IconTools,
 } from '@tabler/icons-react';
 import type { AuthUser } from '../auth';
 import type { Diagnostic, RefreshTickData } from '../api';
@@ -203,6 +205,12 @@ export function Sidebar({
     : currentUser?.email
     ? currentUser.email
     : 'Personal Portfolio';
+
+  const toolActive = tools.some(tool => tool.key === activeTab);
+  const [toolsOpen, setToolsOpen] = React.useState(toolActive);
+  React.useEffect(() => {
+    if (toolActive) setToolsOpen(true);
+  }, [activeTab, toolActive]);
 
   const navItems = [
     { key: 'overview', label: 'Overview', icon: <IconChartPie size={18} />, href: '/overview' },
@@ -461,6 +469,21 @@ export function Sidebar({
               </Tooltip>
             );
           })}
+          <Menu position="right-start" shadow="md" withinPortal>
+            <Menu.Target>
+              <button type="button" className={`sidebar-nav-item-collapsed ${toolActive ? 'active' : ''}`} aria-label="Tools" title="Tools">
+                <IconTools size={18} />
+              </button>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Label>Tools</Menu.Label>
+              {tools.map(({ key, label, icon: Icon }) => (
+                <Menu.Item component="a" key={key} href={`/${key}`} leftSection={<Icon size={16} />}
+                  aria-current={activeTab === key ? 'page' : undefined}
+                  onClick={e => handleLinkClick(e, `/${key}`, onNavigate)}>{label}</Menu.Item>
+              ))}
+            </Menu.Dropdown>
+          </Menu>
         </Stack>
 
         <Divider w="60%" my="xs" opacity={0.6} />
@@ -693,6 +716,21 @@ export function Sidebar({
               </button>
             );
           })}
+          <button type="button" className="sidebar-nav-item" aria-expanded={toolsOpen} onClick={() => setToolsOpen(open => !open)}>
+            <IconTools size={18} />
+            <Text size="xs" fw={500} style={{ flex: 1, textAlign: 'left' }}>Tools</Text>
+            <IconChevronRight size={14} style={{ transform: toolsOpen ? 'rotate(90deg)' : undefined }} />
+          </button>
+          {toolsOpen && <Stack gap={2} pl="md">
+            {tools.map(({ key, label, icon: Icon }) => (
+              <a key={key} className={`sidebar-nav-item ${activeTab === key ? 'active' : ''}`}
+                href={`/${key}`} onClick={e => handleLinkClick(e, `/${key}`, onNavigate)}
+                aria-current={activeTab === key ? 'page' : undefined}>
+                <Icon size={16} />
+                <Text size="xs" fw={500}>{label}</Text>
+              </a>
+            ))}
+          </Stack>}
         </Stack>
       </Box>
 

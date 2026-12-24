@@ -6,7 +6,19 @@ import { getGeoRadar, type GeoRadarResult } from './geoRadar';
 import { chipColor } from '../../utils/visual';
 import { money } from '../../utils/format';
 
-export function GeoRadarSection() {
+import { SectionHeader } from '../../components/SectionHeader';
+import { ViewShell } from '../../components/ViewShell';
+
+export function RadarView() {
+  return (
+    <ViewShell>
+      <SectionHeader title="Geo & FX Radar" subtitle="Explore geographic and currency exposure across your investments." />
+      <GeoRadarSection />
+    </ViewShell>
+  );
+}
+
+function GeoRadarSection() {
   const [data, setData] = useState<GeoRadarResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');

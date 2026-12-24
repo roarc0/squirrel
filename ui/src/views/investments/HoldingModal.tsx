@@ -20,13 +20,10 @@ import {
   type Instrument,
   type TaxRate,
 } from '../../api';
-import { availablePacBps, availablePacPercent } from './pac';
-import { instrumentLabels, money, percent } from '../../utils/format';
+import { availablePacPercent, monthlyAllocations } from './pac';
+import { bps, instrumentLabels, minor, money, percent } from '../../utils/format';
 
 type Numeric = string | number;
-const n = (value: Numeric | undefined) => (value === '' || value === undefined ? 0 : Number(value));
-const minor = (value: Numeric | undefined) => Math.round(n(value) * 100);
-const bps = (value: Numeric | undefined) => Math.round(n(value) * 100);
 
 export type HoldingDraft = {
   accountID: string;
@@ -39,7 +36,6 @@ export type HoldingDraft = {
 };
 
 export interface HoldingModalProps {
-  opened: boolean;
   close: () => void;
   holding?: Holding;
   accounts: Account[];
@@ -51,7 +47,6 @@ export interface HoldingModalProps {
 }
 
 export function HoldingModal({
-  opened,
   close,
   holding,
   accounts,
@@ -67,10 +62,6 @@ export function HoldingModal({
         ? defaultAccountID
         : String(accounts.find(item => item.preferred)?.id ?? accounts[0]?.id ?? ''));
 
-  const initialPac = holding
-    ? (holding.pac_bps ?? 0) / 100
-    : availablePacPercent(Number(initialAccountID), holdings);
-
   const [form, setForm] = useState<HoldingDraft>(() =>
     holding
       ? {
@@ -78,16 +69,16 @@ export function HoldingModal({
           instrumentID: String(holding.instrument_id),
           value: holding.value_minor / 100,
           sinceBuy: holding.invested_minor ? (holding.value_minor - holding.invested_minor) / 100 : '',
-          pac: initialPac,
+          pac: (holding.pac_bps ?? 0) / 100,
           tax: holding.tax_bps / 100,
           notes: holding.notes ?? '',
         }
       : {
           accountID: initialAccountID,
-          instrumentID: String(instruments[0]?.id ?? ''),
+          instrumentID: '',
           value: 0,
           sinceBuy: '',
-          pac: initialPac,
+          pac: 0,
           tax: (taxRates[0]?.rate_bps ?? 2600) / 100,
           notes: '',
         }
@@ -98,23 +89,24 @@ export function HoldingModal({
   const accountCurrency = selectedAccount?.currency ?? 'EUR';
   const pacBudgetMinor = selectedAccount?.pac_amount_minor ?? 0;
   const currentAccountId = Number(form.accountID);
-  const availableBps = availablePacBps(currentAccountId, holdings, holding?.id);
-  const availablePct = availableBps / 100;
-  const currentPacBps = bps(form.pac);
-  const monthlyContribution =
-    pacBudgetMinor > 0 && form.pac !== ''
-      ? Math.round(((pacBudgetMinor * (Number(form.pac) || 0)) / 100)) / 100
-      : '';
+  const availablePct = availablePacPercent(currentAccountId, holdings, holding?.id);
+  const monthly = !holding?.pac_frequency || holding.pac_frequency === 'monthly';
+  const draft = { id: holding?.id ?? Number.MAX_SAFE_INTEGER, account_id: currentAccountId, pac_bps: bps(form.pac) };
+  const monthlyContribution = monthly && selectedAccount && pacBudgetMinor > 0 && form.pac !== ''
+    ? (monthlyAllocations([
+        ...holdings.filter(h => h.account_id === currentAccountId && h.id !== draft.id && (!h.pac_frequency || h.pac_frequency === 'monthly')),
+        draft,
+      ], new Map([[currentAccountId, selectedAccount]])).get(draft.id) ?? 0) / 100
+    : '';
 
   const save = async () => {
     setSaving(true);
     try {
+      if (!form.instrumentID || !form.accountID) throw new Error('Choose an account and instrument');
       const value = minor(form.value);
       const pacBpsVal = bps(form.pac);
-      if (value === 0 && pacBpsVal === 0) {
-        throw new Error('Investments with 0 value require a PAC allocation share');
-      }
-      const invested = value === 0 ? 0 : (form.sinceBuy === '' ? value : value - minor(form.sinceBuy));
+      if (form.value === '' || form.pac === '') throw new Error('Enter a value and a PAC share, using zero if needed');
+      const invested = form.sinceBuy === '' ? holding?.invested_minor ?? value : value - minor(form.sinceBuy);
       if (invested < 0) throw new Error('Since-buy gain/loss cannot be greater than the current value');
 
       const body = {
@@ -148,7 +140,7 @@ export function HoldingModal({
   };
 
   return (
-    <Modal opened={opened} onClose={close} title={holding ? 'Edit investment' : 'Add investment'}>
+    <Modal opened onClose={close} title={holding ? 'Edit investment' : 'Add investment'}>
       <Stack>
         <Select
           searchable
@@ -159,15 +151,7 @@ export function HoldingModal({
             value: String(item.id),
             label: `${item.name} · ${item.type}${item.preferred ? ' · default' : ''} · ${item.currency}`,
           }))}
-          onChange={value => {
-            const nextAccountId = value ?? '';
-            if (!holding) {
-              const nextAvailablePct = availablePacPercent(Number(nextAccountId), holdings);
-              setForm(f => ({ ...f, accountID: nextAccountId, pac: nextAvailablePct }));
-            } else {
-              setForm(f => ({ ...f, accountID: nextAccountId }));
-            }
-          }}
+          onChange={value => setForm(f => ({ ...f, accountID: value ?? '' }))}
         />
 
         <Select
@@ -189,7 +173,8 @@ export function HoldingModal({
             min={0}
             decimalScale={2}
             value={form.value}
-            onChange={value => setForm(f => ({ ...f, value }))}
+            onChange={value => setForm(f => ({ ...f, value, sinceBuy: holding && holding.invested_minor
+              ? (minor(value) - holding.invested_minor) / 100 : '' }))}
             rightSection={<Text size="xs" c="dimmed" pr={6}>{accountCurrency}</Text>}
             rightSectionWidth={46}
           />
@@ -217,10 +202,10 @@ export function HoldingModal({
               rightSectionWidth={24}
             />
             <Group justify="space-between" align="center" mt={4} wrap="nowrap">
-              <Text size="xs" c={currentPacBps > availableBps ? 'orange' : 'dimmed'}>
-                {currentPacBps > availableBps
-                  ? `Exceeds unallocated (${availablePct.toFixed(1)}% free)`
-                  : `Bank unallocated: ${availablePct.toFixed(1)}%`}
+              <Text size="xs" c={Number(form.pac) > availablePct ? 'orange' : 'dimmed'}>
+                {Number(form.pac) > availablePct
+                  ? `Exceeds unallocated (${availablePct.toFixed(2)}% free)`
+                  : `Available share ${availablePct.toFixed(2)}%`}
               </Text>
               <Group gap={6} wrap="nowrap">
                 {availablePct > 0 && Number(form.pac) !== availablePct && (
@@ -232,7 +217,7 @@ export function HoldingModal({
                     h="auto"
                     onClick={() => setForm(f => ({ ...f, pac: availablePct }))}
                   >
-                    Use max ({availablePct.toFixed(1)}%)
+                    Use max ({availablePct.toFixed(2)}%)
                   </Button>
                 )}
                 {Number(form.pac) > 0 && (
@@ -258,8 +243,8 @@ export function HoldingModal({
               rightSection={<Text size="xs" c="dimmed" pr={6}>{accountCurrency}/mo</Text>}
               rightSectionWidth={64}
               value={monthlyContribution}
-              disabled={pacBudgetMinor === 0}
-              placeholder={pacBudgetMinor === 0 ? 'No bank PAC set' : '0.00'}
+              disabled={!monthly || pacBudgetMinor === 0}
+              placeholder={pacBudgetMinor === 0 ? 'No budget set' : '0.00'}
               onChange={val => {
                 if (pacBudgetMinor > 0) {
                   if (val === '' || val === undefined) {
@@ -272,7 +257,7 @@ export function HoldingModal({
               }}
             />
             <Text size="xs" c="dimmed" mt={4}>
-              {pacBudgetMinor > 0
+              {!monthly ? `Schedule · ${holding?.pac_frequency}` : pacBudgetMinor > 0
                 ? `Of ${money(pacBudgetMinor, accountCurrency)}/mo account budget`
                 : 'Set monthly budget on account to calculate amount'}
             </Text>
@@ -303,11 +288,11 @@ export function HoldingModal({
         </SimpleGrid>
 
         <Textarea
-          label="Notes & Context for AI Assistant"
+          label="Private notes"
           placeholder="e.g. Core global equity allocation for long-term wealth accumulation..."
           rows={2}
           value={form.notes}
-          onChange={e => setForm(f => ({ ...f, notes: e.currentTarget.value }))}
+          onChange={e => setForm({ ...form, notes: e.currentTarget.value })}
         />
 
         <Group justify="end">

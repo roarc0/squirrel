@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { availablePacBps, availablePacPercent, contributionCosts, monthlyAllocations } from './pac.ts';
+import { accountPlan, availablePacBps, availablePacPercent, contributionCosts, monthlyAllocations } from './pac.ts';
 import type { Holding } from '../../api';
 
 test('available PAC percentage calculates unallocated budget correctly', () => {
@@ -85,4 +85,25 @@ test('monthly budgets determine weighted TER and residual cents stay within the 
   assert.deepEqual(contributionCosts([1, 2].map(id => ({ itemMonthlyMinor: amounts.get(id)!, terBps: id === 1 ? 10 : 30 }))),
     { allocated: 100000, weightedTER: 28, annualFees: 3360 });
   assert.equal(monthlyAllocations([{id: 1, account_id: 1, pac_bps: 2500}], accounts).get(1), 2500);
+});
+
+test('budget, shares and actual holdings stay independent, including zero and non-monthly rows', () => {
+  const account = { id: 7, pac_amount_minor: 12000 };
+  const rows = [1, 2, 3, 4].map(id => ({ id, account_id: 7, pac_bps: 0, pac_frequency: 'monthly', ter_bps: 20 }));
+  const idle = accountPlan(account, rows);
+  assert.equal(idle.amounts.size, 4);
+  assert.equal(idle.remaining, 12000);
+  assert.equal(idle.share, 0);
+  rows[0].pac_bps = 2500;
+  const planned = accountPlan(account, rows);
+  assert.equal(planned.remaining, 9000);
+  assert.equal(planned.amounts.get(1), 3000);
+  assert.equal(accountPlan({ ...account, pac_amount_minor: 0 }, rows).share, 2500);
+  rows[1].pac_frequency = 'weekly';
+  rows[1].pac_bps = 1000;
+  const mixed = accountPlan(account, rows);
+  assert.equal(mixed.share, 3500);
+  assert.equal(mixed.remaining, undefined);
+  assert.equal(mixed.amounts.get(1), 3000);
+  assert.equal(mixed.amounts.get(2), undefined);
 });

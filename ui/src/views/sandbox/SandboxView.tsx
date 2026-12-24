@@ -127,7 +127,7 @@ function PortfolioOptionContent({ draft }: { draft: DraftPortfolio }) {
   );
 }
 
-export function DraftPortfoliosView() {
+export function SandboxView() {
   const [profile] = useProfile();
   const [drafts, setDrafts] = useState<DraftPortfolio[]>(getStoredDrafts);
   const [selectedId, setSelectedId] = useState<string>(DEFAULT_PRESETS[0].id);

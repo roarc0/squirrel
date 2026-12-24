@@ -85,6 +85,7 @@ func (s *Server) ListAccounts(ctx context.Context, req *connect.Request[portv1.L
 		columns := map[string]func(portfolio.Account, portfolio.Account) int{
 			"name":      func(a, b portfolio.Account) int { return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) },
 			"type":      func(a, b portfolio.Account) int { return cmp.Compare(a.Type, b.Type) },
+			"pac":       func(a, b portfolio.Account) int { return cmp.Compare(a.PACAmountMinor, b.PACAmountMinor) },
 			"cash":      func(a, b portfolio.Account) int { return cmp.Compare(a.BalanceMinor, b.BalanceMinor) },
 			"balance":   func(a, b portfolio.Account) int { return cmp.Compare(a.BalanceMinor, b.BalanceMinor) },
 			"holdings":  func(a, b portfolio.Account) int { return cmp.Compare(a.HoldingsValueMinor, b.HoldingsValueMinor) },
@@ -139,4 +140,14 @@ func (s *Server) DeleteAccount(ctx context.Context, req *connect.Request[portv1.
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	return connect.NewResponse(&portv1.DeleteAccountResponse{}), nil
+}
+
+func (s *Server) UpdatePacBudget(ctx context.Context, req *connect.Request[portv1.UpdatePacBudgetRequest]) (*connect.Response[portv1.UpdatePacBudgetResponse], error) {
+	if req.Msg.AmountMinor == nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("PAC amount is required"))
+	}
+	if err := s.store.UpdatePacBudget(ctx, auth.UserIDOrEmpty(ctx), req.Msg.AccountId, *req.Msg.AmountMinor); err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	return connect.NewResponse(&portv1.UpdatePacBudgetResponse{}), nil
 }

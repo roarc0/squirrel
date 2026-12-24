@@ -19,7 +19,7 @@ Read [the current work list](todo.md) and check git status before editing. The [
 ## Ownership
 
 - Edit contracts in `proto/v1`. Run `just bootstrap` once and `just generate` after edits. Review and commit both generated trees. Preserve field numbers, RPC paths, URLs and backup keys.
-- Use `backend/internal/portfolio` for domain calculations, `store` for transactions, `service` for user scope and Connect mapping. Keep BTP queries with the BTP adapter. Amounts are integer minor units and shares are basis points. Sum within a currency only. Zero market value and zero PAC share are valid. Preserve both the record and its visibility in Holdings.
+- Use `backend/internal/portfolio` for domain calculations, `store` for transactions, `service` for user scope and Connect mapping. Keep BTP queries with the BTP adapter. Amounts are integer minor units and shares are basis points. Sum within a currency only. Zero market value and zero PAC share are valid. Preserve both the record and its visibility in Investments. Budget edits use `UpdatePacBudget`. Share edits patch only `pac_bps`. Never infer one from current market value.
 - Keep source parsing in `justetf`, `ecb` and `btp`. Treat discovery, metadata and history as separate operations. Test missing and repeated pages, incomplete observations and conflicting history offline.
 - Put feature-specific UI in `ui/src/views`. Keep session and routing in App. Model tool changes need an explicit policy in `internal/mcp` and a fake-provider test covering both advertisement and execution.
 
@@ -29,7 +29,8 @@ Start with the feature that owns the behavior. A developer should be able to fol
 
 | Feature | UI under `ui/src/views` | Backend under `backend/internal` |
 | --- | --- | --- |
-| Investments | `investments/` owns holdings, PAC allocation, drafts, exposure and position editing. | `portfolio/` calculates values. Account, holding and snapshot RPCs call the corresponding stores. Snapshot writes share one transaction. |
+| Investments | `investments/` owns a single holding list, PAC allocation and position editing. Calculate account weights and budgets before search or class filters. | `portfolio/` calculates values. Account, holding and snapshot RPCs call the corresponding stores. Snapshot writes share one transaction. |
+| Tools | `radar/`, `backtest/` and `sandbox/` are independent routes. Keep sidebar and quick search aligned through `components/tools.ts`. | Radar reads summary data. Backtests use the backtest service and package. Drafts belong to the user profile. |
 | Market context | `market/` owns its API mapping, charts and signal cards. | `ecb/` collects observations. `service/market_context_service.go` manages refresh and `store/market_context_store.go` owns the cache. |
 | Portfolio advisor | `advisor/` owns chat, settings, rendering and model requests. | `service/chat_service.go` owns sessions and streaming. Keep model access in the config and Ollama services, tool authorization in `mcp/` and persistence in `store/chat_store.go`. |
 | Instrument research | Finder and detail views consume the shared instrument catalog. | `justetf/` parses provider data. Instrument and performance services own sync policy. Catalog updates never edit personal positions. |

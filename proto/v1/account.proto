@@ -90,6 +90,13 @@ message UpdateAccountResponse {
   Account account = 1;
 }
 
+message UpdatePacBudgetRequest {
+  int64 account_id = 1;
+  optional int64 amount_minor = 2;
+}
+
+message UpdatePacBudgetResponse {}
+
 message DeleteAccountRequest {
   int64 id = 1;
 }
@@ -104,6 +111,8 @@ service AccountService {
   rpc CreateAccount(CreateAccountRequest) returns (CreateAccountResponse);
   // Update an existing account and recalculate interest tiers.
   rpc UpdateAccount(UpdateAccountRequest) returns (UpdateAccountResponse);
+  // Change only the monthly PAC budget, preserving balances and interest tiers.
+  rpc UpdatePacBudget(UpdatePacBudgetRequest) returns (UpdatePacBudgetResponse);
   // Delete an account and its associated holdings.
   rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse);
 }

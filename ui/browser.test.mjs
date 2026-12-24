@@ -37,6 +37,12 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390, path);
   };
   await open('/holdings', 'Investments');
+  await page.getByRole('button', {name:'Open navigation'}).click();
+  await page.getByRole('button', {name:'Tools', exact:true}).click();
+  await page.getByRole('link', {name:'Backtest', exact:true}).click();
+  await page.getByText('Portfolio backtest', {exact: true}).waitFor();
+  assert.equal(new URL(page.url()).pathname, '/backtest');
+  await open('/investments/radar', 'Geo & FX Radar');
   await open('/drafts', 'Model Holdings & Target Percentage Shares');
   await open('/?tab=diagnostics', 'Portfolio Diagnostics');
   await page.route('**/v1.RateService/GetMarketContext', route => route.fulfill({ json: {
@@ -61,7 +67,7 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   assert.equal(await description.inputValue(), 'Demo preferences');
   const backup = { version: 1, app: 'squirrel', snapshots: [], accounts: ['EUR', 'USD'].map(currency =>
     ({
-      name: currency + ' test', currency, account_type: 'bank', balance_minor: 12000,
+      name: currency + ' test', currency, account_type: 'bank', balance_minor: 12000, pac_amount_minor: currency === 'EUR' ? 10000 : 0,
       holdings: [{
         instrument_isin: 'IE00BK5BQT80', instrument_name: 'Example Zero ETF', instrument_type: 'etf',
         updated_at: '2020-01-02T00:00:00Z', invested_minor: 0, value_minor: 0, pac_frequency: 'monthly',
@@ -84,6 +90,10 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await open('/investments', 'Investments');
   const zeroRows = page.getByText('Example Zero ETF', {exact: true});
   assert.equal(await zeroRows.count(), 2, 'show both zero positions, including the one with no PAC');
+  await open('/investments/pac', 'Investments');
+  assert.equal(await zeroRows.count(), 2, 'the old allocation route includes holdings with no PAC');
+  await page.getByText('No shares assigned', {exact: true}).waitFor();
+  await page.getByText('No budget set', {exact: true}).waitFor();
   await page.goto(origin + '/overview');
   const save = page.getByRole('button', { name: 'Save snapshot' });
   await save.waitFor();
@@ -140,5 +150,53 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await dialog.getByRole('button', {name: 'Cancel'}).click();
   const after = await page.request.post(origin + '/v1.SnapshotService/ListSnapshots', { data: {} });
   assert.deepEqual((await after.json()).snapshots, snapshots);
+  await open('/investments', 'Investments');
+  const editShare = page.getByRole('button', {name:'Edit PAC share for Example Zero ETF in EUR test'});
+  await editShare.click();
+  const share = page.getByLabel('PAC share for Example Zero ETF in EUR test', {exact:true});
+  await share.fill('40');
+  await share.press('Enter');
+  await page.getByText('€40.00/mo', {exact:true}).waitFor();
+  await page.reload();
+  await page.getByText('€60.00 unallocated', {exact:true}).waitFor();
+  await editShare.click();
+  await share.fill('0');
+  await share.press('Enter');
+  await page.getByText('No shares assigned', {exact:true}).waitFor();
+  assert.equal(await zeroRows.count(), 2, 'setting PAC to zero keeps the holding visible');
+  await page.setViewportSize({width:1366, height:900});
+  await page.getByRole('button',{name:'Edit monthly budget for USD test'}).click();
+  const budget = page.getByLabel('Monthly budget for USD test', {exact:true});
+  await budget.fill('80');
+  await budget.press('Enter');
+  await page.getByText('$80.00/mo', {exact:true}).waitFor();
+  await page.getByRole('button', {name:'Edit Example Zero ETF in EUR test', exact:true}).click();
+  await dialog.getByLabel('Private notes').fill('Keep this row');
+  await dialog.getByRole('button', {name:'Save investment'}).click();
+  await dialog.waitFor({state:'hidden'});
+  await page.reload();
+  await page.getByText('Keep this row').waitFor();
+  await page.getByRole('button', {name:'Show details'}).click();
+  await page.getByText('All USD %', {exact:true}).waitFor();
+  await page.getByRole('searchbox', {name:'Search holdings'}).fill('missing');
+  await page.getByText('No matching investments', {exact:true}).waitFor();
+  await page.getByText('$80.00 of $80.00 assigned', {exact:true}).waitFor();
+  await page.getByRole('button', {name:'Clear filters'}).click();
+  assert.equal(await zeroRows.count(), 2);
+  const rows = await page.request.post(origin + '/v1.HoldingService/ListHoldings', {data:{}});
+  const positions = (await rows.json()).holdings;
+  assert.equal(positions.length, 2);
+  assert.equal(Number(positions.find(h => h.currency === 'USD').investedMinor), 10000);
+  assert.equal(Number(positions.find(h => h.currency === 'EUR').pacBps ?? 0), 0);
+  await page.getByRole('button', {name:'Collapse sidebar'}).click();
+  await page.getByRole('button', {name:'Tools', exact:true}).click();
+  await page.getByRole('menuitem', {name:'Sandbox'}).click();
+  await page.getByText('Model Holdings & Target Percentage Shares').waitFor();
+  assert.equal(new URL(page.url()).pathname, '/sandbox');
+  await page.keyboard.press('Control+k');
+  await page.getByPlaceholder(/Search actions/).fill('allocation strategy');
+  await dialog.getByText('Investments', {exact:true}).click();
+  await page.getByText('Keep this row').waitFor();
+  assert.equal(new URL(page.url()).pathname, '/investments');
   assert.deepEqual(errors, []);
 });

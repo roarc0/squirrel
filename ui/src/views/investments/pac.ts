@@ -47,3 +47,14 @@ export function availablePacPercent(
 ): number {
   return availablePacBps(accountId, holdings, currentHoldingId) / 100;
 }
+
+// Always use every position in the account. Search and class filters affect rows only.
+export function accountPlan(account: Pick<Account, 'id' | 'pac_amount_minor'>, holdings: Pick<Holding, 'id' | 'account_id' | 'pac_bps' | 'pac_frequency' | 'ter_bps'>[]) {
+  const budget = account.pac_amount_minor ?? 0;
+  const share = holdings.reduce((sum, h) => sum + (h.pac_bps ?? 0), 0);
+  const monthly = holdings.filter(h => !h.pac_bps || !h.pac_frequency || h.pac_frequency === 'monthly');
+  const amounts = monthlyAllocations(monthly, new Map([[account.id, account]]));
+  const costs = contributionCosts(monthly.map(h => ({ itemMonthlyMinor: amounts.get(h.id) ?? 0, terBps: h.ter_bps ?? 0 })));
+  const remaining = monthly.length === holdings.length ? budget - costs.allocated : undefined;
+  return { ...costs, amounts, budget, share, remaining };
+}

@@ -99,6 +99,13 @@ func CalculateRevenue(account Account, references map[string]int64) (Revenue, []
 	}, resolved, nil
 }
 
+func ValidatePacBudget(amount int64) error {
+	if amount < 0 || amount > 1_000_000_000_000 {
+		return errors.New("PAC budget is outside the supported range")
+	}
+	return nil
+}
+
 func ValidateAccount(account Account) error {
 	account.Name = strings.TrimSpace(account.Name)
 	account.Currency = strings.ToUpper(strings.TrimSpace(account.Currency))
@@ -117,8 +124,8 @@ func ValidateAccount(account Account) error {
 	if account.TaxBPS < 0 || account.TaxBPS > 10_000 {
 		return errors.New("tax rate must be between 0% and 100%")
 	}
-	if account.PACAmountMinor < 0 || account.PACAmountMinor > 1_000_000_000_000 {
-		return errors.New("PAC budget is outside the supported range")
+	if err := ValidatePacBudget(account.PACAmountMinor); err != nil {
+		return err
 	}
 	if account.AnnualFeeMinor < 0 {
 		return errors.New("annual fee cannot be negative")

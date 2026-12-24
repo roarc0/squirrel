@@ -602,6 +602,94 @@ func (x *UpdateAccountResponse) GetAccount() *Account {
 	return nil
 }
 
+type UpdatePacBudgetRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AccountId     int64                  `protobuf:"varint,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	AmountMinor   *int64                 `protobuf:"varint,2,opt,name=amount_minor,json=amountMinor,proto3,oneof" json:"amount_minor,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdatePacBudgetRequest) Reset() {
+	*x = UpdatePacBudgetRequest{}
+	mi := &file_v1_account_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdatePacBudgetRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdatePacBudgetRequest) ProtoMessage() {}
+
+func (x *UpdatePacBudgetRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_account_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdatePacBudgetRequest.ProtoReflect.Descriptor instead.
+func (*UpdatePacBudgetRequest) Descriptor() ([]byte, []int) {
+	return file_v1_account_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *UpdatePacBudgetRequest) GetAccountId() int64 {
+	if x != nil {
+		return x.AccountId
+	}
+	return 0
+}
+
+func (x *UpdatePacBudgetRequest) GetAmountMinor() int64 {
+	if x != nil && x.AmountMinor != nil {
+		return *x.AmountMinor
+	}
+	return 0
+}
+
+type UpdatePacBudgetResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdatePacBudgetResponse) Reset() {
+	*x = UpdatePacBudgetResponse{}
+	mi := &file_v1_account_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdatePacBudgetResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdatePacBudgetResponse) ProtoMessage() {}
+
+func (x *UpdatePacBudgetResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_account_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdatePacBudgetResponse.ProtoReflect.Descriptor instead.
+func (*UpdatePacBudgetResponse) Descriptor() ([]byte, []int) {
+	return file_v1_account_proto_rawDescGZIP(), []int{9}
+}
+
 type DeleteAccountRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -611,7 +699,7 @@ type DeleteAccountRequest struct {
 
 func (x *DeleteAccountRequest) Reset() {
 	*x = DeleteAccountRequest{}
-	mi := &file_v1_account_proto_msgTypes[8]
+	mi := &file_v1_account_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -623,7 +711,7 @@ func (x *DeleteAccountRequest) String() string {
 func (*DeleteAccountRequest) ProtoMessage() {}
 
 func (x *DeleteAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_account_proto_msgTypes[8]
+	mi := &file_v1_account_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -636,7 +724,7 @@ func (x *DeleteAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAccountRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAccountRequest) Descriptor() ([]byte, []int) {
-	return file_v1_account_proto_rawDescGZIP(), []int{8}
+	return file_v1_account_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *DeleteAccountRequest) GetId() int64 {
@@ -654,7 +742,7 @@ type DeleteAccountResponse struct {
 
 func (x *DeleteAccountResponse) Reset() {
 	*x = DeleteAccountResponse{}
-	mi := &file_v1_account_proto_msgTypes[9]
+	mi := &file_v1_account_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -666,7 +754,7 @@ func (x *DeleteAccountResponse) String() string {
 func (*DeleteAccountResponse) ProtoMessage() {}
 
 func (x *DeleteAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_account_proto_msgTypes[9]
+	mi := &file_v1_account_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -679,7 +767,7 @@ func (x *DeleteAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAccountResponse.ProtoReflect.Descriptor instead.
 func (*DeleteAccountResponse) Descriptor() ([]byte, []int) {
-	return file_v1_account_proto_rawDescGZIP(), []int{9}
+	return file_v1_account_proto_rawDescGZIP(), []int{11}
 }
 
 var File_v1_account_proto protoreflect.FileDescriptor
@@ -736,14 +824,21 @@ const file_v1_account_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12%\n" +
 	"\aaccount\x18\x02 \x01(\v2\v.v1.AccountR\aaccount\">\n" +
 	"\x15UpdateAccountResponse\x12%\n" +
-	"\aaccount\x18\x01 \x01(\v2\v.v1.AccountR\aaccount\"&\n" +
+	"\aaccount\x18\x01 \x01(\v2\v.v1.AccountR\aaccount\"p\n" +
+	"\x16UpdatePacBudgetRequest\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\x03R\taccountId\x12&\n" +
+	"\famount_minor\x18\x02 \x01(\x03H\x00R\vamountMinor\x88\x01\x01B\x0f\n" +
+	"\r_amount_minor\"\x19\n" +
+	"\x17UpdatePacBudgetResponse\"&\n" +
 	"\x14DeleteAccountRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\"\x17\n" +
-	"\x15DeleteAccountResponse2\xa5\x02\n" +
+	"\x15DeleteAccountResponse2\xf1\x02\n" +
 	"\x0eAccountService\x12A\n" +
 	"\fListAccounts\x12\x17.v1.ListAccountsRequest\x1a\x18.v1.ListAccountsResponse\x12D\n" +
 	"\rCreateAccount\x12\x18.v1.CreateAccountRequest\x1a\x19.v1.CreateAccountResponse\x12D\n" +
-	"\rUpdateAccount\x12\x18.v1.UpdateAccountRequest\x1a\x19.v1.UpdateAccountResponse\x12D\n" +
+	"\rUpdateAccount\x12\x18.v1.UpdateAccountRequest\x1a\x19.v1.UpdateAccountResponse\x12J\n" +
+	"\x0fUpdatePacBudget\x12\x1a.v1.UpdatePacBudgetRequest\x1a\x1b.v1.UpdatePacBudgetResponse\x12D\n" +
 	"\rDeleteAccount\x12\x18.v1.DeleteAccountRequest\x1a\x19.v1.DeleteAccountResponseB3Z1github.com/roarc0/squirrel/proto/gen/go/v1;portv1b\x06proto3"
 
 var (
@@ -758,18 +853,20 @@ func file_v1_account_proto_rawDescGZIP() []byte {
 	return file_v1_account_proto_rawDescData
 }
 
-var file_v1_account_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_v1_account_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_v1_account_proto_goTypes = []any{
-	(*InterestTier)(nil),          // 0: v1.InterestTier
-	(*Account)(nil),               // 1: v1.Account
-	(*ListAccountsRequest)(nil),   // 2: v1.ListAccountsRequest
-	(*ListAccountsResponse)(nil),  // 3: v1.ListAccountsResponse
-	(*CreateAccountRequest)(nil),  // 4: v1.CreateAccountRequest
-	(*CreateAccountResponse)(nil), // 5: v1.CreateAccountResponse
-	(*UpdateAccountRequest)(nil),  // 6: v1.UpdateAccountRequest
-	(*UpdateAccountResponse)(nil), // 7: v1.UpdateAccountResponse
-	(*DeleteAccountRequest)(nil),  // 8: v1.DeleteAccountRequest
-	(*DeleteAccountResponse)(nil), // 9: v1.DeleteAccountResponse
+	(*InterestTier)(nil),            // 0: v1.InterestTier
+	(*Account)(nil),                 // 1: v1.Account
+	(*ListAccountsRequest)(nil),     // 2: v1.ListAccountsRequest
+	(*ListAccountsResponse)(nil),    // 3: v1.ListAccountsResponse
+	(*CreateAccountRequest)(nil),    // 4: v1.CreateAccountRequest
+	(*CreateAccountResponse)(nil),   // 5: v1.CreateAccountResponse
+	(*UpdateAccountRequest)(nil),    // 6: v1.UpdateAccountRequest
+	(*UpdateAccountResponse)(nil),   // 7: v1.UpdateAccountResponse
+	(*UpdatePacBudgetRequest)(nil),  // 8: v1.UpdatePacBudgetRequest
+	(*UpdatePacBudgetResponse)(nil), // 9: v1.UpdatePacBudgetResponse
+	(*DeleteAccountRequest)(nil),    // 10: v1.DeleteAccountRequest
+	(*DeleteAccountResponse)(nil),   // 11: v1.DeleteAccountResponse
 }
 var file_v1_account_proto_depIdxs = []int32{
 	0,  // 0: v1.Account.tiers:type_name -> v1.InterestTier
@@ -781,13 +878,15 @@ var file_v1_account_proto_depIdxs = []int32{
 	2,  // 6: v1.AccountService.ListAccounts:input_type -> v1.ListAccountsRequest
 	4,  // 7: v1.AccountService.CreateAccount:input_type -> v1.CreateAccountRequest
 	6,  // 8: v1.AccountService.UpdateAccount:input_type -> v1.UpdateAccountRequest
-	8,  // 9: v1.AccountService.DeleteAccount:input_type -> v1.DeleteAccountRequest
-	3,  // 10: v1.AccountService.ListAccounts:output_type -> v1.ListAccountsResponse
-	5,  // 11: v1.AccountService.CreateAccount:output_type -> v1.CreateAccountResponse
-	7,  // 12: v1.AccountService.UpdateAccount:output_type -> v1.UpdateAccountResponse
-	9,  // 13: v1.AccountService.DeleteAccount:output_type -> v1.DeleteAccountResponse
-	10, // [10:14] is the sub-list for method output_type
-	6,  // [6:10] is the sub-list for method input_type
+	8,  // 9: v1.AccountService.UpdatePacBudget:input_type -> v1.UpdatePacBudgetRequest
+	10, // 10: v1.AccountService.DeleteAccount:input_type -> v1.DeleteAccountRequest
+	3,  // 11: v1.AccountService.ListAccounts:output_type -> v1.ListAccountsResponse
+	5,  // 12: v1.AccountService.CreateAccount:output_type -> v1.CreateAccountResponse
+	7,  // 13: v1.AccountService.UpdateAccount:output_type -> v1.UpdateAccountResponse
+	9,  // 14: v1.AccountService.UpdatePacBudget:output_type -> v1.UpdatePacBudgetResponse
+	11, // 15: v1.AccountService.DeleteAccount:output_type -> v1.DeleteAccountResponse
+	11, // [11:16] is the sub-list for method output_type
+	6,  // [6:11] is the sub-list for method input_type
 	6,  // [6:6] is the sub-list for extension type_name
 	6,  // [6:6] is the sub-list for extension extendee
 	0,  // [0:6] is the sub-list for field type_name
@@ -800,13 +899,14 @@ func file_v1_account_proto_init() {
 	}
 	file_v1_account_proto_msgTypes[0].OneofWrappers = []any{}
 	file_v1_account_proto_msgTypes[2].OneofWrappers = []any{}
+	file_v1_account_proto_msgTypes[8].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_v1_account_proto_rawDesc), len(file_v1_account_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

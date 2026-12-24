@@ -322,6 +322,39 @@ export declare type UpdateAccountResponse = Message<"v1.UpdateAccountResponse"> 
 export declare const UpdateAccountResponseSchema: GenMessage<UpdateAccountResponse>;
 
 /**
+ * @generated from message v1.UpdatePacBudgetRequest
+ */
+export declare type UpdatePacBudgetRequest = Message<"v1.UpdatePacBudgetRequest"> & {
+  /**
+   * @generated from field: int64 account_id = 1;
+   */
+  accountId: bigint;
+
+  /**
+   * @generated from field: optional int64 amount_minor = 2;
+   */
+  amountMinor?: bigint | undefined;
+};
+
+/**
+ * Describes the message v1.UpdatePacBudgetRequest.
+ * Use `create(UpdatePacBudgetRequestSchema)` to create a new message.
+ */
+export declare const UpdatePacBudgetRequestSchema: GenMessage<UpdatePacBudgetRequest>;
+
+/**
+ * @generated from message v1.UpdatePacBudgetResponse
+ */
+export declare type UpdatePacBudgetResponse = Message<"v1.UpdatePacBudgetResponse"> & {
+};
+
+/**
+ * Describes the message v1.UpdatePacBudgetResponse.
+ * Use `create(UpdatePacBudgetResponseSchema)` to create a new message.
+ */
+export declare const UpdatePacBudgetResponseSchema: GenMessage<UpdatePacBudgetResponse>;
+
+/**
  * @generated from message v1.DeleteAccountRequest
  */
 export declare type DeleteAccountRequest = Message<"v1.DeleteAccountRequest"> & {
@@ -384,6 +417,16 @@ export declare const AccountService: GenService<{
     methodKind: "unary";
     input: typeof UpdateAccountRequestSchema;
     output: typeof UpdateAccountResponseSchema;
+  },
+  /**
+   * Change only the monthly PAC budget, preserving balances and interest tiers.
+   *
+   * @generated from rpc v1.AccountService.UpdatePacBudget
+   */
+  updatePacBudget: {
+    methodKind: "unary";
+    input: typeof UpdatePacBudgetRequestSchema;
+    output: typeof UpdatePacBudgetResponseSchema;
   },
   /**
    * Delete an account and its associated holdings.

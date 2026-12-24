@@ -193,3 +193,21 @@ func (s *Store) DeleteAccount(ctx context.Context, id int64, userID string) erro
 	}
 	return tx.Commit()
 }
+
+func (s *Store) UpdatePacBudget(ctx context.Context, userID string, accountID, amount int64) error {
+	if err := portfolio.ValidatePacBudget(amount); err != nil {
+		return err
+	}
+	result, err := s.db.ExecContext(ctx, `UPDATE accounts SET pac_amount_minor=?, updated_at=? WHERE id=? AND user_id=? AND archived=0`, amount, time.Now().UTC().Format(time.RFC3339), accountID, userID)
+	if err != nil {
+		return err
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if changed != 1 {
+		return errors.New("active account not found")
+	}
+	return nil
+}

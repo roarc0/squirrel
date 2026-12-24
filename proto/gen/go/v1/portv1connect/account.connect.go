@@ -42,6 +42,9 @@ const (
 	// AccountServiceUpdateAccountProcedure is the fully-qualified name of the AccountService's
 	// UpdateAccount RPC.
 	AccountServiceUpdateAccountProcedure = "/v1.AccountService/UpdateAccount"
+	// AccountServiceUpdatePacBudgetProcedure is the fully-qualified name of the AccountService's
+	// UpdatePacBudget RPC.
+	AccountServiceUpdatePacBudgetProcedure = "/v1.AccountService/UpdatePacBudget"
 	// AccountServiceDeleteAccountProcedure is the fully-qualified name of the AccountService's
 	// DeleteAccount RPC.
 	AccountServiceDeleteAccountProcedure = "/v1.AccountService/DeleteAccount"
@@ -55,6 +58,8 @@ type AccountServiceClient interface {
 	CreateAccount(context.Context, *connect.Request[v1.CreateAccountRequest]) (*connect.Response[v1.CreateAccountResponse], error)
 	// Update an existing account and recalculate interest tiers.
 	UpdateAccount(context.Context, *connect.Request[v1.UpdateAccountRequest]) (*connect.Response[v1.UpdateAccountResponse], error)
+	// Change only the monthly PAC budget, preserving balances and interest tiers.
+	UpdatePacBudget(context.Context, *connect.Request[v1.UpdatePacBudgetRequest]) (*connect.Response[v1.UpdatePacBudgetResponse], error)
 	// Delete an account and its associated holdings.
 	DeleteAccount(context.Context, *connect.Request[v1.DeleteAccountRequest]) (*connect.Response[v1.DeleteAccountResponse], error)
 }
@@ -88,6 +93,12 @@ func NewAccountServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(accountServiceMethods.ByName("UpdateAccount")),
 			connect.WithClientOptions(opts...),
 		),
+		updatePacBudget: connect.NewClient[v1.UpdatePacBudgetRequest, v1.UpdatePacBudgetResponse](
+			httpClient,
+			baseURL+AccountServiceUpdatePacBudgetProcedure,
+			connect.WithSchema(accountServiceMethods.ByName("UpdatePacBudget")),
+			connect.WithClientOptions(opts...),
+		),
 		deleteAccount: connect.NewClient[v1.DeleteAccountRequest, v1.DeleteAccountResponse](
 			httpClient,
 			baseURL+AccountServiceDeleteAccountProcedure,
@@ -99,10 +110,11 @@ func NewAccountServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 
 // accountServiceClient implements AccountServiceClient.
 type accountServiceClient struct {
-	listAccounts  *connect.Client[v1.ListAccountsRequest, v1.ListAccountsResponse]
-	createAccount *connect.Client[v1.CreateAccountRequest, v1.CreateAccountResponse]
-	updateAccount *connect.Client[v1.UpdateAccountRequest, v1.UpdateAccountResponse]
-	deleteAccount *connect.Client[v1.DeleteAccountRequest, v1.DeleteAccountResponse]
+	listAccounts    *connect.Client[v1.ListAccountsRequest, v1.ListAccountsResponse]
+	createAccount   *connect.Client[v1.CreateAccountRequest, v1.CreateAccountResponse]
+	updateAccount   *connect.Client[v1.UpdateAccountRequest, v1.UpdateAccountResponse]
+	updatePacBudget *connect.Client[v1.UpdatePacBudgetRequest, v1.UpdatePacBudgetResponse]
+	deleteAccount   *connect.Client[v1.DeleteAccountRequest, v1.DeleteAccountResponse]
 }
 
 // ListAccounts calls v1.AccountService.ListAccounts.
@@ -120,6 +132,11 @@ func (c *accountServiceClient) UpdateAccount(ctx context.Context, req *connect.R
 	return c.updateAccount.CallUnary(ctx, req)
 }
 
+// UpdatePacBudget calls v1.AccountService.UpdatePacBudget.
+func (c *accountServiceClient) UpdatePacBudget(ctx context.Context, req *connect.Request[v1.UpdatePacBudgetRequest]) (*connect.Response[v1.UpdatePacBudgetResponse], error) {
+	return c.updatePacBudget.CallUnary(ctx, req)
+}
+
 // DeleteAccount calls v1.AccountService.DeleteAccount.
 func (c *accountServiceClient) DeleteAccount(ctx context.Context, req *connect.Request[v1.DeleteAccountRequest]) (*connect.Response[v1.DeleteAccountResponse], error) {
 	return c.deleteAccount.CallUnary(ctx, req)
@@ -133,6 +150,8 @@ type AccountServiceHandler interface {
 	CreateAccount(context.Context, *connect.Request[v1.CreateAccountRequest]) (*connect.Response[v1.CreateAccountResponse], error)
 	// Update an existing account and recalculate interest tiers.
 	UpdateAccount(context.Context, *connect.Request[v1.UpdateAccountRequest]) (*connect.Response[v1.UpdateAccountResponse], error)
+	// Change only the monthly PAC budget, preserving balances and interest tiers.
+	UpdatePacBudget(context.Context, *connect.Request[v1.UpdatePacBudgetRequest]) (*connect.Response[v1.UpdatePacBudgetResponse], error)
 	// Delete an account and its associated holdings.
 	DeleteAccount(context.Context, *connect.Request[v1.DeleteAccountRequest]) (*connect.Response[v1.DeleteAccountResponse], error)
 }
@@ -162,6 +181,12 @@ func NewAccountServiceHandler(svc AccountServiceHandler, opts ...connect.Handler
 		connect.WithSchema(accountServiceMethods.ByName("UpdateAccount")),
 		connect.WithHandlerOptions(opts...),
 	)
+	accountServiceUpdatePacBudgetHandler := connect.NewUnaryHandler(
+		AccountServiceUpdatePacBudgetProcedure,
+		svc.UpdatePacBudget,
+		connect.WithSchema(accountServiceMethods.ByName("UpdatePacBudget")),
+		connect.WithHandlerOptions(opts...),
+	)
 	accountServiceDeleteAccountHandler := connect.NewUnaryHandler(
 		AccountServiceDeleteAccountProcedure,
 		svc.DeleteAccount,
@@ -176,6 +201,8 @@ func NewAccountServiceHandler(svc AccountServiceHandler, opts ...connect.Handler
 			accountServiceCreateAccountHandler.ServeHTTP(w, r)
 		case AccountServiceUpdateAccountProcedure:
 			accountServiceUpdateAccountHandler.ServeHTTP(w, r)
+		case AccountServiceUpdatePacBudgetProcedure:
+			accountServiceUpdatePacBudgetHandler.ServeHTTP(w, r)
 		case AccountServiceDeleteAccountProcedure:
 			accountServiceDeleteAccountHandler.ServeHTTP(w, r)
 		default:
@@ -197,6 +224,10 @@ func (UnimplementedAccountServiceHandler) CreateAccount(context.Context, *connec
 
 func (UnimplementedAccountServiceHandler) UpdateAccount(context.Context, *connect.Request[v1.UpdateAccountRequest]) (*connect.Response[v1.UpdateAccountResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("v1.AccountService.UpdateAccount is not implemented"))
+}
+
+func (UnimplementedAccountServiceHandler) UpdatePacBudget(context.Context, *connect.Request[v1.UpdatePacBudgetRequest]) (*connect.Response[v1.UpdatePacBudgetResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("v1.AccountService.UpdatePacBudget is not implemented"))
 }
 
 func (UnimplementedAccountServiceHandler) DeleteAccount(context.Context, *connect.Request[v1.DeleteAccountRequest]) (*connect.Response[v1.DeleteAccountResponse], error) {

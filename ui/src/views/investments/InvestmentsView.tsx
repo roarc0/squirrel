@@ -1,37 +1,28 @@
-import { useState, useEffect } from 'react';
-import { Paper, Stack } from '@mantine/core';
+import { useState } from 'react';
+import { Badge, Box, Button, Card, Group, MultiSelect, SimpleGrid, Text, TextInput } from '@mantine/core';
+import { IconSearch } from '@tabler/icons-react';
 import { notifications } from '@mantine/notifications';
-import {
-  IconBriefcase,
-  IconChartPie,
-  IconFlask,
-  IconGlobe,
-  IconChartLine,
-} from '@tabler/icons-react';
 import {
   listHoldings,
   deleteHolding,
-  updateHolding,
   importInstruments,
   type Account,
   type Holding,
   type Instrument,
   type TaxRate,
 } from '../../api';
-import { GeoRadarSection } from './GeoRadarSection';
-import { DraftPortfoliosView } from './DraftPortfoliosView';
-import { SubnavTabs } from '../../components/SubnavTabs';
+import { AllocationBar } from '../../components/AllocationBar';
+import { Empty } from '../../components/Empty';
+import { PerformanceResult } from '../../components/PerformanceResult';
+import { money, label, percent } from '../../utils/format';
 import { useBackendRows } from '../../hooks/useBackendRows';
 import { useConfirmDelete } from '../../components/ConfirmDeleteModal';
 import { useQueryParamArray } from '../../hooks/useQueryParam';
 import { ViewShell } from '../../components/ViewShell';
 import { SectionHeader } from '../../components/SectionHeader';
 import { HoldingModal } from './HoldingModal';
-import { PACSubtab } from './PACSubtab';
-import { HoldingsSubtab } from './HoldingsSubtab';
-import { BacktestView } from '../backtest/BacktestView';
-
-export type InvestmentsSubtab = 'holdings' | 'pac' | 'radar' | 'sandbox' | 'backtest';
+import { accountPlan } from './pac';
+import { AccountHoldings } from './AccountHoldings';
 
 export function InvestmentsView({
   onUpdateValues,
@@ -40,8 +31,6 @@ export function InvestmentsView({
   instruments,
   taxRates,
   reload,
-  activeSubtab = 'holdings',
-  onSubtabChange,
   onOpenDetail,
 }: {
   onUpdateValues: () => void;
@@ -50,37 +39,22 @@ export function InvestmentsView({
   instruments: Instrument[];
   taxRates: TaxRate[];
   reload: (opts?: { refreshInstruments?: boolean }) => Promise<void>;
-  activeSubtab?: InvestmentsSubtab;
-  onSubtabChange?: (subtab: InvestmentsSubtab) => void;
-  onOpenDetail?: (isin: string) => void;
+  onOpenDetail: (isin: string) => void;
 }) {
-  const [currentSubtab, setCurrentSubtab] = useState<InvestmentsSubtab>(activeSubtab);
-
-  useEffect(() => {
-    if (activeSubtab) {
-      setCurrentSubtab(activeSubtab);
-    }
-  }, [activeSubtab]);
-
-  const handleSubtabChange = (subtab: InvestmentsSubtab) => {
-    setCurrentSubtab(subtab);
-    onSubtabChange?.(subtab);
-  };
-
   const [opened, setOpened] = useState(false);
   const [editing, setEditing] = useState<Holding>();
   const [error, setError] = useState('');
-  const [accountIDs, setAccountIDs] = useQueryParamArray('accounts');
+  const [selectedIDs, setAccountIDs] = useQueryParamArray('accounts');
   const [selectedAssetClass, setSelectedAssetClass] = useState<string | null>(null);
   const { confirmDelete, modal: confirmDeleteModal } = useConfirmDelete();
   const [refreshingISIN, setRefreshingISIN] = useState<string | null>(null);
-  const [showTax, setShowTax] = useState(false);
+  const [details, setDetails] = useState(false);
   const [filterQuery, setFilterQuery] = useState('');
 
-  const table = useBackendRows(listHoldings, holdings, 'value', 'desc');
+  const table = useBackendRows(listHoldings, holdings);
   const activeAccounts = accounts.filter(account => !account.archived);
   const activeAccountIDs = new Set(activeAccounts.map(account => account.id));
-  const accountMap = new Map<number, Account>(accounts.map(a => [a.id, a]));
+  const accountIDs = selectedIDs.filter(id => activeAccountIDs.has(Number(id)));
   const instMap = new Map<number, Instrument>(instruments.map(i => [i.id, i]));
 
   const open = (holding?: Holding) => {
@@ -113,20 +87,10 @@ export function InvestmentsView({
     }
   };
 
-  const zeroPac = async (holding: Holding) => {
-    try {
-      await updateHolding(holding.id, { pac_bps: 0 });
-      await reload();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    }
-  };
-
   const ready = activeAccounts.length > 0 && instruments.length > 0;
   const activeHoldings = table.rows.filter(holding => activeAccountIDs.has(holding.account_id));
   const visibleHoldings = activeHoldings.filter(holding => accountIDs.length === 0 || accountIDs.includes(String(holding.account_id)));
   const visibleAccounts = activeAccounts.filter(account => accountIDs.length === 0 || accountIDs.includes(String(account.id)));
-  const plannedHoldings = visibleHoldings.filter(h => (h.pac_bps ?? 0) > 0);
 
   const queryLower = filterQuery.trim().toLowerCase();
   const displayedHoldings = visibleHoldings.filter(holding => {
@@ -141,125 +105,123 @@ export function InvestmentsView({
     return true;
   });
 
-  const totals = new Map<string, { value: number; invested: number; count: number; weightedTERNum: number; annualFeeDrag: number; classes: Map<string, number> }>();
-  for (const holding of visibleHoldings) {
-    const currency = holding.currency ?? 'EUR';
-    const summary = totals.get(currency) ?? { value: 0, invested: 0, count: 0, weightedTERNum: 0, annualFeeDrag: 0, classes: new Map<string, number>() };
-    const assetClass = holding.asset_class || 'other';
-    const inst = instMap.get(holding.instrument_id);
-    const terBps = inst?.ter_bps ?? 0;
+  const zeroCount = displayedHoldings.filter(h => !h.value_minor).length;
+  const filtering = Boolean(queryLower || selectedAssetClass);
+  const groups = visibleAccounts.map(account => {
+    const positions = visibleHoldings.filter(h => h.account_id === account.id);
+    const rows = displayedHoldings.filter(h => h.account_id === account.id);
+    return { account, positions, rows, plan: accountPlan(account, positions) };
+  }).filter(group => group.positions.length || group.plan.budget);
+  const displayedGroups = groups.filter(group => group.rows.length || !filtering);
 
-    summary.value += holding.value_minor;
-    summary.invested += holding.invested_minor;
-    summary.count++;
-    summary.weightedTERNum += holding.value_minor * terBps;
-    summary.annualFeeDrag += Math.round((holding.value_minor * terBps) / 10000);
-    summary.classes.set(assetClass, (summary.classes.get(assetClass) ?? 0) + holding.value_minor);
-    totals.set(currency, summary);
+  const totals = new Map<string, {
+    value: number; invested: number; count: number; weightedTERNum: number; classes: Map<string, number>;
+    budget: number; allocated: number; monthly: boolean; planTERNum: number;
+  }>();
+  for (const { account, positions, plan } of groups) {
+    const summary = totals.get(account.currency) ?? {
+      value: 0, invested: 0, count: 0, weightedTERNum: 0, classes: new Map<string, number>(),
+      budget: 0, allocated: 0, monthly: true, planTERNum: 0,
+    };
+    summary.budget += plan.budget;
+    summary.allocated += plan.allocated;
+    summary.monthly &&= plan.remaining !== undefined;
+    summary.planTERNum += plan.allocated * plan.weightedTER;
+    for (const h of positions) {
+      const assetClass = h.asset_class || 'other';
+      summary.value += h.value_minor;
+      summary.invested += h.invested_minor;
+      summary.count++;
+      summary.weightedTERNum += h.value_minor * (h.ter_bps ?? 0);
+      summary.classes.set(assetClass, (summary.classes.get(assetClass) ?? 0) + h.value_minor);
+    }
+    totals.set(account.currency, summary);
   }
 
   return (
-    <ViewShell error={error || table.sortError}>
-      <SubnavTabs<InvestmentsSubtab>
-        value={currentSubtab}
-        onChange={handleSubtabChange}
-        tabs={[
-          {
-            value: 'holdings',
-            label: 'Holdings',
-            icon: <IconBriefcase size={16} />,
-            badge: activeHoldings.length > 0 ? activeHoldings.length : undefined,
-          },
-          {
-            value: 'pac',
-            label: 'Allocation Strategy',
-            icon: <IconChartPie size={16} />,
-            badge: plannedHoldings.length > 0 ? plannedHoldings.length : undefined,
-            badgeColor: 'teal',
-          },
-          {
-            value: 'backtest',
-            label: 'Backtest',
-            icon: <IconChartLine size={16} />,
-          },
-          {
-            value: 'radar',
-            label: 'Geo & FX Radar',
-            icon: <IconGlobe size={16} />,
-          },
-          {
-            value: 'sandbox',
-            label: 'Sandbox',
-            icon: <IconFlask size={16} />,
-          },
-        ]}
+    <ViewShell error={error || table.sortError} onCloseError={() => setError('')}>
+      <SectionHeader
+        title="Investments"
+        subtitle={`${displayedHoldings.length} of ${activeHoldings.length} positions in active accounts${zeroCount ? ` · ${zeroCount} with zero value` : ''}`}
+        actions={<>
+          <Button variant="light" onClick={onUpdateValues} disabled={!activeAccounts.length}>Update values</Button>
+          <Button disabled={!ready} onClick={() => open()}>Add investment</Button>
+        </>}
       />
-
-      {currentSubtab === 'backtest' ? (
-        <BacktestView accounts={accounts} holdings={holdings} instruments={instruments} reload={reload} />
-      ) : currentSubtab === 'radar' ? (
-        <Stack gap="md">
-          <SectionHeader
-            title="Geo & FX Radar"
-            subtitle="Geographical distribution, currency exposure, and FX risk across your investment holdings."
-          />
-          <Paper withBorder radius="lg" p="lg">
-            <GeoRadarSection />
-          </Paper>
-        </Stack>
-      ) : currentSubtab === 'sandbox' ? (
-        <DraftPortfoliosView />
-      ) : currentSubtab === 'pac' ? (
-        <PACSubtab
-          activeAccounts={activeAccounts}
-          visibleAccounts={visibleAccounts}
-          activeHoldings={activeHoldings}
-          visibleHoldings={visibleHoldings}
-          instMap={instMap}
-          accountMap={accountMap}
-          accountIDs={accountIDs}
-          setAccountIDs={setAccountIDs}
-          ready={ready}
-          refreshingISIN={refreshingISIN}
-          onOpenDetail={onOpenDetail}
-          onAddInvestment={() => open()}
-          onEditInvestment={open}
-          onDeleteHolding={remove}
-          onZeroPac={zeroPac}
-          onRefreshInstrument={refreshInstrument}
-          reload={reload}
-        />
-      ) : (
-        <HoldingsSubtab
-          onUpdateValues={onUpdateValues}
-          activeAccounts={activeAccounts}
-          visibleAccounts={visibleAccounts}
-          activeHoldings={activeHoldings}
-          visibleHoldings={visibleHoldings}
-          displayedHoldings={displayedHoldings}
-          instMap={instMap}
-          totals={totals}
-          table={table}
-          filterQuery={filterQuery}
-          setFilterQuery={setFilterQuery}
-          accountIDs={accountIDs}
-          setAccountIDs={setAccountIDs}
-          showTax={showTax}
-          setShowTax={setShowTax}
-          selectedAssetClass={selectedAssetClass}
-          setSelectedAssetClass={setSelectedAssetClass}
-          ready={ready}
-          onOpenDetail={onOpenDetail}
-          onAddInvestment={() => open()}
-          onEditInvestment={open}
-          onDeleteHolding={remove}
-          reload={reload}
-        />
+      <Group gap="xs">
+        <MultiSelect size="sm" style={{ flex: '1 1 200px' }} searchable clearable aria-label="Filter by account"
+          placeholder="All active accounts" value={accountIDs} onChange={setAccountIDs}
+          data={activeAccounts.map(a => ({ value: String(a.id), label: a.name }))} />
+        <TextInput size="sm" style={{ flex: '1 1 200px' }} type="search" aria-label="Search holdings" placeholder="Search name, ticker or ISIN"
+          leftSection={<IconSearch size={15} />} value={filterQuery} onChange={e => setFilterQuery(e.currentTarget.value)} />
+        <Button size="sm" variant="default" aria-pressed={details} onClick={() => setDetails(v => !v)}>{details ? 'Hide details' : 'Show details'}</Button>
+        {(filtering || selectedIDs.length > 0) && (
+          <Button variant="subtle" size="sm" onClick={() => { setAccountIDs([]); setSelectedAssetClass(null); setFilterQuery(''); }}>
+            Clear filters
+          </Button>
+        )}
+      </Group>
+      {totals.size > 0 && (
+        <SimpleGrid cols={{ base: 1, md: Math.min(2, Math.max(1, totals.size)) }}>
+          {[...totals].map(([currency, summary]) => (
+            <Card key={currency} withBorder className="section-card" p="md" radius="md">
+              <Group justify="space-between" align="start">
+                <Box>
+                  <Text size="xs" c="dimmed">{accountIDs.length ? 'Selected accounts' : 'All active accounts'} · {currency}</Text>
+                  <Text size="xl" fw={750}>{money(summary.value, currency)}</Text>
+                </Box>
+                <Text size="sm" c="dimmed">{summary.count} {summary.count === 1 ? 'investment' : 'investments'}</Text>
+              </Group>
+              <Group justify="space-between" align="center" mt={5}>
+                <Text size="xs" c="dimmed">Invested {money(summary.invested, currency)}</Text>
+                <PerformanceResult value={summary.value} invested={summary.invested} currency={currency} />
+              </Group>
+              <Group justify="space-between" align="center" mt={3}>
+                <Text size="xs" c="dimmed">Weighted TER <Text span fw={700} c="dimmed">{summary.value > 0 ? `${(summary.weightedTERNum / summary.value / 100).toFixed(2)}%` : '—'}</Text></Text>
+                <Text size="xs" c="dimmed">Annual fees <Text span fw={700} c="orange">{money(Math.round(summary.weightedTERNum / 10000), currency)}</Text></Text>
+              </Group>
+              <Group justify="space-between" mt={4} gap={4}>
+                <Text size="xs" c="dimmed">Monthly PAC</Text>
+                <Text size="xs" fw={600}>{summary.monthly
+                  ? `${money(summary.allocated, currency)} of ${money(summary.budget, currency)} assigned`
+                  : 'Mixed schedules'}</Text>
+              </Group>
+              {details && summary.monthly && summary.allocated > 0 && (
+                <Text size="xs" c="dimmed">PAC weighted TER {percent(summary.planTERNum / summary.allocated)}</Text>
+              )}
+              {summary.value > 0 && <AllocationBar
+                currency={currency}
+                total={summary.value}
+                segments={[...summary.classes].map(([assetClass, value]) => ({ label: label(assetClass), value, key: assetClass }))}
+                selectedKey={selectedAssetClass}
+                onSelectKey={setSelectedAssetClass}
+              />}
+            </Card>
+          ))}
+        </SimpleGrid>
       )}
 
-      <HoldingModal
-        key={editing?.id ?? 'new'}
-        opened={opened}
+      <Group gap="xs">
+        {selectedAssetClass && <Badge>{label(selectedAssetClass)}</Badge>}
+        <Text size="xs" c="dimmed">
+          Account % shows current weight. PAC share directs the monthly budget. Set a share to zero to stop contributions and keep the position.
+          {filtering && ' Search and asset filters only affect the rows shown. Totals include all positions in selected accounts.'}
+        </Text>
+      </Group>
+      {displayedGroups.length ? displayedGroups.map(({ account, positions, rows, plan }) => (
+        <AccountHoldings key={account.id} account={account} plan={plan} positions={positions} rows={rows}
+          instruments={instMap} details={details} sort={table.sort} direction={table.direction} onSort={table.sortRows}
+          refreshing={refreshingISIN !== null} onRefresh={refreshInstrument}
+          openDetail={onOpenDetail} edit={open} remove={remove} reload={reload} />
+      )) : !ready && !activeHoldings.length ? (
+        <Empty title="Accounts and instruments required" text="Add an active account and an instrument before recording an investment." />
+      ) : !activeHoldings.length ? (
+        <Empty title="No active investments" text="Add an investment or restore an archived account." />
+      ) : (
+        <Empty title="No matching investments" text="Choose another account or clear the filters." />
+      )}
+
+      {opened && <HoldingModal
         close={() => setOpened(false)}
         holding={editing}
         accounts={activeAccounts}
@@ -271,7 +233,7 @@ export function InvestmentsView({
           setOpened(false);
           await reload();
         }}
-      />
+      />}
       {confirmDeleteModal}
     </ViewShell>
   );

@@ -567,3 +567,48 @@ func TestActiveAllocationsAndIndependentContributionEdits(t *testing.T) {
 		t.Fatalf("stopping PAC changed tax: %+v, %v", got, err)
 	}
 }
+
+func TestBudgetEditOnlyChangesOwnedActiveAccountBudget(t *testing.T) {
+	db, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	srv := &Server{store: db}
+	a := portfolio.Account{Name: "Broker", Currency: "EUR", BalanceMinor: 34567, Notes: "preserve", PACAmountMinor: 100}
+	ctx := auth.WithUser(t.Context(), auth.User{GoogleID: "owner"})
+	if err := db.SaveAccount(ctx, &a, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	update := func(ctx context.Context, amount *int64) error {
+		_, err := srv.UpdatePacBudget(ctx, connect.NewRequest(&portv1.UpdatePacBudgetRequest{AccountId: a.ID, AmountMinor: amount}))
+		return err
+	}
+	if update(t.Context(), proto.Int64(500)) == nil || update(ctx, nil) == nil || update(ctx, proto.Int64(-1)) == nil {
+		t.Fatal("unexpected budget update")
+	}
+	for _, amount := range []int64{25000, 0} {
+		if err := update(ctx, &amount); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := db.ListAccounts(ctx, "owner")
+		if err != nil || len(rows) != 1 || rows[0].PACAmountMinor != amount || rows[0].BalanceMinor != a.BalanceMinor || rows[0].Notes != a.Notes {
+			t.Fatalf("invalid account update %v %v", rows, err)
+		}
+	}
+	a.Archived = true
+	if err := db.SaveAccount(ctx, &a, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	if update(ctx, proto.Int64(50)) == nil {
+		t.Fatal("archived account budget was changed")
+	}
+	other := portfolio.Account{Name: "Second", Currency: "EUR", PACAmountMinor: 500}
+	if err := db.SaveAccount(ctx, &other, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	sorted, err := srv.ListAccounts(ctx, connect.NewRequest(&portv1.ListAccountsRequest{Sort: proto.String("pac:desc")}))
+	if err != nil || len(sorted.Msg.Accounts) != 2 || sorted.Msg.Accounts[0].Id != other.ID {
+		t.Fatalf("budget sort failed: %v, %v", sorted, err)
+	}
+}

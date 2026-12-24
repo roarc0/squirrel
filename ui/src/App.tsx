@@ -43,6 +43,9 @@ const UpdateSituationModal = lazy(() => import('./components/UpdateSituationModa
 const QuickSearchModal = lazy(() => import('./components/QuickSearchModal').then(m => ({ default: m.QuickSearchModal })));
 const OverviewView = lazy(() => import('./views/OverviewView').then(m => ({ default: m.OverviewView })));
 const AccountsView = lazy(() => import('./views/AccountsView').then(m => ({ default: m.AccountsView })));
+const RadarView = lazy(() => import('./views/radar/RadarView').then(m => ({ default: m.RadarView })));
+const BacktestView = lazy(() => import('./views/backtest/BacktestView').then(m => ({ default: m.BacktestView })));
+const SandboxView = lazy(() => import('./views/sandbox/SandboxView').then(m => ({ default: m.SandboxView })));
 const InvestmentsView = lazy(() => import('./views/investments/InvestmentsView').then(m => ({ default: m.InvestmentsView })));
 const InstrumentFinderView = lazy(() => import('./views/InstrumentFinderView').then(m => ({ default: m.InstrumentFinderView })));
 const InstrumentDetailView = lazy(() => import('./views/InstrumentDetailView').then(m => ({ default: m.InstrumentDetailView })));
@@ -200,7 +203,7 @@ export default function App() {
     setRoute({ section, subtab });
     try {
       const url = new URL(window.location.href);
-      const isDefault = (section === 'overview' && subtab === 'overview') || (section === 'investments' && subtab === 'holdings');
+      const isDefault = section === 'overview' && subtab === 'overview';
       url.pathname = isDefault ? `/${section}` : `/${section}/${subtab}`;
       url.searchParams.delete('tab');
       url.searchParams.delete('subtab');
@@ -410,6 +413,11 @@ export default function App() {
             <Tabs.Panel value="accounts" className="tab-content">
               <AccountsView onUpdateValues={() => setUpdateMode('values')} accounts={data.accounts} rates={data.rates} taxRates={data.taxRates} reload={load} />
             </Tabs.Panel>
+            <Tabs.Panel value="radar" className="tab-content"><RadarView /></Tabs.Panel>
+            <Tabs.Panel value="backtest" className="tab-content">
+              <BacktestView accounts={data.accounts} holdings={data.holdings} instruments={data.instruments} reload={load} />
+            </Tabs.Panel>
+            <Tabs.Panel value="sandbox" className="tab-content"><SandboxView /></Tabs.Panel>
             <Tabs.Panel value="investments" className="tab-content">
               <InvestmentsView
                 onUpdateValues={() => setUpdateMode('values')}
@@ -418,8 +426,6 @@ export default function App() {
                 instruments={data.instruments}
                 taxRates={data.taxRates}
                 reload={load}
-                activeSubtab={(route.subtab as any) || 'holdings'}
-                onSubtabChange={(subtab) => handleSubtabChange('investments', subtab)}
                 onOpenDetail={isin => handleSubtabChange('instruments', isin)}
               />
             </Tabs.Panel>

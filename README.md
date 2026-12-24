@@ -2,6 +2,12 @@
 
 Local portfolio and cash-yield dashboard. The React/TypeScript UI is embedded in a single CGo-free Go binary.
 
+## Investments and tools
+
+Investments groups all positions by active account. **Account %** measures the position against all investments in that account. **PAC share** controls its slice of the monthly budget. Click the pencil to edit either a budget or a share. A budget with no shares stays unallocated. Shares without a budget remain visible. New holdings start at zero PAC share.
+
+Use **Show details** for the weight across all active accounts in the same currency, fund size, costs and taxes. Search and asset filters narrow the rows while the totals still cover the selected accounts. **Tools** contains Geo & FX Radar, Backtest and Sandbox. Existing links into Investments still open the corresponding pages.
+
 ## Reviewing balances
 
 Open **Update values** on Accounts or Investments to edit cash, market values and returns across active accounts. Only changed amounts are saved. Select **Save dated snapshot** to record history as part of the update. A price change keeps the invested amount. Entering a different return recalculates it.
@@ -73,7 +79,7 @@ The selected model receives chat text, a portfolio summary, positions and permit
 
 The bank projection applies each account's marginal interest tiers, then subtracts its configured flat tax estimate and annual fee. Different currencies remain separate until FX conversion is implemented.
 
-Investments → Backtest replays EUR monthly PACs individually or together, or a custom allocation. It provides cash-flow-neutral returns, investor XIRR, risk metrics, calendar heatmaps, rolling returns, drawdowns, holding-period outcomes and instrument correlations. The analysis uses only shared real history and reports the instrument limiting the start date; no proxy prices are invented. Simulation conventions and limitations are documented in the backtest package.
+Tools → Backtest replays EUR monthly PACs individually or together, or a custom allocation. It provides cash-flow-neutral returns, investor XIRR, risk metrics, calendar heatmaps, rolling returns, drawdowns, holding-period outcomes and instrument correlations. The analysis uses only shared real history and reports the instrument limiting the start date; no proxy prices are invented. Simulation conventions and limitations are documented in the backtest package.
 
 ETF selection first applies hard filters such as index, distribution policy, replication, domicile, TER, size, and age. It then calculates an explainable weighted score from TER (35%), tracking difference (30%), tracking error (15%), fund size (15%), and age (5%). Missing tracking data scores zero for that component instead of being silently guessed.
 

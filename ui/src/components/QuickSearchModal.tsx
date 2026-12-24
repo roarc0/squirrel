@@ -17,7 +17,6 @@ import {
   IconChartPie,
   IconBuildingBank,
   IconBriefcase,
-  IconFlask,
   IconRobot,
   IconFileCertificate,
   IconSettings,
@@ -30,8 +29,8 @@ import {
   IconSun,
   IconMoon,
   IconPalette,
-  IconRadar2,
 } from '@tabler/icons-react';
+import { tools } from './tools';
 import type { Instrument, BtpBond } from '../api';
 import type { ThemeAccent, ThemeScheme } from './Sidebar';
 import { copyToClipboard } from '../utils/copyToClipboard';
@@ -176,63 +175,26 @@ export function QuickSearchModal({
       {
         id: 'nav-investments',
         category: 'Navigation',
-        title: 'Investments & Holdings',
-        subtitle: 'Holdings portfolio, asset values, and return metrics',
+        title: 'Investments',
+        subtitle: 'Holdings, returns and monthly PAC allocations',
         icon: <IconBriefcase size={18} color="var(--mantine-color-teal-6)" />,
-        keywords: ['investments', 'holdings', 'stocks', 'etf', 'portfolio'],
+        keywords: ['investments', 'holdings', 'stocks', 'etf', 'portfolio', 'allocation strategy', 'allocation', 'strategy', 'pac', 'dca', 'monthly', 'recurring', 'savings plan'],
         href: '/investments',
         onSelect: () => {
           onSwitchTab('investments');
           onClose();
         },
       },
-      {
-        id: 'nav-pac',
+      ...tools.map(({key, label, icon: Icon, description, keywords}): QuickSearchAction => ({
+        id: `nav-${key}`,
         category: 'Navigation',
-        title: 'Investment Allocation Strategy',
-        subtitle: 'Account allocation targets with optional monthly contributions',
-        icon: <IconChartPie size={18} color="var(--mantine-color-teal-6)" />,
-        keywords: ['allocation', 'strategy', 'pac', 'dca', 'monthly', 'recurring', 'savings plan'],
-        href: '/investments/pac',
-        onSelect: () => {
-          onSwitchTab('investments');
-          try {
-            window.history.pushState({}, '', '/investments/pac');
-            window.dispatchEvent(new PopStateEvent('popstate'));
-          } catch {}
-          onClose();
-        },
-      },
-      {
-        id: 'nav-radar',
-        category: 'Navigation',
-        title: 'Geo & FX Radar',
-        subtitle: 'Geographic equity exposure and currency exposure breakdown',
-        icon: <IconRadar2 size={18} color="var(--mantine-color-indigo-6)" />,
-        keywords: ['geo', 'fx', 'radar', 'currency', 'geography', 'exposure', 'usd', 'eur'],
-        href: '/investments/radar',
-        onSelect: () => {
-          onSwitchTab('investments');
-          try {
-            window.history.pushState({}, '', '/investments/radar');
-            window.dispatchEvent(new PopStateEvent('popstate'));
-          } catch {}
-          onClose();
-        },
-      },
-      {
-        id: 'nav-drafts',
-        category: 'Navigation',
-        title: 'Sandbox (Drafts)',
-        subtitle: 'Simulate rebalancing scenarios and draft allocation models',
-        icon: <IconFlask size={18} color="var(--mantine-color-violet-6)" />,
-        keywords: ['sandbox', 'drafts', 'simulation', 'rebalancing', 'model'],
-        href: '/drafts',
-        onSelect: () => {
-          onSwitchTab('drafts');
-          onClose();
-        },
-      },
+        title: label,
+        subtitle: description,
+        icon: <Icon size={18} color="var(--mantine-color-indigo-6)" />,
+        keywords: ['tools', ...keywords],
+        href: `/${key}`,
+        onSelect: () => { onSwitchTab(key); onClose(); },
+      })),
       {
         id: 'nav-instruments',
         category: 'Navigation',
