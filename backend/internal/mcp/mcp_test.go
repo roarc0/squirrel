@@ -94,6 +94,12 @@ func TestMCPHandlerToolsList(t *testing.T) {
 
 	result := resp["result"].(map[string]interface{})
 	tools := result["tools"].([]interface{})
+	for _, tool := range tools {
+		name := tool.(map[string]interface{})["name"]
+		if name == "list_allocation_targets" || name == "list_investment_records" {
+			t.Fatalf("private investment data exposed by %q", name)
+		}
+	}
 	if len(tools) == 0 {
 		t.Errorf("expected tools list to contain tools, got 0")
 	}
@@ -104,7 +110,7 @@ func TestMCPToolsAreReadOnly(t *testing.T) {
 	for _, tool := range handler.OpenAITools(true) {
 		fn := tool["function"].(map[string]interface{})
 		name := fn["name"].(string)
-		for _, prefix := range []string{"lookup_", "get_geo_radar", "list_fund_compositions", "get_market_context", "get_profile", "list_accounts", "list_holdings", "list_investment_records", "add_investment_activity", "create_", "update_", "delete_", "save_", "restore_", "import_", "sync_", "enrich_", "star_", "refresh_"} {
+		for _, prefix := range []string{"lookup_", "get_geo_radar", "list_fund_compositions", "get_market_context", "get_profile", "list_accounts", "list_holdings", "list_allocation_targets", "list_investment_records", "add_investment_activity", "create_", "update_", "delete_", "save_", "restore_", "import_", "sync_", "enrich_", "star_", "refresh_"} {
 			if strings.HasPrefix(name, prefix) {
 				t.Fatalf("AI tool %q is not read-only", name)
 			}
