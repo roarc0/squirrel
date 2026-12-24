@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Box, Button, Group, SimpleGrid, Text, TextInput } from '@mantine/core';
+import { Badge, Box, Button, Group, Text, TextInput, Title } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
 import { useRefreshInstrument } from './useRefreshInstrument';
 import {
@@ -20,7 +20,6 @@ import { useConfirmDelete } from '../../components/ConfirmDeleteModal';
 import { useLocalStorage } from '@mantine/hooks';
 import { HoldingColumns, defaultColumns, allColumns } from './HoldingColumns';
 import { ViewShell } from '../../components/ViewShell';
-import { SectionHeader } from '../../components/SectionHeader';
 import { HoldingModal } from './HoldingModal';
 import { accountPlan } from './pac';
 import { filterPositions, type investmentScope } from './filters';
@@ -106,57 +105,60 @@ export function InvestmentsView({
   // Snapshot positions are aggregated across accounts within a currency.
   const selectedCurrencies = new Set(visibleAccounts.map(a => a.currency));
   const history = scope.scoped ? snapshots.filter(s => selectedCurrencies.has(s.currency)) : snapshots;
-  const summaryCount = currencies.length + (history.length ? 1 : 0);
+
   return (
     <ViewShell error={error || table.sortError} onCloseError={() => setError('')}>
-      <SectionHeader
-        title="Investments"
-        subtitle={`${shown.length} of ${activeHoldings.length} positions in active accounts${zeroCount ? ` · ${zeroCount} with zero value` : ''}`}
-        actions={<>
-          <Button variant="light" onClick={updateSelection} disabled={!visibleAccounts.length || (filtering && !shown.length)}>{scoped ? 'Update selection' : 'Update values'}</Button>
-          <Button disabled={!ready} onClick={() => open()}>Add investment</Button>
-        </>}
-      />
-      <Group gap="xs">
-        <TextInput size="sm" style={{ flex: '1 1 200px' }} type="search" aria-label="Search holdings" placeholder="Search name, ticker or ISIN"
-          leftSection={<IconSearch size={15} />} value={filterQuery} onChange={e => setFilterQuery(e.currentTarget.value)} />
-        <HoldingColumns columns={columns} onChange={next => { setDetails(false); setColumns(next); }} />
-        <Button size="sm" variant="default" aria-pressed={details} onClick={() => setDetails(v => !v)}>{details ? 'Hide details' : 'Show details'}</Button>
-        {scoped && (
-          <Button variant="subtle" size="sm" onClick={() => { onClearScope(); setSelectedAssetClass(null); setFilterQuery(''); setReviewOnly(false); }}>
-            Clear filters
+      <Group justify="space-between" gap="xs">
+        <Title order={2}>Investments</Title>
+        <Group gap="xs">
+          <Button size="xs" onClick={updateSelection} disabled={!visibleAccounts.length || (filtering && !shown.length)}>
+            {scoped ? 'Update selection' : 'Update values'}
           </Button>
-        )}
+          <Button size="xs" variant="default" disabled={!ready} onClick={() => open()}>Add investment</Button>
+        </Group>
       </Group>
-      {summaryCount > 0 && (
-        <SimpleGrid cols={{ base: 1, md: Math.min(summaryCount, 2) }}>
-          {currencies.map(currency => (
-            <InvestmentSummary key={currency} currency={currency} groups={groups.filter(g => g.account.currency === currency)}
-              selected={scope.scoped} details={details} assetClass={selectedAssetClass}
-              onSelectClass={setSelectedAssetClass} onReview={onUpdateValues} />
-          ))}
-          {history.length > 0 && <Box style={{ gridColumn: currencies.length % 2 ? undefined : '1 / -1', minWidth: 0 }}>
-            <InvestmentHistory snapshots={history} />
-          </Box>}
-        </SimpleGrid>
+      {(currencies.length > 0 || history.length > 0) && (
+        <div className="investment-dashboard">
+          <div className="investment-overview">
+            {history.length > 0 && <InvestmentHistory snapshots={history} />}
+            {currencies.length > 0 && <div className="investment-summaries">
+              {currencies.map(currency => (
+                <InvestmentSummary key={currency} currency={currency} groups={groups.filter(g => g.account.currency === currency)}
+                  selected={scope.scoped} details={details} assetClass={selectedAssetClass}
+                  onSelectClass={setSelectedAssetClass} onReview={onUpdateValues} />
+              ))}
+            </div>}
+          </div>
+        </div>
       )}
-
-      <Group gap="xs">
-        {(reviewCount > 0 || reviewOnly) && (
-          <Button size="compact-sm" variant={reviewOnly ? 'filled' : 'light'} color="orange" aria-pressed={reviewOnly}
-            title="Show positions with a missing or outdated value or invested amount check"
-            onClick={() => setReviewOnly(current => !current)}>
-            Needs review ({reviewCount})
-          </Button>
-        )}
-        {selectedAssetClass && <Badge>{label(selectedAssetClass)}</Badge>}
-        <Text size="xs" c="dimmed" style={{ flex: '1 1 235px' }}>
-          {reviewOnly
-            ? 'The value or invested amount has no recorded check in the past 7 days.'
-            : 'Account % shows current weight. Set PAC share to zero to stop contributions and keep the position.'}
-          {filtering && ' Totals include all positions in selected accounts.'}
-        </Text>
-      </Group>
+      <Box>
+        <Group gap="xs">
+          <TextInput size="xs" style={{ flex: '1 1 200px', minWidth: 0 }} type="search" aria-label="Search holdings" placeholder="Search name, ticker or ISIN"
+            leftSection={<IconSearch size={15} />} value={filterQuery} onChange={e => setFilterQuery(e.currentTarget.value)} />
+          {(reviewCount > 0 || reviewOnly) && (
+            <Button size="xs" variant={reviewOnly ? 'filled' : 'light'} color="orange" aria-pressed={reviewOnly}
+              title="Show positions with a missing or outdated value or invested amount check"
+              onClick={() => setReviewOnly(current => !current)}>
+              Needs review ({reviewCount})
+            </Button>
+          )}
+          <HoldingColumns columns={columns} onChange={next => { setDetails(false); setColumns(next); }} />
+          <Button size="xs" variant="default" aria-pressed={details} onClick={() => setDetails(v => !v)}>{details ? 'Hide details' : 'Show details'}</Button>
+          {scoped && (
+            <Button variant="subtle" size="xs" onClick={() => { onClearScope(); setSelectedAssetClass(null); setFilterQuery(''); setReviewOnly(false); }}>
+              Clear filters
+            </Button>
+          )}
+        </Group>
+        <Group mt={6} gap="xs">
+          {selectedAssetClass && <Badge>{label(selectedAssetClass)}</Badge>}
+          <Text size="xs" c="dimmed">
+            {shown.length} of {activeHoldings.length} positions in active accounts{zeroCount > 0 && ` · ${zeroCount} with zero value`}
+            {reviewOnly && ' · Missing checks or older than 7 days'}
+            {filtering && ' · Totals include all positions in selected accounts'}
+          </Text>
+        </Group>
+      </Box>
       {hidden.length > 0 && (
         <Box component="details" fz="xs" c="dimmed" mt="-xs">
           <summary style={{ cursor: 'pointer' }}>{hidden.length} {hidden.length === 1 ? 'position' : 'positions'} hidden by filters</summary>

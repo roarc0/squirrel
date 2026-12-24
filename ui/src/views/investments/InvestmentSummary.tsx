@@ -1,4 +1,4 @@
-import { Badge, Box, Button, Card, Group, SimpleGrid, Text } from '@mantine/core';
+import { Badge, Box, Button, Card, Group, Text } from '@mantine/core';
 import type { Holding } from '../../api';
 import { AllocationBar } from '../../components/AllocationBar';
 import { PerformanceResult } from '../../components/PerformanceResult';
@@ -37,21 +37,22 @@ export function InvestmentSummary({ currency, groups, selected, details, assetCl
   const planTER = groups.reduce((sum, g) => sum + g.plan.allocated * g.plan.weightedTER, 0);
 
   return (
-    <Card withBorder className="section-card" radius="md" style={{ fontVariantNumeric: 'tabular-nums' }}>
+    <Card withBorder className="section-card investment-summary" radius="md">
       <Group justify="space-between" gap={4}>
-        <Text size="xs" c="dimmed">{selected ? 'Selected accounts' : 'All active accounts'} · {currency}</Text>
+        <Group gap={6}>
+          <Badge variant="light" color="gray" radius="sm">{currency}</Badge>
+          <Text size="xs" c="dimmed">{selected ? 'Selected accounts' : 'All active accounts'}</Text>
+        </Group>
         {overdue.length ? (
           <Button size="compact-xs" color="orange" variant="light" onClick={() => review(overdue, `Overdue checks · ${currency}`)}>
             {overdue.length} of {positions.length} to check
           </Button>
         ) : positions.length > 0 && <Badge color="teal" variant="light">Checked within 7 days</Badge>}
       </Group>
-      <Text size="1.85rem" fw={750} mt="xs" lh={1.2}>{format(value)}</Text>
-      <Text size="xs" c="dimmed">Market value · {positions.length} {positions.length === 1 ? 'position' : 'positions'}</Text>
-      <SimpleGrid cols={2} spacing="xs" mt="md">
+      <div className="investment-metrics">
         <Box>
-          <Text size="xs" c="dimmed">{missing.length ? 'Known invested' : 'Invested'}</Text>
-          <Text size="sm" fw={650}>{format(invested)}</Text>
+          <Text size="xs" c="dimmed">Market value · {positions.length} {positions.length === 1 ? 'position' : 'positions'}</Text>
+          <Text size="1.45rem" fw={750} lh={1.2}>{format(value)}</Text>
         </Box>
         <Box>
           <Text size="xs" c="dimmed">Unrealized gain / loss</Text>
@@ -61,16 +62,19 @@ export function InvestmentSummary({ currency, groups, selected, details, assetCl
           </Button> : <PerformanceResult value={value} invested={invested} currency={currency} />}
         </Box>
         <Box>
-          <Text size="xs" c="dimmed">Monthly PAC</Text>
-          <Text size="sm" fw={650}>{monthly ? `${format(allocated)} of ${format(budget)} assigned` : 'Mixed schedules'}</Text>
-          {details && monthly && allocated > 0 && <Text size="xs" c="dimmed">PAC weighted TER {percent(planTER / allocated)}</Text>}
+          <Text size="xs" c="dimmed">{missing.length ? 'Known invested' : 'Invested'}</Text>
+          <Text size="sm" fw={650}>{format(invested)}</Text>
         </Box>
         <Box>
-          <Text size="xs" c="dimmed">Est. annual fund fees</Text>
-          <Text size="sm" fw={650}>{format(Math.round(weightedTER / 10000))}</Text>
-          {value > 0 && <Text size="xs" c="dimmed">Weighted TER {percent(weightedTER / value)}</Text>}
+          <Text size="xs" c="dimmed">Monthly PAC</Text>
+          <Text size="sm" fw={650}>{monthly ? `${format(allocated)} of ${format(budget)} assigned` : 'Mixed schedules'}</Text>
         </Box>
-      </SimpleGrid>
+      </div>
+      {details && <Text size="xs" c="dimmed" mt="xs">
+        Est. annual fund fees {format(Math.round(weightedTER / 10000))}
+        {value > 0 && ` · Weighted TER ${percent(weightedTER / value)}`}
+        {monthly && allocated > 0 && ` · PAC weighted TER ${percent(planTER / allocated)}`}
+      </Text>}
       {value > 0 && <AllocationBar currency={currency} total={value}
         segments={[...classes].map(([key, amount]) => ({ label: label(key), value: amount, key }))}
         selectedKey={assetClass} onSelectKey={onSelectClass} />}

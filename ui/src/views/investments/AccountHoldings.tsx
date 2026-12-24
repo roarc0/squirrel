@@ -8,6 +8,7 @@ import { ISINBadge, TickerBadge } from '../../components/Chip';
 import { DataTable, TableAction, type DataColumn, type SortDirection } from '../../components/DataTable';
 import { LastCheck } from '../../components/LastCheck';
 import { instrumentLabels, label, money, percent } from '../../utils/format';
+import { allocationLabels } from './dashboard';
 import { InlineAmount } from './InlineAmount';
 import type { accountPlan } from './pac';
 
@@ -51,7 +52,8 @@ export function AccountHoldings({
     if (expanded !== h.id) return null;
     const item = instruments.get(h.instrument_id);
     const isin = h.instrument_isin || item?.isin;
-    return isin ? <PositionDetails isin={isin} instrument={item} currency={currency} snapshots={snapshots} openDetail={openDetail} /> : null;
+    return isin ? <PositionDetails isin={isin} instrument={item} account={account}
+      snapshots={snapshots} openDetail={openDetail} /> : null;
   };
 
   const instrument = (h: Holding) => {
@@ -100,7 +102,14 @@ export function AccountHoldings({
         <Text size="xs">{(gain / h.invested_minor * 100).toFixed(2)}%</Text>
       </Box>;
     } },
-    { key: 'weight', label: 'Account %', render: h => <Text size="sm">{total ? percent(h.value_minor / total * 10000) : '—'}</Text> },
+    { key: 'weight', label: 'Account %', render: h => {
+      const weights = allocationLabels(h.value_minor, total, h.target_bps);
+      return <Box title="Drift is current account weight minus target in percentage points">
+        <Text size="sm" fw={650}>{weights.actual}</Text>
+        <Text size="xs" c="dimmed">Target {weights.target}</Text>
+        {h.target_bps !== undefined && <Text size="xs">Drift {weights.drift}</Text>}
+      </Box>;
+    } },
     { key: 'pac', label: 'PAC share', sortable: true, render: h => {
       const amount = plan.amounts.get(h.id);
       return <Box>
@@ -134,7 +143,7 @@ export function AccountHoldings({
       </Group>
       <Group my="sm" gap="md" align="center">
         <Box>
-          <Text size="xs" c="dimmed">Monthly PAC budget</Text>
+          <Text size="xs" c="dimmed" title="Set a PAC share to zero to stop contributions and keep the position.">Monthly PAC budget</Text>
           <InlineAmount label={`Monthly budget for ${account.name}`} amount={plan.budget} unit={currency} onSave={setBudget} />
         </Box>
         <Stack gap={5} style={{ flex: '1 1 255px' }}>
@@ -162,7 +171,7 @@ export function AccountHoldings({
             <Group justify="space-between" align="start" wrap="nowrap">
               {instrument(h)}{actions(h)}
             </Group>
-            <SimpleGrid cols={2} spacing="xs">
+            <SimpleGrid cols={2} spacing="xs" className="investment-mobile-fields">
               {visible.map(field => <Box key={field.key}>
                 <Text size="xs" c="dimmed">{field.label}</Text>
                 {field.render(h)}

@@ -3,7 +3,7 @@ import { IconColumns } from '@tabler/icons-react';
 
 export const defaultColumns = ['invested', 'profit', 'weight', 'pac'];
 const labels = {
-  invested: 'Invested', profit: 'Gain / loss', weight: 'Account %', pac: 'PAC share',
+  invested: 'Invested', profit: 'Gain / loss', weight: 'Account %, target and drift', pac: 'PAC share',
   actual: 'Weight across accounts in currency', type: 'Type', asset_class: 'Asset class',
   ter: 'TER', aum: 'Fund size', tax: 'Tax',
 };
@@ -13,7 +13,7 @@ export function HoldingColumns({ columns, onChange }: { columns: string[]; onCha
   return (
     <Popover position="bottom-end" trapFocus shadow="sm">
       <Popover.Target>
-        <Button size="sm" variant="default" leftSection={<IconColumns size={15} />}>Columns</Button>
+        <Button size="xs" variant="default" leftSection={<IconColumns size={15} />}>Columns</Button>
       </Popover.Target>
       <Popover.Dropdown>
         <Stack gap="xs">

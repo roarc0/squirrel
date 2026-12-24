@@ -1,16 +1,20 @@
-import { Box, Button, Group, Stack, Text } from '@mantine/core';
-import type { Instrument, Snapshot } from '../../api';
+import { useEffect, useState } from 'react';
+import { Anchor, Box, Button, Group, SegmentedControl, Stack, Text } from '@mantine/core';
+import { summaryClient, type Account, type Instrument, type Snapshot } from '../../api';
+import type { FundComposition } from '../../pb/v1/summary_pb.js';
+import { weights, type Dimension } from './analysis/analysis';
 import { SnapshotPlot } from '../../components/SnapshotChart';
 import { label, percent, relativeDate } from '../../utils/format';
 import { positionHistory } from './history';
 
-export function PositionDetails({ instrument, isin, snapshots, currency, openDetail }: {
+export function PositionDetails({ instrument, isin, snapshots, account, openDetail }: {
   instrument?: Instrument;
   isin: string;
   snapshots: Snapshot[];
-  currency: string;
+  account: Account;
   openDetail: (isin: string) => void;
 }) {
+  const { currency } = account;
   const { rows, points } = positionHistory(snapshots, currency, isin);
   const known = instrument?.data_status === 'enriched';
   const facts = instrument ? [
@@ -21,17 +25,21 @@ export function PositionDetails({ instrument, isin, snapshots, currency, openDet
     instrument.fund_size_million > 0 && '€' + instrument.fund_size_million.toLocaleString() + 'm fund size',
   ].filter(Boolean) : [];
   return (
-    <Group gap="md" align="start" p="xs" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
-      <Stack gap={6} style={{ flex: '1 1 190px' }}>
+    <div className="investment-position-details">
+      <Stack gap={6} align="start">
         <Text fw={650} size="sm">{instrument?.index_name || instrument?.investment_focus || isin}</Text>
         {!!facts.length && <Text size="xs">{facts.join(' · ')}</Text>}
         {!known && <Text size="xs" c="dimmed">Full instrument details unavailable.</Text>}
         {instrument?.refreshed_at && <Text size="xs" c="dimmed" title={instrument.refreshed_at}>
           Catalog refreshed {relativeDate(instrument.refreshed_at)}
         </Text>}
-        <Button size="xs" variant="light" style={{ alignSelf: 'start' }} onClick={() => openDetail(isin)}>Open instrument</Button>
+        <Button size="xs" variant="light" onClick={() => openDetail(isin)}>Open instrument</Button>
+        <Group gap="xs">
+          <Anchor size="xs" href={`/investments/performance?accounts=${account.id}&isin=${encodeURIComponent(isin)}`}>Performance</Anchor>
+          <Anchor size="xs" href={`/investments/targets?accounts=${account.id}`}>Targets</Anchor>
+        </Group>
       </Stack>
-      <Box style={{ flex: '2 1 320px', minWidth: 0 }}>
+      <Box>
         <Text size="xs" fw={600} mb={4}>Position history · All {currency} accounts · Saved snapshots</Text>
         {points.some(p => p) ? <>
           <SnapshotPlot title="Position history" rows={rows} height={148} lines={[
@@ -43,6 +51,49 @@ export function PositionDetails({ instrument, isin, snapshots, currency, openDet
           </Text>}
         </> : <Text size="xs" c="dimmed">No snapshots with this position yet.</Text>}
       </Box>
-    </Group>
+      {instrument?.instrument_type === 'etf' && <FundExposure key={instrument.id + '/' + instrument.refreshed_at}
+        instrumentId={instrument.id} currency={currency} />}
+    </div>
+  );
+}
+
+// Mounted only while the ETF is expanded. Opening the panel reads stored
+// composition data, never fetches a quote or initiates a provider refresh.
+function FundExposure({ instrumentId, currency }: { instrumentId: number; currency: string }) {
+  const [dimension, setDimension] = useState<Dimension>('holdings');
+  const [profile, setProfile] = useState<FundComposition | null>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    summaryClient.listFundCompositions({}, { signal }).then(({ funds }) => {
+      if (!signal.aborted) setProfile(funds.find(f => Number(f.instrumentId) === instrumentId) ?? null);
+    }).catch(() => { if (!signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [instrumentId]);
+
+  if (failed) return <Text size="xs" c="orange">Could not load fund weights. Reopen this position to retry.</Text>;
+  if (profile === undefined) return <Text size="xs" c="dimmed">Loading fund weights…</Text>;
+  if (!profile) return <Text size="xs" c="dimmed">No fund weights on file.</Text>;
+
+  const date = dimension === 'holdings' ? profile.holdingsAsOf : profile.asOf;
+  const ranked = [...weights(profile, dimension)].sort(([, a], [, b]) => b.bps - a.bps);
+  return (
+    <Stack gap={6}>
+      <Text size="xs" fw={600}>Fund weights · {date || 'Date unavailable'}</Text>
+      <SegmentedControl size="xs" value={dimension} onChange={value => setDimension(value as Dimension)} data={[
+        { value: 'holdings', label: 'Holdings' }, { value: 'countries', label: 'Countries' }, { value: 'sectors', label: 'Sectors' },
+      ]} />
+      {ranked.length === 0 ? <Text size="xs" c="dimmed">No verified weights in this category.</Text> :
+        ranked.slice(0, 5).map(([key, row]) => (
+          <Group key={key} gap="xs" justify="space-between" wrap="nowrap">
+            {dimension === 'holdings' ? <Anchor size="xs" title={`View ${key} across all ${currency} accounts`}
+              href={`/investments/analysis?currency=${encodeURIComponent(currency)}&isin=${key}`}>{row.name}</Anchor>
+              : <Text size="xs">{row.name}</Text>}
+            <Text size="xs" fw={600}>{percent(row.bps)}</Text>
+          </Group>
+        ))}
+      {!!ranked.length && <Text size="xs" c="dimmed">Largest reported weights · Coverage may be partial</Text>}
+    </Stack>
   );
 }

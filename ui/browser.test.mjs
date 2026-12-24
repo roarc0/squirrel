@@ -602,7 +602,13 @@ test('investment workspace and local calculations', {timeout: 45000}, async t =>
   await page.getByLabel('Performance position').selectOption(first);
   await page.getByText('Monthly',{exact:true}).click();
   await page.getByLabel(/I checked the cash flows/).check();
-  await page.getByText('€5.00',{exact:true}).waitFor();
+  const gain = button('Net investment result · Show entries');
+  assert.equal(await gain.innerText(), '€5.00');
+  await gain.click();
+  await page.getByRole('dialog').getByText('2024-02-14 · Contribution / purchase').waitFor();
+  await page.keyboard.press('Escape');
+  await button('Show calculation').click();
+  assert.equal(await button('Total after External fees · Show entries').innerText(), '€5.00');
   await mobile();
   await page.route('**/v1.InstrumentService/GetInstrumentPerformance', route => route.fulfill({ json:{
     series:[{date:'2024-01-31'},{date:'2024-02-14'},{date:'2024-02-29',changeBps:'1000'}],fetchedAt:'2024-03-04',
@@ -612,6 +618,12 @@ test('investment workspace and local calculations', {timeout: 45000}, async t =>
   await button('Compare returns').click();
   await page.getByText(/Benchmark gain €12.00/).waitFor();
   await mobile();
+
+  await page.getByLabel('Performance position').selectOption('');
+  await button('Enter 2024-02-29 close for Fund Two').click();
+  assert.equal(await page.getByLabel('Activity date').inputValue(), '2024-02-29');
+  assert.equal(await page.getByLabel('Amount in EUR').inputValue(), '');
+  await page.getByRole('combobox',{name:'Activity position'}).and(page.locator('input[value^="Fund Two"]')).waitFor();
 
   const requests = [];
   await page.route('**/v1.InstrumentService/LookupInstrument', route => {
@@ -630,6 +642,18 @@ test('investment workspace and local calculations', {timeout: 45000}, async t =>
   await page.getByText(/1 of 1 refreshed/).waitFor();
   assert.equal(requests.length, 3);
   assert.equal(requests[2], second);
+  await button('Trace US0378331005').click();
+  await page.getByRole('region',{name:'Exposure to US0378331005'}).getByText('Identified today').waitFor();
+  await mobile();
+  await tab('Holdings & PAC');
+  assert.equal(new URL(page.url()).searchParams.get('isin'), null);
+  await page.getByText('Target 70.00%',{exact:true}).first().waitFor();
+  await page.getByText('Drift -20.00 pp',{exact:true}).first().waitFor();
+  await button('Expand Fund One in EUR test').click();
+  await page.getByText('Fund weights · 2025-01-31').first().waitFor();
+  await page.getByRole('link',{name:'Performance',exact:true}).first().click();
+  await page.getByLabel('Performance position').waitFor();
+  assert.equal(await page.getByLabel('Performance position').inputValue(), first);
   assert.deepEqual(await holdings(),before);
   await open('/agent','Agent');
   await button('Most overlap').click();
