@@ -42,7 +42,7 @@ test('closing or removing one account position sends the reviewed state and leav
     assert.deepEqual(review.totals.get('EUR'), { before: 12345978, after: 300, value: 0, invested: 0, missingBasis: false });
     assert.equal(review.totals.get('USD')?.after, 12345978);
     assert.equal(review.totals.get('USD')?.missingBasis, true);
-    assert.deepEqual(reviewUpdates(review), { accountUpdates: [], activity: [], holdingUpdates: [], additions: [],
+    assert.deepEqual(reviewUpdates(review), { accountUpdates: [], activity: [], statementTotals: [], holdingUpdates: [], additions: [],
       actions: [{ accountId: 1n, currency: 'EUR', holdingId: 7n, instrumentId: 2n, kind: action,
         valueMinor: 12345678n, investedMinor: 9876543n, pacBps: 2500n, updatedAt: holding.updated_at }] });
   }
@@ -72,7 +72,7 @@ test('focused rows use holding IDs, keep zeros and leave the full review and tot
   assert.deepEqual(focusReview(review.groups, 'all', now).groups.map(g => g.positions.length), [2, 1]);
   assert.equal(review.totals.get('EUR')?.after, 12345978);
   assert.equal(review.totals.get('USD')?.after, 12345978);
-  assert.deepEqual(reviewUpdates(review), { accountUpdates: [], activity: [], holdingUpdates: [], actions: [], additions: [] });
+  assert.deepEqual(reviewUpdates(review), { accountUpdates: [], activity: [], statementTotals: [], holdingUpdates: [], actions: [], additions: [] });
 });
 
 test('pending, invalid and confirmed rows stay visible outside a selection or review filter', () => {

@@ -4,17 +4,17 @@ import { IconArrowRight, IconFileUpload } from '@tabler/icons-react';
 import { localDateISO, money, relativeDate } from '../../../utils/format';
 import { labels } from '../performance/performance';
 import type { AccountDraft } from './review';
-import { parseStatement, previewStatement, reconcile, type InputRow } from './statement';
+import { parseStatement, previewStatement, readMoney, reconcile, type InputRow } from './statement';
 
 type Props = {
   draft: AccountDraft; drafts: AccountDraft[]; date: string;
   onAccount: (id: number) => void; loadLedger: (draft: AccountDraft) => void;
-  onApply: (next: AccountDraft) => void; onCancel: () => void;
+  onApply: (next: AccountDraft) => void; onCancel: () => void; onClose: () => void;
 };
 
 const maxLength = 100000;
 
-export function QuickEntry({draft, drafts, date, onAccount, loadLedger, onApply, onCancel}: Props) {
+export function QuickEntry({draft, drafts, date, onAccount, loadLedger, onApply, onCancel, onClose}: Props) {
   const {account, positions} = draft;
   const {currency} = account;
   const fmt = (n: number) => money(n, currency);
@@ -46,9 +46,7 @@ export function QuickEntry({draft, drafts, date, onAccount, loadLedger, onApply,
   const edit = (key:string, field:'value'|'gain', raw:string) => {
     setInputs(prev => ({...prev, [key]:{...(prev[key] ?? {key, value:''}), [field]:raw}}));
   };
-  const cancel = () => {
-    if (!dirty || window.confirm('Discard quick entry inputs? Earlier edits in the review will stay.')) onCancel();
-  };
+  const discard = () => !dirty || window.confirm('Discard quick entry inputs? Earlier edits in the review will stay.');
   const clear = () => {
     setInputs({}); setExpected(''); setText(''); setFileError(''); setRecord(false);
   };
@@ -92,7 +90,7 @@ export function QuickEntry({draft, drafts, date, onAccount, loadLedger, onApply,
     <Text fw={700} size="lg">Quick entry</Text>
     <Text size="xs" c="dimmed" style={{overflowWrap:'anywhere'}}>{account.name} · {currency}</Text>
   </Group>} size="lg"
-    onClose={cancel} closeOnClickOutside={!dirty} closeOnEscape={!dirty}>
+    onClose={() => discard() && onClose()} closeOnClickOutside={!dirty} closeOnEscape={!dirty}>
     <Stack gap="sm" className="statement-sheet" ref={form}>
       <Group gap="xs" align="end">
         <NativeSelect label="Statement account" style={{flex:'1 1 200px',minWidth:0}} value={String(account.id)}
@@ -190,9 +188,9 @@ export function QuickEntry({draft, drafts, date, onAccount, loadLedger, onApply,
         <Text size="xs" c={errors ? 'red' : 'dimmed'}>{errors ? 'Check highlighted rows' :
           rows.length && !count ? 'Already recorded' : 'Nothing saved yet'}</Text>
         <Group gap={4}>
-          <Button size="xs" variant="subtle" color="gray" onClick={cancel}>Back</Button>
+          <Button size="xs" variant="subtle" color="gray" onClick={() => discard() && onCancel()}>Back</Button>
           <Button size="xs" disabled={blocked} rightSection={<IconArrowRight size={14}/>}
-            onClick={() => next && !blocked && onApply(next)}>Review{count ? ' (' + count + ')' : ''}</Button>
+            onClick={() => next && !blocked && onApply(expected ? {...next, statementTotal:readMoney(expected,currency)} : next)}>Review{count ? ' (' + count + ')' : ''}</Button>
         </Group>
       </Group>
     </Stack>

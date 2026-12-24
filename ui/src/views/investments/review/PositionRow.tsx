@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ActionIcon, Badge, Box, Button, Checkbox, Group, Menu, NumberInput, SimpleGrid, Stack, Text, Tooltip } from '@mantine/core';
 import { IconDots, IconPlayerPause, IconTrash, IconX } from '@tabler/icons-react';
 import type { Account } from '../../../api';
@@ -7,14 +8,45 @@ import { ActivityEditor } from './ActivityEditor';
 import { expectedPAC } from './activity';
 import { actionLabels, editReturn, existingPosition, validAmount, type PositionDraft, type previewPosition } from './review';
 
-export function PositionRow({ account, position, monthly, date, onChange, onLoad }: {
+type Props = {
   monthly?: number;
   date: string;
   onLoad: () => void;
   account: Account;
   position: ReturnType<typeof previewPosition>;
   onChange: (draft: PositionDraft | null) => void;
-}) {
+};
+
+export function PositionRow({compact, ...props}: Props & {compact: boolean}) {
+  const [editing, setEditing] = useState(false);
+  const {account, position} = props;
+  const {draft, value, invested, changed, checking, invalid, activity} = position;
+  const {original, name} = draft;
+  if (!compact || !original || draft.action) return <Editor {...props} />;
+
+  const open = editing || invalid || !!activity?.invalid;
+  const fmt = (n: number) => money(n, account.currency);
+  const amount = (prev:number, next:number) => prev === next ? fmt(prev) + ' unchanged' : fmt(prev) + ' → ' + fmt(next);
+  return <Stack gap="xs">
+    <Group justify="space-between" gap="xs" wrap="nowrap">
+      <Box style={{minWidth:0,overflowWrap:'anywhere'}}>
+        <Text fw={600} size="sm">{name}</Text>
+        <Text size="xs" c="dimmed">{draft.isin}{!!activity?.entries.length && ' · ' + activity.entries.length + ' activity ' + (activity.entries.length === 1 ? 'entry' : 'entries')}</Text>
+        {!invalid && (changed || checking) && <>
+          {(original.value_minor !== value || draft.confirmed || draft.confirmValue) &&
+            <Text size="sm">Value {amount(original.value_minor, value)}</Text>}
+          {(original.invested_minor !== invested || draft.confirmed || draft.confirmInvested) &&
+            <Text size="sm">Invested {amount(original.invested_minor, invested)}</Text>}
+        </>}
+      </Box>
+      <Button variant="light" size="compact-xs" aria-expanded={open} aria-label={(open ? 'Done editing ' : 'Edit pending ') + name + ' in ' + account.name}
+        disabled={invalid || !!activity?.invalid} onClick={() => setEditing(!open)}>{open ? 'Done' : 'Edit'}</Button>
+    </Group>
+    {open && <Editor {...props} />}
+  </Stack>;
+}
+
+function Editor({account, position, monthly, date, onChange, onLoad}: Props) {
   const { draft, value, invested, pct, changed, invalid, invalidReturn } = position;
   const { original, action, name, confirmed } = draft;
   const label = `${name} in ${account.name}`;

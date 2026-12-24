@@ -78,3 +78,17 @@ test('daily movements skip identical saved totals, block conflicts and stay dist
   assert.equal(reviewUpdates(reviewPortfolio([closing.draft!])).activity[0].entry.amountMinor,0n);
   assert.equal(source.positions[1].activity,undefined);
 });
+
+test('the total includes untouched holdings, excludes cash and survives changes to the draft', () => {
+  const source = account();
+  const {draft} = previewStatement(source,[{key:second,value:'75'}]);
+  draft!.statementTotal = 17500;
+  draft!.balance = 1500;
+  assert.deepEqual(reviewUpdates(reviewPortfolio([draft!])).statementTotals,
+    [{accountId:7n,currency:'EUR',investmentsMinor:17500n}]);
+  draft!.positions[1].value = 74.99;
+  assert.throws(() => reviewUpdates(reviewPortfolio([draft!])));
+  draft!.positions[1].value = 0;
+  const pending = focusReview(reviewPortfolio([draft!]).groups,'pending');
+  assert.equal(pending.groups[0].mismatch,true);
+});

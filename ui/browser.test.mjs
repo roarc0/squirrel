@@ -829,7 +829,14 @@ test('quick entry reconciles one statement, skips duplicate activity and checks 
   await dialog.getByText(/Matches the bank total/).waitFor();
   assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
   await button('Review (1)').click();
+  await dialog.getByText('Investments match bank total · €200.00').waitFor();
+  assert.ok(await button('Quick entry').getByText('Quick entry',{exact:true}).evaluate(el => el.scrollWidth <= el.clientWidth));
+  await dialog.getByText('Invested €100.00 → €212.45').waitFor();
+  await button('Edit pending Fund One in Broker A').click();
   assert.match(await dialog.getByLabel('Invested for Fund One in Broker A').inputValue(),/212.45/);
+  await dialog.getByLabel('Value for Fund One in Broker A').fill('201');
+  await dialog.getByText(/Check investments €201.00/).waitFor();
+  assert.ok(await button('Update values').isDisabled());
   await button('Cancel').click();
   await dialog.waitFor({state:'hidden'});
   assert.deepEqual(await holdings(),before);
@@ -846,6 +853,7 @@ test('quick entry reconciles one statement, skips duplicate activity and checks 
   await (await file).setFiles({name:'values.csv',mimeType:'text/csv',
     buffer:Buffer.from('ISIN;Value\n'+first+';1.234,56\n'+second+';0')});
   await dialog.getByText('Confirm',{exact:true}).waitFor();
+  await total.fill('1.234,56');
   await dialog.getByLabel(/Also record entered/).check();
   await dialog.getByLabel('Closing date').fill(date);
   await button('Review (2)').click();

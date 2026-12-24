@@ -28,6 +28,7 @@ export type PositionDraft = {
 export type AccountDraft = {
   account: Account;
   balance: Input;
+  statementTotal?: number;
   confirmed?: boolean;
   positions: PositionDraft[];
   ledger?: Entry[];
@@ -134,7 +135,10 @@ export function reviewPortfolio(drafts: AccountDraft[]) {
     total.before += before;
     total.after += after;
     totals.set(account.currency, total);
-    return { draft, cash, cashChanged, before, after, positions, monthly };
+    const investments = after - cash;
+    const mismatch = draft.statementTotal !== undefined && draft.statementTotal !== investments;
+    if (mismatch) invalid = true;
+    return { draft, cash, cashChanged, before, after, positions, monthly, investments, mismatch };
   });
   return { groups, totals, edits, confirmations, operations, invalid };
 }
@@ -163,13 +167,14 @@ export function focusReview(all: ReturnType<typeof reviewPortfolio>['groups'], f
       return true;
     });
     return { ...group, positions, showCash };
-  }).filter(group => group.showCash || group.positions.length);
+  }).filter(group => group.showCash || group.positions.length || group.mismatch);
   return { groups, cashDue, positionsDue, pendingOutside };
 }
 
 export function reviewUpdates(review: ReturnType<typeof reviewPortfolio>) {
   if (review.invalid) throw new Error('Check the highlighted amounts before saving.');
   const accountUpdates = [];
+  const statementTotals = [];
   const holdingUpdates = [];
   const additions = [];
   const actions = [];
@@ -177,6 +182,9 @@ export function reviewUpdates(review: ReturnType<typeof reviewPortfolio>) {
   for (const { draft, cash, cashChanged, positions } of review.groups) {
     const accountId = BigInt(draft.account.id);
     const currency = draft.account.currency;
+    if (draft.statementTotal !== undefined) statementTotals.push({
+      accountId, currency, investmentsMinor: BigInt(draft.statementTotal),
+    });
     if (cashChanged || draft.confirmed) {
       accountUpdates.push({ accountId, balanceMinor: BigInt(cash), confirmUnchanged: draft.confirmed,
         expectedBalanceMinor: BigInt(draft.account.balance_minor), expectedCurrency: currency });
@@ -205,5 +213,5 @@ export function reviewUpdates(review: ReturnType<typeof reviewPortfolio>) {
       }
     }
   }
-  return { accountUpdates, holdingUpdates, additions, actions, activity };
+  return { accountUpdates, holdingUpdates, additions, actions, activity, statementTotals };
 }

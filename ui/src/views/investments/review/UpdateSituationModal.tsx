@@ -83,6 +83,7 @@ export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, a
   const quick = drafts.find(d => d.account.id === quickID);
   if (quick) return <QuickEntry key={quickID} draft={quick} drafts={drafts} date={saveSnapshot && observedOn ? observedOn : localDateISO()}
     onAccount={setQuickID} loadLedger={loadLedger} onCancel={() => setQuickID(undefined)}
+    onClose={initialScope?.quick && !edits && !confirmations ? onClose : () => setQuickID(undefined)}
     onApply={next => {
       update(quick, next);
       setFocus('pending');
@@ -96,14 +97,14 @@ export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, a
         <Stack gap={5}>
           {!!drafts.length && <Paper withBorder p="xs" radius="md">
             <Group gap="sm" wrap="nowrap">
-              <Button variant="light" size="sm" leftSection={<IconTable size={16}/>} onClick={() => {
+              <Button variant="light" size="sm" style={{flexShrink:0}} leftSection={<IconTable size={16}/>} onClick={() => {
                 const group = visible.find(g => g.positions.length) ?? visible[0] ?? groups[0];
                 setQuickID(group.draft.account.id);
               }}>Quick entry</Button>
-              <Text size="xs" c="dimmed">Type values side by side or paste statement rows for one account.</Text>
+              <Text size="xs" c="dimmed">Type or paste values and activity for one account.</Text>
             </Group>
           </Paper>}
-          <Text size="xs" c="dimmed">Edit amounts below or enter a return to calculate invested capital. PAC estimates never create purchases.</Text>
+          {focus !== 'pending' && <Text size="xs" c="dimmed">Edit amounts below or enter a return to calculate invested capital. PAC estimates never create purchases.</Text>}
           {(initialScope || due > 0 || edits + confirmations > 0 || focus === 'pending') && (
             <Group gap={5} role="group" aria-label="Update focus">
               {initialScope && <Button size="compact-xs" variant={typeof focus === 'object' ? 'light' : 'default'}
@@ -116,7 +117,7 @@ export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, a
                 aria-pressed={focus === 'review'} onClick={() => setFocus('review')}>Needs review ({due})</Button>}
             </Group>
           )}
-          {due > 0 && <Text size="xs" c="dimmed">
+          {focus !== 'pending' && due > 0 && <Text size="xs" c="dimmed">
             Due across all accounts · {cashDue} cash {cashDue === 1 ? 'balance' : 'balances'} · {positionsDue} {positionsDue === 1 ? 'position' : 'positions'}
           </Text>}
           {focus !== 'all' && <Text size="xs" aria-live="polite">
@@ -126,7 +127,7 @@ export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, a
           </Text>}
         </Stack>
         {!visible.length && groups.length > 0 && <Text size="sm">No entries in this selection. Choose Show all to see every account.</Text>}
-        {visible.map(({ draft, positions, cashChanged, cash, before, after, showCash, monthly }) => {
+        {visible.map(({ draft, positions, cashChanged, cash, before, after, showCash, monthly, mismatch, investments }) => {
           const { account, balance, confirmed } = draft;
           const { id, name, currency } = account;
           const fmt = (n: number) => money(n, currency);
@@ -155,7 +156,7 @@ export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, a
               {positions.map(position => (
                 <Box key={position.draft.instrumentId}>
                   <Divider my="sm" />
-                  <PositionRow account={account} position={position}
+                  <PositionRow compact={focus === 'pending'} account={account} position={position}
                     date={saveSnapshot && observedOn ? observedOn : localDateISO()}
                     monthly={position.draft.original && monthly?.get(position.draft.original.id)}
                     onLoad={() => void loadLedger(draft)} onChange={next => {
@@ -166,6 +167,15 @@ export function UpdateSituationModal({ initialSnapshot, initialScope, onClose, a
                 </Box>
               ))}
               <Divider my="sm" />
+              {draft.statementTotal !== undefined && <Group gap={6} mb="xs" justify="space-between">
+                <Text size="sm" role="status" fw={600} c={mismatch ? 'red' : 'teal'}>
+                  {mismatch ? 'Check investments ' + fmt(investments) + ' · Bank total ' + fmt(draft.statementTotal)
+                    : 'Investments match bank total · ' + fmt(investments)}
+                </Text>
+                <Button size="compact-xs" color="gray" variant="subtle" onClick={() => update(draft, {statementTotal:undefined})}>
+                  Clear total check
+                </Button>
+              </Group>}
               {picker === id && (available.length ? (
                 <InstrumentSelect label={`Instrument for ${name}`} value={null} instruments={available}
                   onChange={value => {
