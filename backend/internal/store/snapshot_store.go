@@ -355,8 +355,18 @@ func (s *Store) UpdateSituation(ctx context.Context, userID string, update Situa
 	if err := applyHoldingChanges(ctx, tx, userID, now, update.Positions, update.Changes); err != nil {
 		return false, err
 	}
+	type dailyTotal struct {
+		account          int64
+		isin, date, kind string
+	}
+	seen := make(map[dailyTotal]bool, len(update.Activity))
 	for _, item := range update.Activity {
-		if err := item.insert(ctx, tx, userID, update.Changes); err != nil {
+		key := dailyTotal{item.AccountID, item.Entry.ISIN, item.Entry.ObservedOn, item.Entry.Kind}
+		if seen[key] {
+			return false, errors.New("review each daily total only once")
+		}
+		seen[key] = true
+		if err := item.apply(ctx, tx, userID, update.Changes); err != nil {
 			return false, err
 		}
 	}

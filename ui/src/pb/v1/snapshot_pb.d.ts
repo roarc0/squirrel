@@ -537,6 +537,13 @@ export declare type ReviewedActivity = Message<"v1.ReviewedActivity"> & {
    * @generated from field: optional int64 holding_id = 5;
    */
   holdingId?: bigint | undefined;
+
+  /**
+   * Only for correcting a saved movement. The entry ID and old daily total must both match.
+   *
+   * @generated from field: optional int64 expected_amount_minor = 6;
+   */
+  expectedAmountMinor?: bigint | undefined;
 };
 
 /**

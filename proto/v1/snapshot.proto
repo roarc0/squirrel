@@ -133,6 +133,8 @@ message ReviewedActivity {
   string currency = 3;
   InvestmentActivity entry = 4;
   optional int64 holding_id = 5;
+  // Only for correcting a saved movement. The entry ID and old daily total must both match.
+  optional int64 expected_amount_minor = 6;
 }
 
 // User-supplied total after edits, excluding cash. Never persisted.

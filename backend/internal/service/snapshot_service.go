@@ -136,12 +136,13 @@ func (s *Server) UpdateSituation(ctx context.Context, req *connect.Request[portv
 	}
 	for _, item := range req.Msg.Activity {
 		e := item.GetEntry()
-		if e == nil || e.Id != 0 {
-			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("new activity required"))
+		if e == nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("activity required"))
 		}
 		update.Activity = append(update.Activity, store.ReviewedActivity{
 			AccountID: item.AccountId, InstrumentID: item.InstrumentId, HoldingID: item.HoldingId, Currency: item.Currency,
-			Entry: store.InvestmentActivity{ISIN: e.Isin, ObservedOn: e.ObservedOn, Kind: e.Kind, Amount: e.AmountMinor},
+			ExpectedAmountMinor: item.ExpectedAmountMinor,
+			Entry:               store.InvestmentActivity{ID: e.Id, ISIN: e.Isin, ObservedOn: e.ObservedOn, Kind: e.Kind, Amount: e.AmountMinor},
 		})
 	}
 	saved, err := s.store.UpdateSituation(ctx, auth.UserIDOrEmpty(ctx), update)

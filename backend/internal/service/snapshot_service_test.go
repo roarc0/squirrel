@@ -298,3 +298,82 @@ func TestSnapshotPositionHistory(t *testing.T) {
 		t.Fatalf("unreliable history handling: %v", detail[2:])
 	}
 }
+
+func TestReviewMovementCorrection(t *testing.T) {
+	db := mustOpenStore(t)
+	defer db.Close()
+	srv := &Server{store: db}
+	ctx := auth.WithUser(t.Context(), auth.User{GoogleID: "owner"})
+	account := portfolio.Account{Name: "Broker", Currency: "EUR", BalanceMinor: 123}
+	inst := portfolio.Instrument{ISIN: "IE00B4L5Y983", Name: "Demo", FundCurrency: "USD", Distribution: "accumulating", Replication: "physical_full"}
+	if err := db.SaveAccount(ctx, &account, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SaveInstrument(ctx, &inst); err != nil {
+		t.Fatal(err)
+	}
+	h := portfolio.Holding{AccountID: account.ID, InstrumentID: inst.ID, ValueMinor: 1100, InvestedMinor: 700}
+	if err := db.SaveHolding(ctx, &h); err != nil {
+		t.Fatal(err)
+	}
+	entry := store.InvestmentActivity{ISIN: inst.ISIN, Kind: "contribution", ObservedOn: "2024-01-02", Amount: proto.Int64(500)}
+	if err := db.AddInvestmentActivity(ctx, "owner", account.ID, "EUR", entry); err != nil {
+		t.Fatal(err)
+	}
+	read := func() store.InvestmentActivity {
+		t.Helper()
+		_, rows, err := db.InvestmentRecords(ctx, "owner", account.ID, "EUR")
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("expected one daily total: %v %v", rows, err)
+		}
+		return rows[0]
+	}
+	original := read()
+	update := &portv1.ReviewedActivity{AccountId: account.ID, HoldingId: &h.ID, InstrumentId: inst.ID, Currency: "EUR",
+		ExpectedAmountMinor: proto.Int64(500), Entry: &portv1.InvestmentActivity{Id: original.ID, Isin: inst.ISIN, Kind: entry.Kind, ObservedOn: entry.ObservedOn, AmountMinor: proto.Int64(1100)}}
+	for _, edit := range []func(*portv1.ReviewedActivity){
+		func(r *portv1.ReviewedActivity) { r.ExpectedAmountMinor = nil },
+		func(r *portv1.ReviewedActivity) { r.ExpectedAmountMinor = proto.Int64(501) },
+		func(r *portv1.ReviewedActivity) { r.Entry.Id = 0; r.Entry.ObservedOn = "2024-02-01" },
+		func(r *portv1.ReviewedActivity) { r.Entry.Id++ },
+		func(r *portv1.ReviewedActivity) { r.Entry.Kind = "valuation" },
+		func(r *portv1.ReviewedActivity) { r.Entry.Kind = "fee" },
+		func(r *portv1.ReviewedActivity) { r.Entry.ObservedOn = "2024-01-03" },
+		func(r *portv1.ReviewedActivity) { r.Entry.AmountMinor = proto.Int64(0) },
+	} {
+		item := proto.CloneOf(update)
+		edit(item)
+		req := &portv1.UpdateSituationRequest{
+			AccountUpdates: []*portv1.AccountCashUpdate{{AccountId: account.ID, BalanceMinor: 999}},
+			Activity:       []*portv1.ReviewedActivity{item},
+		}
+		_, err := srv.UpdateSituation(ctx, connect.NewRequest(req))
+		if connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Fatalf("accepted invalid correction %v", item)
+		}
+	}
+	req := &portv1.UpdateSituationRequest{Activity: []*portv1.ReviewedActivity{update}}
+	other := auth.WithUser(t.Context(), auth.User{GoogleID: "other"})
+	if _, err := srv.UpdateSituation(other, connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatal("foreign correction accepted")
+	}
+	// A later failure must also roll back a successful daily total change.
+	req.StatementTotals = []*portv1.StatementTotal{{AccountId: account.ID, Currency: "EUR", InvestmentsMinor: 100}}
+	if _, err := srv.UpdateSituation(ctx, connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatal("mismatched statement accepted")
+	}
+	accounts, err := db.ListAccounts(ctx, "owner")
+	if err != nil || accounts[0].BalanceMinor != 123 || !reflect.DeepEqual(read(), original) {
+		t.Fatal("failed review changed cash or activity")
+	}
+	req.StatementTotals = nil
+	if _, err := srv.UpdateSituation(ctx, connect.NewRequest(req)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := srv.UpdateSituation(ctx, connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatal("stale correction accepted")
+	}
+	if got := read(); got.ID != original.ID || *got.Amount != 1100 {
+		t.Fatal("daily total was not corrected in place")
+	}
+}

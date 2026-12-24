@@ -159,10 +159,11 @@ type ReviewedActivity struct {
 	HoldingID               *int64
 	Currency                string
 	Entry                   InvestmentActivity
+	ExpectedAmountMinor     *int64
 }
 
 // Check the final position, so a new or closed holding can have a closing value in this same review.
-func (item ReviewedActivity) insert(ctx context.Context, tx *sql.Tx, user string, changes []HoldingChange) error {
+func (item ReviewedActivity) apply(ctx context.Context, tx *sql.Tx, user string, changes []HoldingChange) error {
 	if item.HoldingID == nil && !slices.ContainsFunc(changes, func(c HoldingChange) bool {
 		return c.Kind == "add" && c.Holding.AccountID == item.AccountID && c.Holding.InstrumentID == item.InstrumentID
 	}) {
@@ -182,7 +183,26 @@ func (item ReviewedActivity) insert(ctx context.Context, tx *sql.Tx, user string
 	if item.Entry.Kind == "valuation" && (item.Entry.Amount == nil || *item.Entry.Amount != value) {
 		return errors.New("closing value differs from the reviewed position")
 	}
-	return insertActivity(ctx, tx, item.AccountID, item.Entry)
+	e := item.Entry
+	if e.ID == 0 && item.ExpectedAmountMinor == nil {
+		return insertActivity(ctx, tx, item.AccountID, e)
+	}
+	if e.ID <= 0 || item.ExpectedAmountMinor == nil || item.HoldingID == nil || e.Kind == "valuation" {
+		return errors.New("correction requires an existing movement and its saved total")
+	}
+	if err := e.validate(); err != nil {
+		return err
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE investment_activity SET amount_minor=?
+		WHERE id=? AND account_id=? AND isin=? AND observed_on=? AND kind=? AND amount_minor=?`,
+		*e.Amount, e.ID, item.AccountID, e.ISIN, e.ObservedOn, e.Kind, *item.ExpectedAmountMinor)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return errors.New("saved daily total changed or disappeared, reload before saving")
+	}
+	return nil
 }
 
 func insertActivity(ctx context.Context, tx *sql.Tx, id int64, e InvestmentActivity) error {

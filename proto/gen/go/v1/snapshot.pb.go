@@ -1027,14 +1027,16 @@ func (x *HoldingAction) GetKind() string {
 
 // An explicit daily total. A missing holding ID refers to a position added in this review.
 type ReviewedActivity struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AccountId     int64                  `protobuf:"varint,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
-	InstrumentId  int64                  `protobuf:"varint,2,opt,name=instrument_id,json=instrumentId,proto3" json:"instrument_id,omitempty"`
-	Currency      string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
-	Entry         *InvestmentActivity    `protobuf:"bytes,4,opt,name=entry,proto3" json:"entry,omitempty"`
-	HoldingId     *int64                 `protobuf:"varint,5,opt,name=holding_id,json=holdingId,proto3,oneof" json:"holding_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	AccountId    int64                  `protobuf:"varint,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	InstrumentId int64                  `protobuf:"varint,2,opt,name=instrument_id,json=instrumentId,proto3" json:"instrument_id,omitempty"`
+	Currency     string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
+	Entry        *InvestmentActivity    `protobuf:"bytes,4,opt,name=entry,proto3" json:"entry,omitempty"`
+	HoldingId    *int64                 `protobuf:"varint,5,opt,name=holding_id,json=holdingId,proto3,oneof" json:"holding_id,omitempty"`
+	// Only for correcting a saved movement. The entry ID and old daily total must both match.
+	ExpectedAmountMinor *int64 `protobuf:"varint,6,opt,name=expected_amount_minor,json=expectedAmountMinor,proto3,oneof" json:"expected_amount_minor,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *ReviewedActivity) Reset() {
@@ -1098,6 +1100,13 @@ func (x *ReviewedActivity) GetEntry() *InvestmentActivity {
 func (x *ReviewedActivity) GetHoldingId() int64 {
 	if x != nil && x.HoldingId != nil {
 		return *x.HoldingId
+	}
+	return 0
+}
+
+func (x *ReviewedActivity) GetExpectedAmountMinor() int64 {
+	if x != nil && x.ExpectedAmountMinor != nil {
+		return *x.ExpectedAmountMinor
 	}
 	return 0
 }
@@ -1422,7 +1431,7 @@ const file_v1_snapshot_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\a \x01(\tR\tupdatedAt\x12\x1a\n" +
 	"\bcurrency\x18\b \x01(\tR\bcurrency\x12\x12\n" +
-	"\x04kind\x18\t \x01(\tR\x04kind\"\xd3\x01\n" +
+	"\x04kind\x18\t \x01(\tR\x04kind\"\xa6\x02\n" +
 	"\x10ReviewedActivity\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\x03R\taccountId\x12#\n" +
@@ -1430,8 +1439,10 @@ const file_v1_snapshot_proto_rawDesc = "" +
 	"\bcurrency\x18\x03 \x01(\tR\bcurrency\x12,\n" +
 	"\x05entry\x18\x04 \x01(\v2\x16.v1.InvestmentActivityR\x05entry\x12\"\n" +
 	"\n" +
-	"holding_id\x18\x05 \x01(\x03H\x00R\tholdingId\x88\x01\x01B\r\n" +
-	"\v_holding_id\"x\n" +
+	"holding_id\x18\x05 \x01(\x03H\x00R\tholdingId\x88\x01\x01\x127\n" +
+	"\x15expected_amount_minor\x18\x06 \x01(\x03H\x01R\x13expectedAmountMinor\x88\x01\x01B\r\n" +
+	"\v_holding_idB\x18\n" +
+	"\x16_expected_amount_minor\"x\n" +
 	"\x0eStatementTotal\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\x03R\taccountId\x12\x1a\n" +
