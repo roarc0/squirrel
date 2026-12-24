@@ -1901,3 +1901,13 @@ test('Cold Overview skips catalog and rates, retries a failed catalog and reuses
   await page.getByText('No instrument data',{exact:true}).waitFor();
   assert.deepEqual(requests,['ListInstruments','ListInstruments']);
 });
+
+test('Keyboard navigation follows the selected investment tab', async t => {
+  const {page, open} = await portfolioOnPhone(t);
+  await open('/investments', 'Investments');
+  const tab = name => page.getByRole('tab', {name, exact:true});
+  await tab('Holdings & PAC').press('End');
+  await tab('Targets').and(page.locator('[aria-selected=true]:focus')).waitFor();
+  await page.keyboard.press('ArrowRight');
+  await tab('Holdings & PAC').and(page.locator('[aria-selected=true]:focus')).waitFor();
+});

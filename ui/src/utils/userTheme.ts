@@ -47,6 +47,7 @@ export const ACCENT_PALETTES: Record<ThemeAccent, MantineColorsTuple> = {
 export function buildMantineTheme(accent: ThemeAccent) {
   return createTheme({
     primaryColor: accent,
+    primaryShade: { light: 8, dark: 8 },
     colors: ACCENT_PALETTES,
     defaultRadius: 'md',
     fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
@@ -68,11 +69,11 @@ export const themeCssResolver: CSSVariablesResolver = (theme) => {
       '--mantine-color-teal-7': p[7],
       '--mantine-color-teal-8': p[8],
       '--mantine-color-teal-9': p[9],
-      '--mantine-color-teal-filled': p[6],
-      '--mantine-color-teal-filled-hover': p[7],
+      '--mantine-color-teal-filled': p[8],
+      '--mantine-color-teal-filled-hover': p[9],
       '--mantine-color-teal-light': `color-mix(in srgb, ${p[5]} 15%, transparent)`,
       '--mantine-color-teal-light-hover': `color-mix(in srgb, ${p[5]} 20%, transparent)`,
-      '--mantine-color-teal-light-color': p[6],
+      '--mantine-color-teal-light-color': 'var(--accent-ink)',
       '--mantine-color-teal-outline': p[6],
       '--mantine-color-teal-outline-hover': `color-mix(in srgb, ${p[5]} 8%, transparent)`,
     },

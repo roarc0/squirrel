@@ -11,7 +11,7 @@ export function ViewShell({
   onCloseError?: () => void;
 }) {
   return (
-    <Stack gap="lg">
+    <Stack gap="md">
       {error && (
         <Alert color="red" withCloseButton onClose={onCloseError}>
           {error}

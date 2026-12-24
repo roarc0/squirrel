@@ -1,6 +1,7 @@
-import { lazy, useMemo, type ComponentProps } from 'react';
+import { lazy, Suspense, useMemo, type ComponentProps } from 'react';
 import { Group, MultiSelect, NativeSelect } from '@mantine/core';
 import type { Account, Holding } from '../../api';
+import { AppSkeleton } from '../../components/AppSkeleton';
 import { SubnavTabs } from '../../components/SubnavTabs';
 import { useQueryParam, useQueryParamArray } from '../../hooks/useQueryParam';
 import { investmentScope } from './filters';
@@ -45,10 +46,12 @@ export default function InvestmentWorkspace({
           data={[{ value: '', label: 'All currencies' }, ...scope.currencies]} onChange={e => setCurrency(e.currentTarget.value)} />
       </Group>} />
     </div>
+    <Suspense fallback={<AppSkeleton />}>
     {subtab === 'analysis' ? <PortfolioAnalysis {...shared} canRefresh={canRefresh} onOpenDetail={props.onOpenDetail}
       allAccounts={scope.allAccounts} allHoldings={scope.allHoldings} /> :
       subtab === 'performance' ? <PerformanceView snapshots={props.snapshots} accounts={scope.accounts} holdings={scope.holdings} instruments={props.instruments} /> :
       subtab === 'targets' ? <TargetsView accounts={scope.accounts} holdings={scope.holdings} reload={props.reload} /> :
       <InvestmentsView {...props} scope={scope} onClearScope={() => { setIDs([]); setCurrency(''); }} />}
+    </Suspense>
   </>;
 }

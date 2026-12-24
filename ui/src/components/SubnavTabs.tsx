@@ -29,17 +29,6 @@ export function SubnavTabs<T extends string = string>({
       <Box
         className="subnav-tabs-container"
         role="tablist"
-        style={{
-          display: 'inline-flex',
-          maxWidth: '100%',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          gap: 4,
-          padding: 4,
-          borderRadius: 10,
-          background: 'light-dark(rgba(0, 0, 0, 0.04), rgba(255, 255, 255, 0.05))',
-          border: '1px solid light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.08))',
-        }}
       >
         {tabs.map((tab) => {
           const isActive = tab.value === value;
@@ -51,40 +40,19 @@ export function SubnavTabs<T extends string = string>({
               onClick={() => onChange(tab.value)}
               px={size === 'sm' ? 10 : 14}
               py={size === 'sm' ? 5 : 7}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 7,
-                borderRadius: 8,
-                fontSize: size === 'sm' ? 12 : 13,
-                fontWeight: isActive ? 650 : 500,
-                color: isActive
-                  ? 'light-dark(var(--mantine-color-dark-9), var(--mantine-color-white))'
-                  : 'var(--mantine-color-dimmed)',
-                background: isActive
-                  ? 'light-dark(#ffffff, var(--mantine-color-dark-6))'
-                  : 'transparent',
-                boxShadow: isActive
-                  ? '0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 1px rgba(0, 0, 0, 0.03)'
-                  : 'none',
-                cursor: 'pointer',
-                transition: 'all 0.15s ease',
-                userSelect: 'none',
+              tabIndex={isActive ? 0 : -1}
+              onKeyDown={event => {
+                const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+                if (!keys.includes(event.key)) return;
+                event.preventDefault();
+                const index = tabs.indexOf(tab);
+                const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+                  : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+                event.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+                onChange(tabs[next].value);
               }}
             >
-              {tab.icon && (
-                <Box
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    color: isActive
-                      ? 'var(--mantine-color-teal-6)'
-                      : 'inherit',
-                  }}
-                >
-                  {tab.icon}
-                </Box>
-              )}
+              {tab.icon}
               <Text size={size === 'sm' ? 'xs' : 'sm'} fw="inherit" c="inherit">
                 {tab.label}
               </Text>
