@@ -12,7 +12,7 @@ The currency selector switches current balances, wealth history, allocation and 
 
 ## Investments and tools
 
-Investments groups all positions by active account. **Account %** measures the position against all investments in that account. **PAC share** controls its slice of the monthly budget. Click the pencil to edit either a budget or a share. A budget with no shares stays unallocated. Shares without a budget remain visible. New holdings start at zero PAC share.
+Investments groups all positions by active account. **Account %** measures the position against all investments in that account. **Target** is the saved weight for that account. **Drift** is current weight minus target in percentage points. An unset target is different from 0%. **PAC share** controls its slice of the monthly budget. Click the pencil to edit either a budget or a share. A budget with no shares stays unallocated. Shares without a budget remain visible. New holdings start at zero PAC share.
 
 The summary groups current holdings by currency. Select the orange check count to update overdue positions. **Missing cost basis** opens positive positions with zero invested capital. Until those amounts are available, the summary shows only known invested capital and leaves the combined gain blank.
 
@@ -24,17 +24,19 @@ Use **Show details** for the weight across all active accounts in the same curre
 
 ### Working across investment tabs
 
-Account and currency filters follow you between tabs. **Columns** remembers the fields shown in this browser. Expand a position for fund information and its history across all accounts in the same currency. Snapshot history has no stable account identifier, so filtering accounts never splits a recorded position between them.
+Account and currency filters follow you between tabs. This browser remembers **Columns** and **Show details**. Expand a position for saved fund weights, reporting dates and its history across all accounts in the same currency. The Performance and Targets links open that account. Select a security in Portfolio Analysis to trace direct holdings, fund contributions and the effect of the next PAC. Unreported weights stay unknown. Snapshot history has no stable account identifier, so filtering accounts never splits a recorded position between them.
 
 **Portfolio Analysis → Refresh ETF profiles** updates each distinct ETF in active accounts once, including zero-value positions outside the current filters. Missing security breakdowns go first, then the oldest fetches. You can stop and retry remaining profiles. A profile fetch can succeed without a newer reporting date. This action is separate from historical return downloads and continuous catalog refresh.
 
 **Targets** stores an optional allocation for one account. Enter a percentage for every position and save a total of 100%. The monthly preview distributes money across positive gaps between current values and target amounts at the projected total. It assumes unchanged prices, no sales and no fees. Saving the targets leaves the PAC budget and contribution shares alone. Moving or removing a position clears its target. Review the remaining targets before using the preview again.
 
+**Compare the next 12 months** uses the saved PAC’s assigned amount for both paths, regardless of the one-month preview input. One path repeats the saved split. The other recalculates the shortfalls each month using the targets currently in the editor. Tap a point to see the contribution for that position. The tolerance applies to every position at once. Skipping the first month affects only the comparison.
+
 ### Measuring performance
 
 Use **Performance** to record one daily total per account, ISIN and activity kind. Start with closing values, then enter purchases, withdrawals, dividends paid out and fees paid separately. Enter a movement once. Reinvested dividends and costs already reflected in your amounts need no extra entry. The ledger records investment cash flows separately from bank cash and never updates current holdings or snapshots.
 
-Choose a custom range, calendar month or calendar year. Both closing values are required for every included instrument, including explicit zeros for unopened or closed positions. Review the flows before showing results. Net gain equals closing value less opening value and contributions, plus withdrawals and distributed dividends, less external fees. The [Modified Dietz estimate](https://www.gipsstandards.org/standards/gips-standards-for-firms/gips-standards-handbook-for-firms/) uses end-of-day flows and calendar-day weights. It is a period estimate. It can be less accurate with large flows and volatile prices. A nonpositive weighted capital amount leaves the rate unavailable.
+Choose a custom range, calendar month or calendar year. Both closing values are required for every included instrument, including explicit zeros for unopened or closed positions. Select a missing close to prefill the position and date. Enter the amount from your statement. Review the flows before showing results. Select a result to inspect its dated entries or **Show calculation** for a running total. Net gain equals closing value less opening value and contributions, plus withdrawals and distributed dividends, less external fees. The [Modified Dietz estimate](https://www.gipsstandards.org/standards/gips-standards-for-firms/gips-standards-handbook-for-firms/) uses end-of-day flows and calendar-day weights. It is a period estimate. It can be less accurate with large flows and volatile prices. A nonpositive weighted capital amount leaves the rate unavailable.
 
 Compare a EUR period to a justETF total-return series using the same opening amount and dated cash flows. A missing price on a required date or an uncovered withdrawal prevents comparison. Historical activity stays attached to the account when positions are removed. Archive an account with activity to preserve its currency and history.
 
@@ -42,13 +44,17 @@ Compare a EUR period to a justETF total-return series using the same opening amo
 
 Open **Update values** on Accounts or Investments to edit cash, market values and invested capital across active accounts. A price change keeps the invested amount. Entering a different return recalculates it. Review totals by account and currency. A missing cost basis makes the gain or loss incomplete.
 
+Use **Activity or closing value** on a position to add statement movements and record the updated value as a close. Check each date. New entries start on the selected snapshot date or today. Changing the snapshot date keeps existing activity dates. With a previous close, the review shows the period result after you check the entries. Saving writes amounts, position changes, activity and the optional snapshot in one transaction. Duplicate daily totals or a snapshot conflict roll back the entire review.
+
+The PAC estimate counts calendar month boundaries since the last invested-capital check, using the current monthly allocation. It cannot tell whether the bank executed a purchase. It never sets an amount or creates activity.
+
 Filter Investments and choose **Update selection** to open those rows and their accounts’ cash balances. In the editor, **Needs review** includes overdue cash balances and positions across all active accounts. **Show all** restores the full list. Pending edits stay visible when you change focus. Totals and dated snapshots always cover every active account.
 
 Use **Add position** to search the catalog by ISIN, ticker or name. Enter both amounts, including explicit zeros, and check the suggested tax rate. New positions have no PAC allocation. The **…** menu on an existing position offers three actions.
 
 - **Stop PAC** clears the contribution share and keeps both amounts.
 - **Close position** stops the PAC and keeps a visible row with zero value, zero invested and the existing notes.
-- **Remove entry** deletes this account’s current row and notes. Other accounts, the shared instrument and earlier snapshots stay intact.
+- **Remove entry** deletes this account’s current row, notes and target. Other accounts, the shared instrument, activity and earlier snapshots stay intact.
 
 Cash changes only when you edit it. Undo individual actions or cancel the review before saving. Confirm the list of position changes and optionally select **Save dated snapshot**. The app saves the review and snapshot together. If a reviewed amount changed elsewhere, reload and review it again.
 

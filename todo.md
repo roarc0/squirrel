@@ -19,6 +19,8 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] Add cancellable [owned ETF refresh](ui/src/views/investments/analysis/refresh.ts), partial-failure retry, shared filters, optional columns and expandable snapshot history.
 - [x] Keep allocation targets and PACs independent. Show drift and simulate a monthly contribution from the target gaps.
 - [x] Add dated activity, cash-flow-aware period returns, contributor ranking and matched EUR benchmark comparison. Never populate historical flows from balance changes.
+- [x] Bring targets, drift and ETF exposure into Holdings. Trace securities across funds and accounts. Compare twelve monthly contributions with the saved PAC.
+- [x] Record reviewed statement activity and closing values in the same transaction as amount edits and an optional snapshot. Explain period results and guide missing entries in Performance.
 - [x] Add four local Agent checks with source dates and no model access to activity or targets.
 - [x] Rehearse migration 17 and rollback on a private copy. Verify old records and test backup v3 round trips.
 - [x] Check [iShares](https://www.ishares.com/uk/individual/en/compliance/terms-and-conditions) and [Vanguard](https://www.vanguard.co.uk/professional/terms-and-conditions) for broader holdings coverage. Treat the availability of a download separately from permission for automated ingestion.
