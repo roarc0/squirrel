@@ -9,8 +9,8 @@ import {
   Checkbox,
   TextInput,
   Paper,
-  Table,
-  Badge,
+  Box,
+  SimpleGrid,
   Divider,
   ActionIcon,
   Tooltip,
@@ -49,48 +49,48 @@ export function UpdateSituationModal({ initialSnapshot, onClose, accounts, holdi
     return typeof pct === 'number' && pct !== shownReturn(h, minor(value(h))) && (pct <= -100 || minor(value(h)) === 0);
   };
 
-  const prevCash = activeAccounts.reduce((sum, a) => sum + a.balance_minor, 0);
-  const newCash = activeAccounts.reduce((sum, a) => sum + minor(balance(a)), 0);
-
-  const prevHoldings = holdings.reduce((sum, h) => sum + h.value_minor, 0);
-  const newHoldings = holdings.reduce((sum, h) => sum + minor(value(h)), 0);
-
-  const totalCalculatedInvested = holdings.reduce((sum, h) => {
-    const valMinor = minor(value(h));
-    const retPct = gain(h);
-    return sum + investedBasis(h, valMinor, retPct);
-  }, 0);
-  const totalHoldingPnL = newHoldings - totalCalculatedInvested;
-
-  const prevTotal = prevCash + prevHoldings;
-  const newTotal = newCash + newHoldings;
-  const diff = newTotal - prevTotal;
+  const groups = activeAccounts.map(account => {
+    const cash = minor(balance(account));
+    const positions = holdings.filter(h => h.account_id === account.id).map(h => {
+      const amount = minor(value(h));
+      const pct = gain(h);
+      const basis = investedBasis(h, amount, pct);
+      const changed = amount !== h.value_minor || basis !== h.invested_minor;
+      return { h, amount, pct, basis, changed };
+    });
+    const before = positions.reduce((sum, p) => sum + p.h.value_minor, account.balance_minor);
+    const after = positions.reduce((sum, p) => sum + p.amount, cash);
+    return { account, cash, positions, before, after };
+  });
+  const changedCash = groups.filter(g => g.cash !== g.account.balance_minor);
+  const changedHoldings = groups.flatMap(g => g.positions.filter(p => p.changed));
+  const changes = changedCash.length + changedHoldings.length;
+  const totals = new Map<string, { before: number; after: number; invested: number; value: number }>();
+  for (const { account, before, after, positions } of groups) {
+    const row = totals.get(account.currency) ?? { before: 0, after: 0, invested: 0, value: 0 };
+    row.before += before;
+    row.after += after;
+    for (const { amount, basis } of positions) {
+      row.invested += basis;
+      row.value += amount;
+    }
+    totals.set(account.currency, row);
+  }
+  const invalid = incomplete || holdings.some(invalidReturn);
 
   const handleSave = async () => {
     setSaving(true);
     try {
       const replaceId = saveSnapshot ? confirmReplacement(snapshots, observedOn) : 0;
       if (replaceId === null) return;
-      const accountUpdates = activeAccounts.filter(a => minor(balance(a)) !== a.balance_minor).map(a => ({
-        accountId: BigInt(a.id),
-        balanceMinor: BigInt(minor(balance(a))),
-      }));
-
-      const holdingUpdates = holdings.flatMap(h => {
-        const valMinor = minor(value(h));
-        const retPct = gain(h);
-        const invMinor = investedBasis(h, valMinor, retPct);
-        if (valMinor === h.value_minor && invMinor === h.invested_minor) return [];
-        return {
-          holdingId: BigInt(h.id),
-          valueMinor: BigInt(valMinor),
-          investedMinor: invMinor === h.invested_minor ? undefined : BigInt(invMinor),
-        };
-      });
-
       await updateSituation({
-        accountUpdates,
-        holdingUpdates,
+        accountUpdates: changedCash.map(({ account, cash }) => ({
+          accountId: BigInt(account.id), balanceMinor: BigInt(cash),
+        })),
+        holdingUpdates: changedHoldings.map(({ h, amount, basis }) => ({
+          holdingId: BigInt(h.id), valueMinor: BigInt(amount),
+          investedMinor: basis === h.invested_minor ? undefined : BigInt(basis),
+        })),
         saveSnapshot,
         replaceId,
         observedOn: saveSnapshot ? observedOn : undefined,
@@ -106,219 +106,99 @@ export function UpdateSituationModal({ initialSnapshot, onClose, accounts, holdi
     }
   };
 
-  const currency = activeAccounts[0]?.currency ?? 'EUR';
-  const mixed = activeAccounts.some(a => a.currency !== currency);
-  const fmt = (minor: number) => money(minor, currency);
-
   return (
-    <Modal
-      opened
-      onClose={onClose}
-      title={<Text fw={700} size="lg">{initialSnapshot ? 'Portfolio Snapshot' : 'Update values'}</Text>}
-      size="xl"
-    >
-      <Stack gap="md">
+    <Modal opened onClose={onClose} title={<Text fw={700} size="lg">{initialSnapshot ? 'Portfolio Snapshot' : 'Update values'}</Text>}
+      size="lg" closeOnClickOutside={!changes && !saving} closeOnEscape={!saving} withCloseButton={!saving}>
+      <Stack gap="sm">
         <Text size="sm" c="dimmed">
-          Review cash, investment values and returns across all active accounts. Edit dates include notes and PAC changes.
-          Check amounts flagged after seven days or when the date is unknown.
+          Check cash and positions against your bank. Changing a value keeps the invested amount.
+          Edit the return to recalculate it. Edit dates include notes and PAC changes.
         </Text>
+        {groups.map(({ account, positions, cash, before, after }) => {
+          const { id, name, currency } = account;
+          const fmt = (n: number) => money(n, currency);
+          return (
+            <Paper key={id} withBorder p="sm" radius="md">
+              <Group justify="space-between" gap="xs">
+                <Box style={{ flex: '1 1 125px' }}>
+                  <Text fw={650} size="sm">{name} · {currency}</Text>
+                  {account.institution && <Text size="xs" c="dimmed">{account.institution}</Text>}
+                  <LastEdit at={account.updated_at} />
+                </Box>
+                <NumberInput size="xs" label="Cash balance" aria-label={`Cash balance for ${name}`}
+                  style={{ flex: '0 1 150px' }} min={0} decimalScale={2} fixedDecimalScale hideControls
+                  value={balance(account)} error={balance(account) === '' && 'Enter a balance or zero'}
+                  description={cash !== account.balance_minor && `Was ${fmt(account.balance_minor)}`}
+                  onChange={v => setAccountBalances(prev => ({ ...prev, [id]: v === '' ? '' : Number(v) }))} />
+              </Group>
+              {positions.map(({ h, amount, pct, basis, changed }) => {
+                const title = h.instrument_name || h.instrument_isin;
+                const pnl = amount - basis;
+                return (
+                  <Box key={h.id}>
+                    <Divider my="sm" />
+                    <Group gap="xs" align="center">
+                      <Box style={{ flex: '1 1 175px' }}>
+                        <Text size="sm" fw={600}>{title}</Text>
+                        <Text size="xs" c="dimmed">{h.instrument_isin}</Text>
+                        <LastEdit at={h.updated_at} />
+                      </Box>
+                      <SimpleGrid cols={2} spacing="xs" style={{ flex: '1 1 260px', minWidth: 0 }}>
+                        <NumberInput size="xs" min={0} decimalScale={2} fixedDecimalScale hideControls
+                          label="Value" aria-label={`Value for ${title} in ${name}`}
+                          value={value(h)} error={value(h) === '' && 'Enter a value or zero'}
+                          onChange={v => setHoldingValues(prev => ({ ...prev, [h.id]: v === '' ? '' : Number(v) }))} />
+                        <NumberInput size="xs" decimalScale={2} placeholder="—" suffix="%" hideControls
+                          label="Return" aria-label={`Return for ${title} in ${name}`} value={pct}
+                          error={invalidReturn(h) && 'Clear the return or use a positive value and a return above −100%'}
+                          onChange={v => setHoldingReturns(prev => ({ ...prev, [h.id]: v === '' ? '' : Number(v) }))}
+                          rightSection={<Tooltip label="Toggle gain or loss">
+                            <ActionIcon size={20} variant="subtle" aria-label={`Toggle gain or loss for ${title} in ${name}`}
+                              disabled={!pct} onClick={() => setHoldingReturns(prev => ({ ...prev, [h.id]: -Number(pct) }))}>±</ActionIcon>
+                          </Tooltip>} />
+                      </SimpleGrid>
+                    </Group>
+                    {value(h) !== '' && !invalidReturn(h) && <Group gap="xs" justify="space-between" mt={6}>
+                      <Text size="xs" c={changed ? 'teal' : 'dimmed'}>
+                        {amount !== h.value_minor && `Value ${fmt(h.value_minor)} → ${fmt(amount)} · `}
+                        Invested {basis !== h.invested_minor && `${fmt(h.invested_minor)} → `}{fmt(basis)}
+                      </Text>
+                      <Text size="xs" fw={600} c={!basis ? 'dimmed' : pnl >= 0 ? 'teal' : 'red'}>
+                        {basis ? `Gain / loss ${fmt(pnl)}` : 'No cost basis'}
+                      </Text>
+                    </Group>}
+                  </Box>
+                );
+              })}
+              {!invalid && before !== after && (
+                <Text size="xs" mt="xs" fw={600}>Account total {fmt(before)} → {fmt(after)}</Text>
+              )}
+            </Paper>
+          );
+        })}
 
-        <Paper withBorder p="sm" radius="md">
-          <Text fw={600} size="sm" mb="xs">Account Cash Balances</Text>
-          <Table.ScrollContainer minWidth={430}>
-            <Table verticalSpacing="xs">
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>Account</Table.Th>
-                  <Table.Th>Institution</Table.Th>
-                  <Table.Th style={{ textAlign: 'right' }}>Cash Balance</Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {activeAccounts.map(acc => (
-                  <Table.Tr key={acc.id}>
-                    <Table.Td>
-                      <Text fw={500} size="sm">{acc.name}</Text>
-                      <LastEdit at={acc.updated_at} />
-                    </Table.Td>
-                    <Table.Td>
-                      <Text size="xs" c="dimmed">{acc.institution || '—'}</Text>
-                    </Table.Td>
-                    <Table.Td style={{ width: 180 }}>
-                      <NumberInput
-                        aria-label={`Cash balance for ${acc.name}`}
-                        min={0}
-                        decimalScale={2}
-                        fixedDecimalScale
-                        prefix={`${acc.currency === 'EUR' ? '€' : acc.currency} `}
-                        value={balance(acc)}
-                        error={balance(acc) === '' && 'Enter a balance or zero'}
-                        onChange={val => setAccountBalances(prev => ({ ...prev, [acc.id]: val === '' ? '' : Number(val) }))}
-                        size="xs"
-                      />
-                    </Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          </Table.ScrollContainer>
-        </Paper>
-
-        {holdings.length > 0 && (
-          <Paper withBorder p="sm" radius="md">
-            <Group justify="space-between" align="baseline" mb="xs">
-              <Text fw={600} size="sm">Holdings Valuation & Performance</Text>
-              <Text size="xs" c="dimmed">Edit the return to recalculate invested capital. Price changes alone preserve it.</Text>
+        {!invalid && <Stack gap={4} aria-live="polite">
+          <Text size="sm" fw={650}>{changes} {changes === 1 ? 'entry changed' : 'entries changed'}</Text>
+          {[...totals].map(([currency, row]) => (
+            <Group key={currency} justify="space-between" gap={4}>
+              <Text fw={600} size="sm">
+                {currency} total · {row.before !== row.after && `${money(row.before, currency)} → `}{money(row.after, currency)}
+              </Text>
+              <Text size="xs" c="dimmed">Invested {money(row.invested, currency)}
+                {row.invested > 0 && ` · Gain / loss ${money(row.value - row.invested, currency)} (${((row.value - row.invested) / row.invested * 100).toFixed(1)}%)`}
+              </Text>
             </Group>
-            <Table.ScrollContainer minWidth={770}>
-              <Table verticalSpacing="xs">
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th>Holding</Table.Th>
-                    <Table.Th>ISIN / Account</Table.Th>
-                    <Table.Th style={{ width: 155 }}>Current Value</Table.Th>
-                    <Table.Th style={{ width: 145 }}>Gain / Loss %</Table.Th>
-                    <Table.Th style={{ textAlign: 'right', width: 170 }}>Calculated Invested</Table.Th>
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                  {holdings.map(h => {
-                    const valMinor = minor(value(h));
-                    const retPct = gain(h);
-                    const invMinor = investedBasis(h, valMinor, retPct);
-                    const pnlMinor = valMinor - invMinor;
-                    const isPositive = pnlMinor > 0;
-                    const isNegative = pnlMinor < 0;
-
-                    return (
-                      <Table.Tr key={h.id}>
-                        <Table.Td>
-                          <Text fw={600} size="sm">{h.instrument_name || h.instrument_isin}</Text>
-                          <LastEdit at={h.updated_at} />
-                        </Table.Td>
-                        <Table.Td>
-                          <Text size="xs" c="dimmed">{h.account_name} · {h.instrument_isin}</Text>
-                        </Table.Td>
-                        <Table.Td>
-                          <NumberInput
-                            decimalScale={2}
-                            aria-label={`Value for ${h.instrument_name || h.instrument_isin} in ${h.account_name}`}
-                            fixedDecimalScale
-                            min={0}
-                            prefix={`${h.currency ?? currency} `}
-                            value={value(h)}
-                            error={value(h) === '' && 'Enter a value or zero'}
-                            onChange={val => setHoldingValues(prev => ({ ...prev, [h.id]: val === '' ? '' : Number(val) }))}
-                            size="xs"
-                          />
-                        </Table.Td>
-                        <Table.Td>
-                          <NumberInput
-                            decimalScale={2}
-                            aria-label={`Return for ${h.instrument_name || h.instrument_isin} in ${h.account_name}`}
-                            placeholder="—"
-                            suffix="%"
-                            value={retPct}
-                            error={invalidReturn(h) && 'Clear the return or enter a positive value and a return above −100%'}
-                            onChange={val => setHoldingReturns(prev => ({ ...prev, [h.id]: val === '' ? '' : Number(val) }))}
-                            size="xs"
-                            styles={{
-                              input: {
-                                color: typeof retPct === 'number' && retPct > 0
-                                  ? 'var(--mantine-color-teal-6)'
-                                  : typeof retPct === 'number' && retPct < 0
-                                  ? 'var(--mantine-color-red-6)'
-                                  : undefined,
-                                fontWeight: typeof retPct === 'number' && retPct !== 0 ? 600 : 400,
-                              }
-                            }}
-                            rightSection={
-                              <Tooltip label="Toggle gain (+) / loss (-)" withArrow position="top">
-                                <ActionIcon
-                                  size={20}
-                                  variant="subtle"
-                                  color={typeof retPct === 'number' && retPct < 0 ? 'red' : 'teal'}
-                                  aria-label="Toggle gain or loss"
-                                  onClick={() => {
-                                    const cur = gain(h);
-                                    if (typeof cur === 'number' && cur !== 0) {
-                                      setHoldingReturns(prev => ({ ...prev, [h.id]: -cur }));
-                                    }
-                                  }}
-                                >
-                                  <Text size="xs" fw={700}>±</Text>
-                                </ActionIcon>
-                              </Tooltip>
-                            }
-                          />
-                        </Table.Td>
-                        <Table.Td style={{ textAlign: 'right' }}>
-                          <Text fw={650} size="sm">{money(invMinor, h.currency ?? currency)}</Text>
-                          <Text size="xs" c={isPositive ? 'teal' : isNegative ? 'red' : 'dimmed'} fw={500}>
-                            {isPositive ? '+' : ''}{money(pnlMinor, h.currency ?? currency)} ({typeof retPct === 'number' ? `${retPct >= 0 ? '+' : ''}${retPct.toFixed(2)}%` : '—'})
-                          </Text>
-                        </Table.Td>
-                      </Table.Tr>
-                    );
-                  })}
-                </Table.Tbody>
-              </Table>
-            </Table.ScrollContainer>
-          </Paper>
-        )}
-
-        <Paper withBorder p="md" radius="md" bg="var(--mantine-color-body)">
-          <Group justify="space-between" align="center">
-            <Stack gap={2}>
-              <Checkbox
-                checked={saveSnapshot}
-                onChange={e => setSaveSnapshot(e.currentTarget.checked)}
-                label={<Text size="sm" fw={500}>Save dated snapshot with this update</Text>}
-              />
-              {saveSnapshot && (
-                <Group gap="xs" mt={4}>
-                  <Text size="xs" c="dimmed">Snapshot Date:</Text>
-                  <TextInput
-                    size="xs"
-                    type="date"
-                    value={observedOn}
-                    onChange={e => setObservedOn(e.currentTarget.value)}
-                    style={{ width: 140 }}
-                  />
-                </Group>
-              )}
-            </Stack>
-
-            {mixed ? <Text size="sm">Totals are separate by currency.</Text> : <Group gap="xl">
-              {holdings.length > 0 && (
-                <Stack gap={0} align="end">
-                  <Text size="xs" c="dimmed">Invested Basis</Text>
-                  <Text fw={600} size="sm">{fmt(totalCalculatedInvested)}</Text>
-                  <Text size="xs" c={totalHoldingPnL >= 0 ? 'teal' : 'red'} fw={500}>
-                    {totalHoldingPnL >= 0 ? '+' : ''}{fmt(totalHoldingPnL)} ({totalCalculatedInvested > 0 ? `${(totalHoldingPnL / totalCalculatedInvested * 100).toFixed(1)}%` : '0%'})
-                  </Text>
-                </Stack>
-              )}
-              <Stack gap={0} align="end">
-                <Text size="xs" c="dimmed">New Total Assets</Text>
-                <Text fw={700} size="lg">{fmt(newTotal)}</Text>
-                {diff !== 0 && (
-                  <Badge color={diff > 0 ? 'teal' : 'red'} size="sm" variant="light">
-                    {diff > 0 ? '+' : ''}{fmt(diff)} vs current
-                  </Badge>
-                )}
-              </Stack>
-            </Group>}
-          </Group>
-        </Paper>
-
+          ))}
+        </Stack>}
         <Divider />
-
+        <Checkbox checked={saveSnapshot} onChange={e => setSaveSnapshot(e.currentTarget.checked)}
+          label="Save dated snapshot with this update" />
+        {saveSnapshot && <TextInput size="xs" type="date" label="Snapshot date" value={observedOn}
+          error={!observedOn && 'Choose a snapshot date'} onChange={e => setObservedOn(e.currentTarget.value)} />}
         <Group justify="end">
-          <Button variant="subtle" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button color="teal" disabled={incomplete || holdings.some(invalidReturn)} onClick={handleSave} loading={saving}>
+          <Button variant="subtle" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button color="teal" disabled={invalid || !groups.length || (saveSnapshot ? !observedOn : !changes)}
+            onClick={handleSave} loading={saving}>
             {saveSnapshot ? 'Save snapshot' : 'Update values'}
           </Button>
         </Group>

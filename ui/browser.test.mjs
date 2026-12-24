@@ -150,6 +150,13 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   assert.equal(await dialog.getByText(/ · Review$/).count(), 3, 'only EUR cash was changed');
   await dialog.getByLabel('Value for Example Zero ETF in USD test').fill('125');
   await dialog.getByLabel('Return for Example Zero ETF in USD test').fill('25');
+  await dialog.getByText('1 entry changed').waitFor();
+  await dialog.getByText('USD total · $120.00 → $245.00').waitFor();
+  await dialog.getByText('EUR total · €151.00').waitFor();
+  assert.ok(await dialog.evaluate(el => [...el.querySelectorAll('input')].every(input => {
+    const rect = input.getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= window.innerWidth;
+  })), 'all fields fit the phone without horizontal scrolling');
   await dialog.getByRole('button', {name: 'Update values'}).click();
   await dialog.waitFor({state: 'hidden'});
   await open('/accounts', 'Accounts');

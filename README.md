@@ -12,7 +12,7 @@ Use **Show details** for the weight across all active accounts in the same curre
 
 ## Reviewing balances
 
-Open **Update values** on Accounts or Investments to edit cash, market values and returns across active accounts. Only changed amounts are saved. Select **Save dated snapshot** to record history as part of the update. A price change keeps the invested amount. Entering a different return recalculates it.
+Open **Update values** on Accounts or Investments to edit cash, market values and returns across active accounts. Each account shows cash and positions together. Review the changed entries and before/after totals by currency. Only changed amounts are saved. Select **Save dated snapshot** to record history as part of the update. A price change keeps the invested amount. Entering a different return recalculates it.
 
 **Edited** includes notes and PAC settings. **Review** flags an unknown edit date or a record at least seven days old. Check the actual balance and valuation against your bank. A justETF refresh only updates research.
 
