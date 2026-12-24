@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { benchmark, periodEnding, result } from './performance.ts';
+import { benchmark, breakdown, defaultPeriod, periodEnding, positions, result } from './performance.ts';
 
 const start = '2024-01-31', end = '2024-02-29';
 const row = (observedOn: string, amount: number, kind = 'valuation', isin = 'A') =>
@@ -36,4 +36,36 @@ test('missing marks, no capital, unmatched flows and different assets never prod
   assert.equal(result([row(start,0),row(end,100,'contribution'),row(end,100)],start,end)?.rate,undefined);
   const rows = [row(start,100),row(end,120),row(start,500,'valuation','B'),row(end,490,'valuation','B')];
   assert.equal(result(rows,start,end)?.gain,10);
+});
+
+test('missing closes distinguish an explicit zero from no statement, including inactive positions', () => {
+  const names = new Map([['A','North'], ['B','Lake'], ['C','Pine']]);
+  const rows = positions([row(start, 0), row(end, 0), row(start, 200000, 'valuation', 'B')], names, start, end);
+  assert.deepEqual(rows.map(p => [p.isin, p.open, p.close, p.period?.gain]), [
+    ['A', 0, 0, 0], ['B', 200000, undefined, undefined], ['C', undefined, undefined, undefined],
+  ]);
+});
+
+test('explain a higher balance with an investment loss and trace it to statement entries', () => {
+  const fee = row('2024-02-20', 500, 'fee');
+  const p = result([row(start, 1000000), row(start, 700, 'fee'), row('2024-02-02', 50000, 'contribution'),
+    row('2024-02-10', 2000, 'dividend'), fee, row('2024-02-25', 1030000), row(end, 1042000)], start, end)!;
+  const steps = breakdown(p);
+  assert.deepEqual(steps.map(s => s.total), [1042000, 42000, -8000, -8000, -6000, -6500]);
+  assert.equal(steps.at(-1)?.total, p.gain);
+  assert.deepEqual(steps.at(-1)?.entries, [fee]);
+  assert.deepEqual(steps[0].entries, [row(end, 1042000)]);
+});
+
+test('statement date suggestions stay in the past and ignore cash flow dates', () => {
+  const today = '2024-03-15';
+  assert.deepEqual(defaultPeriod([], today), [start, end]);
+  assert.deepEqual(defaultPeriod([row(start, 0), row(end, 1000, 'contribution')], today), [start, today]);
+  assert.deepEqual(defaultPeriod([row(today, 100)], today), [end, today]);
+  assert.deepEqual(defaultPeriod([row(end, 0), row(start, 0)], today), [start, end]);
+});
+
+test('zero adjustments stay unsigned for closed positions', () => {
+  const p = result([row(start, 0), row(end, 0)], start, end)!;
+  assert.deepEqual(breakdown(p).map(s => s.amount), [0, 0, 0, 0, 0, 0]);
 });

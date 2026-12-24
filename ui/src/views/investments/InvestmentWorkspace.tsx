@@ -57,7 +57,7 @@ export default function InvestmentWorkspace({
     </div>
     {subtab === 'analysis' ? <PortfolioAnalysis {...shared} canRefresh={canRefresh} onOpenDetail={props.onOpenDetail}
       allAccounts={scope.allAccounts} allHoldings={scope.allHoldings} /> :
-      subtab === 'performance' ? <PerformanceView accounts={scope.accounts} holdings={scope.holdings} instruments={props.instruments} /> :
+      subtab === 'performance' ? <PerformanceView snapshots={props.snapshots} accounts={scope.accounts} holdings={scope.holdings} instruments={props.instruments} /> :
       subtab === 'targets' ? <TargetsView accounts={scope.accounts} holdings={scope.holdings} reload={props.reload} /> :
       <InvestmentsView {...props} scope={scope} onClearScope={() => { setIDs([]); setCurrency(''); }} />}
   </>;

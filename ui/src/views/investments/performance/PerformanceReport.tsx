@@ -1,77 +1,121 @@
-import { useState } from 'react';
-import { Alert, Box, Button, Card, Checkbox, Group, NativeSelect, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core';
-import { instrumentClient, type Instrument } from '../../../api';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Box, Button, Card, Checkbox, Group, NativeSelect, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
+import { instrumentClient, type Instrument, type Snapshot } from '../../../api';
 import type { InvestmentActivity } from '../../../pb/v1/holding_pb.js';
-import { money, percent } from '../../../utils/format';
-import { benchmark, periodEnding, result, type Result } from './performance';
+import { localDateISO, money, percent } from '../../../utils/format';
+import { benchmark, defaultPeriod, periodEnding, positions, result, type Result } from './performance';
+import { Statement } from './Statement';
 
 const rate = (r?: number) => percent(r === undefined ? undefined : r * 10000);
 
-export function PerformanceReport({ entries, names, currency, instruments }: {
+export function PerformanceReport({ entries, names, currency, instruments, snapshots, selected, onSelect, onEnterClose }: {
   entries: InvestmentActivity[]; names: Map<string,string>; currency: string; instruments: Instrument[];
+  snapshots: Snapshot[]; selected: string; onSelect: (isin: string) => void; onEnterClose: (isin: string, date: string) => void;
 }) {
-  const dates = [...new Set(entries.filter(e => e.kind === 'valuation').map(e => e.observedOn))].sort();
+  const today = localDateISO();
+  const data = selected ? entries.filter(e => selected === e.isin) : entries;
   const [mode, setMode] = useState('Custom');
-  const [from, setFrom] = useState(dates[0] ?? '');
-  const [to, setTo] = useState(dates.at(-1) ?? '');
-  const [selected, setSelected] = useState('');
-  const [reviewed, setReviewed] = useState(false);
-  const format = (n: number) => money(n, currency);
-  if (dates.length < 2) return <Card withBorder radius="md" className="section-card">
-    <Title order={3}>{dates.length ? 'Add a second closing value' : 'Start with an opening valuation'}</Title>
-    <Text mt="xs" size="sm">Record two dated closing values for the same position and any activity between them. Use zero for a position you had yet to buy or had already sold.</Text>
-    <Text mt="xs" size="xs" c="dimmed">Snapshots group accounts together. Use account statements here to avoid guessing which account made a trade.</Text>
-  </Card>;
-  const [start,end] = mode === 'Custom' ? [from,to] : periodEnding(to, mode);
-  const scope = [...names].filter(([key]) => !selected || selected === key);
-  const data = entries.filter(e => !selected || selected === e.isin);
-  const ranked = scope.map(([isin,name]) => ({isin,name, r:result(data.filter(e => e.isin === isin),start,end)}))
-    .sort((a,b) => (b.r?.gain ?? -Infinity) - (a.r?.gain ?? -Infinity));
-  const missing = ranked.filter(x => !x.r);
-  const p = !missing.length ? result(data,start,end) : undefined;
-  return <Card withBorder radius="md" className="section-card">
+  const [range, setRange] = useState<string[]>();
+  const [from, to] = range ?? defaultPeriod(data, today);
+  const [start, end] = mode === 'Custom' ? [from, to] : periodEnding(to, mode);
+  // Follow the first two statement dates during setup, then keep the period fixed across ledger edits.
+  useEffect(() => {
+    const recorded = (day: string) => data.some(e => e.kind === 'valuation' && e.observedOn === day);
+    if (!range && recorded(from) && recorded(to)) setRange([from, to]);
+  }, [data, range, from, to]);
+
+  const [checked, setChecked] = useState<InvestmentActivity[]>();
+  const reviewed = checked === entries;
+  const report = useRef<HTMLDivElement>(null);
+  const filling = useRef(false);
+  useEffect(() => {
+    if (!filling.current) return;
+    filling.current = false;
+    report.current?.querySelector<HTMLElement>('[data-gap], input[type=checkbox]')?.focus();
+  }, [entries]);
+
+  const rows = positions(data, selected ? new Map([[selected, names.get(selected)!]]) : names, start, end);
+  const valid = start && end && start < end && end <= today;
+  const p = valid && rows.every(row => row.period) ? result(data, start, end) : undefined;
+  const select = (value: string) => {
+    onSelect(value);
+    setChecked(undefined);
+  };
+  const cell = (value: number | undefined, date: string, isin: string, name: string) =>
+    value !== undefined ? <Text size="sm" ta="right">{money(value, currency)}</Text> :
+      <Button data-gap size="compact-sm" variant="light" style={{justifySelf:'end'}} aria-label={'Enter ' + date + ' close for ' + name}
+        onClick={() => {
+          filling.current = true;
+          setRange([from, to]);
+          onEnterClose(isin, date);
+        }}>Missing</Button>;
+
+  return <Card ref={report} withBorder radius="md" className="section-card">
     <Stack gap="sm">
       <Group justify="space-between">
         <SegmentedControl aria-label="Reporting period" size="xs" data={['Custom','Monthly','Yearly']} value={mode}
-          onChange={v => {setMode(v); setReviewed(false);}} />
+          onChange={v => {setMode(v); setRange([from,to]); setChecked(undefined);}} />
         <NativeSelect aria-label="Performance position" value={selected} style={{ maxWidth:'100%' }}
-          onChange={e => { setSelected(e.currentTarget.value); setReviewed(false); }}
+          onChange={e => select(e.currentTarget.value)}
           data={[{value:'', label:'All positions'}, ...[...names].map(([value,label]) => ({value,label}))]} />
       </Group>
       <Group gap="xs" align="end">
-        {mode === 'Custom' && <TextInput type="date" size="xs" label="From close" value={from}
-          onChange={e => { setFrom(e.currentTarget.value); setReviewed(false); }} />}
-        <TextInput type="date" size="xs" label={mode === 'Custom' ? 'To close' : 'Date in period'} value={to}
-          onChange={e => { if (e.currentTarget.value) setTo(e.currentTarget.value); setReviewed(false); }} />
+        {mode === 'Custom' && <TextInput type="date" size="xs" label="From close" value={from} max={today}
+          onChange={e => { setRange([e.currentTarget.value,to]); setChecked(undefined); }} />}
+        <TextInput type="date" size="xs" label={mode === 'Custom' ? 'To close' : 'Date in period'} value={to} max={today}
+          onChange={e => { setRange([from,e.currentTarget.value]); setChecked(undefined); }} />
         {mode !== 'Custom' && <Text size="sm">{start} → {end}</Text>}
       </Group>
-      {!p ? <Alert color="yellow">{!start || start >= end ? 'Choose two different dates in order.' :
-        'Both closing values are required for ' + missing.map(x => x.name).join(', ') + '. Record missing values or select a single position.'}</Alert> : <>
-        <SimpleGrid cols={{base:2,sm:4}}>
-          {[['Opening',p.initial],['Closing',p.final],['Contributions',p.contributions],['Withdrawals',p.withdrawals],
-            ['Net invested flow',p.net],['Dividends paid out',p.dividends],['External fees',p.fees],['Value change',p.final-p.initial]].map(([label,n]) =>
-            <Box key={label}><Text size="xs" c="dimmed">{label}</Text><Text fw={650}>{format(Number(n))}</Text></Box>)}
-        </SimpleGrid>
-        <Checkbox label="I checked the cash flows for these positions and dates" checked={reviewed}
-          onChange={e => setReviewed(e.currentTarget.checked)} />
-        {reviewed && <>
-          <Group gap="xl">
-            <Box><Text size="xs" c="dimmed">Net investment gain / loss</Text><Text fw={700} size="xl">{format(p.gain)}</Text></Box>
-            <Box><Text size="xs" c="dimmed">Estimated period return</Text><Text fw={700} size="xl">{rate(p.rate)}</Text></Box>
-          </Group>
-          {ranked.length > 1 && <>
-            <Text size="sm" fw={600}>Contributors · highest to lowest gain</Text>
-            {ranked.map(({isin,name,r}) => r && <Group key={isin} justify="space-between">
-              <Text size="sm">{name}</Text><Text size="sm">{format(r.gain)} · {rate(r.rate)}</Text>
-            </Group>)}
+      {!p && <SnapshotChange snapshots={snapshots} currency={currency} />}
+      {!names.size ? <Text size="sm">Add a position in Holdings &amp; PAC first.</Text> :
+        !valid ? <Alert color="yellow">{end > today ? 'This period has not ended. Choose an earlier period or use Custom.' :
+          'Choose two different dates in order.'}</Alert> :
+        !p ? <>
+          <Text size="sm">Select a missing close to enter the statement value. Use zero if you had no shares at that close.</Text>
+          <SimpleGrid cols={3} spacing={4}>
+            <Text size="xs" c="dimmed">Position</Text>
+            <Text size="xs" ta="right" c="dimmed">{start}</Text>
+            <Text size="xs" ta="right" c="dimmed">{end}</Text>
+          </SimpleGrid>
+          {rows.map(({isin,name,open,close}) => <SimpleGrid key={isin} cols={3} spacing={4} style={{alignItems:'center'}}>
+            <div>
+              <Text size="sm" fw={600}>{name}</Text>
+              {name !== isin && <Text size="xs" c="dimmed">{isin}</Text>}
+              {open === 0 && close === 0 && <Text size="xs" c="dimmed">Check activity between closes</Text>}
+            </div>
+            {cell(open,start,isin,name)}
+            {cell(close,end,isin,name)}
+          </SimpleGrid>)}
+        </> : <>
+          <Statement key={[selected,start,end,reviewed].join('/')} period={p} currency={currency} names={names} reviewed={reviewed} />
+          <Checkbox label="I checked the cash flows for these positions and dates" checked={reviewed}
+            onChange={e => { setRange([from,to]); setChecked(e.currentTarget.checked ? entries : undefined); }} />
+          {reviewed && <>
+            <Text size="sm">Estimated period return · {rate(p.rate)}</Text>
+            <Text size="xs" c="dimmed">Modified Dietz estimate with end-of-day cash flows. Large flows during price swings reduce accuracy. A dash means no positive weighted capital.</Text>
+            {rows.length > 1 && <>
+              <Text size="sm" fw={600}>Contributors · highest to lowest gain</Text>
+              {rows.sort((a,b) => b.period!.gain - a.period!.gain).map(({isin,name,period}) => <Group key={isin} justify="space-between">
+                <Button variant="subtle" size="compact-sm" maw="100%" onClick={() => select(isin)}>{name}</Button>
+                <Text size="sm">{money(period!.gain,currency)} · {rate(period!.rate)}</Text>
+              </Group>)}
+            </>}
+            {currency === 'EUR' ? <Benchmark period={p} instruments={instruments} /> :
+              <Text size="xs" c="dimmed">Benchmark history is available in EUR only.</Text>}
           </>}
-          <Text size="xs" c="dimmed">Modified Dietz estimate with end-of-day cash flows. Large flows during price swings reduce accuracy. A dash means no positive weighted capital.</Text>
-          {currency === 'EUR' ? <Benchmark period={p} instruments={instruments} /> :
-            <Text size="xs" c="dimmed">Benchmark history is available in EUR only.</Text>}
         </>}
-      </>}
     </Stack>
   </Card>;
+}
+
+function SnapshotChange({ snapshots, currency }: { snapshots: Snapshot[]; currency: string }) {
+  const [a,b] = snapshots.filter(s => s.currency === currency).sort((a,b) => a.observed_on.localeCompare(b.observed_on)).slice(-2);
+  return <Box bg="var(--mantine-color-default-hover)" p="xs">
+    {a && b && <Text size="sm">Latest snapshots · All {currency} accounts · {a.observed_on} → {b.observed_on}<br />
+      {money(a.portfolio_minor,currency)} → {money(b.portfolio_minor,currency)} · Value change {money(b.portfolio_minor - a.portfolio_minor,currency)}
+    </Text>}
+    <Text size="xs" c="dimmed">Snapshots combine accounts. Record statement values and cash flows here to calculate this account’s gain or loss.</Text>
+  </Box>;
 }
 
 function Benchmark({ period, instruments }: { period: Result; instruments: Instrument[] }) {

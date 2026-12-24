@@ -1,13 +1,37 @@
 import type { InvestmentActivity } from '../../../pb/v1/holding_pb.js';
 
-type Entry = Pick<InvestmentActivity, 'isin' | 'observedOn' | 'kind' | 'amountMinor'>;
+export type Entry = Pick<InvestmentActivity, 'isin' | 'observedOn' | 'kind' | 'amountMinor'>;
+export const labels: Record<string, string> = {
+  valuation: 'Closing value', contribution: 'Contribution / purchase', withdrawal: 'Withdrawal / sale',
+  dividend: 'Dividend paid out', fee: 'Fee paid separately',
+};
 const day = (date: string) => Date.parse(date) / 86400000;
 
 export function periodEnding(end: string, mode: string) {
+  if (!end) return ['', ''];
   const d = new Date(end);
   const y = d.getUTCFullYear(), m = d.getUTCMonth();
   const last = (month: number) => new Date(Date.UTC(y, month, 0)).toISOString().slice(0, 10);
   return mode === 'Monthly' ? [last(m), last(m + 1)] : [last(0), last(12)];
+}
+
+export function defaultPeriod(entries: Entry[], today: string) {
+  const dates = [...new Set(entries.filter(e => e.kind === 'valuation').map(e => e.observedOn))].sort();
+  const [previous] = periodEnding(today, 'Monthly');
+  if (!dates.length) return periodEnding(previous, 'Monthly');
+  if (dates.length === 1) return [dates[0] === today ? previous : dates[0], today];
+  return [dates[0], dates.at(-1)!];
+}
+
+export function positions(entries: Entry[], names: Map<string, string>, start: string, end: string) {
+  return [...names].map(([isin, name]) => {
+    const records = entries.filter(e => e.isin === isin);
+    const mark = (date: string) => {
+      const e = records.find(e => e.kind === 'valuation' && e.observedOn === date);
+      return e ? Number(e.amountMinor) : undefined;
+    };
+    return { isin, name, open: mark(start), close: mark(end), period: result(records, start, end) };
+  });
 }
 
 // End-of-day valuations include that day's activity. Only subsequent cash flows belong to the period.
@@ -25,18 +49,35 @@ export function result(entries: Entry[], start: string, end: string) {
   const contributions = amounts('contribution'), withdrawals = amounts('withdrawal');
   const dividends = amounts('dividend'), fees = amounts('fee');
   const net = contributions - withdrawals;
-  const gain = final - initial - net + dividends - fees;
+  const change = final - initial;
+  const gain = change - net + dividends - fees;
   const flows = movements.map(e => ({
     date: e.observedOn,
     amount: Number(e.amountMinor) * (e.kind === 'contribution' || e.kind === 'fee' ? 1 : -1),
   }));
   const days = day(end) - day(start);
   const capital = flows.reduce((v, f) => v + f.amount * (day(end) - day(f.date)) / days, initial);
-  return { start, end, initial, final, contributions, withdrawals, net, dividends, fees, gain, flows, capital,
+  return { start, end, opening, closing, movements, initial, final, change, contributions, withdrawals, net, dividends, fees, gain, flows, capital,
     rate: capital > 0 ? gain / capital : undefined };
 }
 
 export type Result = NonNullable<ReturnType<typeof result>>;
+
+export function breakdown(p: Result) {
+  const ofKind = (kind: string) => p.movements.filter(e => e.kind === kind);
+  let total = 0;
+  return [
+    { label: 'Closing value', amount: p.final, entries: p.closing },
+    { label: 'Opening value', amount: 0 - p.initial, entries: p.opening },
+    { label: 'Contributions', amount: 0 - p.contributions, entries: ofKind('contribution') },
+    { label: 'Withdrawals', amount: p.withdrawals, entries: ofKind('withdrawal') },
+    { label: 'Dividends paid out', amount: p.dividends, entries: ofKind('dividend') },
+    { label: 'External fees', amount: 0 - p.fees, entries: ofKind('fee') },
+  ].map(step => {
+    total += step.amount;
+    return { ...step, total };
+  });
+}
 
 // Replay the same end-of-day cash flows against justETF's EUR total-return index.
 export function benchmark(period: Result, series: { date: string; changeBps: bigint }[]) {
