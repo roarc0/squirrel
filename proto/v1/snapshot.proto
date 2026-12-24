@@ -97,6 +97,9 @@ message HoldingValueUpdate {
   optional int64 expected_account_id = 7;
   optional int64 expected_instrument_id = 8;
   optional string expected_currency = 9;
+  // Check a statement amount that matches storage, independently of the other amount.
+  bool confirm_value = 10;
+  bool confirm_invested = 11;
 }
 
 // A new position in an active account. The instrument must already exist.

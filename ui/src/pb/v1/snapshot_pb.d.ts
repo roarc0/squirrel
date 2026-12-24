@@ -384,6 +384,18 @@ export declare type HoldingValueUpdate = Message<"v1.HoldingValueUpdate"> & {
    * @generated from field: optional string expected_currency = 9;
    */
   expectedCurrency?: string | undefined;
+
+  /**
+   * Check a statement amount that matches storage, independently of the other amount.
+   *
+   * @generated from field: bool confirm_value = 10;
+   */
+  confirmValue: boolean;
+
+  /**
+   * @generated from field: bool confirm_invested = 11;
+   */
+  confirmInvested: boolean;
 };
 
 /**

@@ -197,12 +197,12 @@ type CashUpdate struct {
 }
 
 type PositionUpdate struct {
-	ExpectedValueMinor, ExpectedInvestedMinor *int64
-	ExpectedAccountID, ExpectedInstrumentID   *int64
-	ExpectedCurrency                          *string
-	ValueMinor                                int64
-	InvestedMinor                             *int64
-	ConfirmUnchanged                          bool
+	ExpectedValueMinor, ExpectedInvestedMinor       *int64
+	ExpectedAccountID, ExpectedInstrumentID         *int64
+	ExpectedCurrency                                *string
+	ValueMinor                                      int64
+	InvestedMinor                                   *int64
+	ConfirmUnchanged, ConfirmValue, ConfirmInvested bool
 }
 
 type HoldingChange struct {
@@ -323,17 +323,21 @@ func (s *Store) UpdateSituation(ctx context.Context, userID string, update Situa
 		if u.InvestedMinor != nil && (*u.InvestedMinor < 0 || *u.InvestedMinor > 1_000_000_000_000) {
 			return false, errors.New("invested value is outside the supported range")
 		}
+		if (u.ConfirmUnchanged || u.ConfirmInvested) && u.InvestedMinor == nil {
+			return false, errors.New("invested amount required for confirmation")
+		}
 		result, err := tx.ExecContext(ctx, `UPDATE holdings SET
 			value_confirmed_at=CASE WHEN ?1 OR value_minor<>?2 THEN ?4 ELSE value_confirmed_at END,
-			invested_confirmed_at=CASE WHEN ?1 OR invested_minor<>?3 THEN ?4 ELSE invested_confirmed_at END,
-			updated_at=CASE WHEN ?1 THEN updated_at ELSE ?4 END, value_minor=?2, invested_minor=COALESCE(?3, invested_minor)
+			invested_confirmed_at=CASE WHEN ?12 OR invested_minor<>?3 THEN ?4 ELSE invested_confirmed_at END,
+			updated_at=CASE WHEN value_minor=?2 AND invested_minor=COALESCE(?3,invested_minor) THEN updated_at ELSE ?4 END, value_minor=?2, invested_minor=COALESCE(?3, invested_minor)
 			WHERE id=?5 AND account_id IN (SELECT id FROM accounts WHERE user_id=?6 AND archived=0
         AND currency=COALESCE(?7, currency))
       AND account_id=COALESCE(?8, account_id) AND instrument_id=COALESCE(?9, instrument_id)
       AND value_minor=COALESCE(?10, value_minor) AND invested_minor=COALESCE(?11, invested_minor)
-      AND (NOT ?1 OR (value_minor=?2 AND invested_minor=?3))`,
-			u.ConfirmUnchanged, u.ValueMinor, u.InvestedMinor, now, id, userID,
-			u.ExpectedCurrency, u.ExpectedAccountID, u.ExpectedInstrumentID, u.ExpectedValueMinor, u.ExpectedInvestedMinor)
+      AND (NOT ?1 OR value_minor=?2) AND (NOT ?12 OR invested_minor=?3)`,
+			u.ConfirmUnchanged || u.ConfirmValue, u.ValueMinor, u.InvestedMinor, now, id, userID,
+			u.ExpectedCurrency, u.ExpectedAccountID, u.ExpectedInstrumentID, u.ExpectedValueMinor, u.ExpectedInvestedMinor,
+			u.ConfirmUnchanged || u.ConfirmInvested)
 		if err != nil {
 			return false, fmt.Errorf("update holding %d: %w", id, err)
 		}

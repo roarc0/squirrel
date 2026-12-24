@@ -716,8 +716,11 @@ type HoldingValueUpdate struct {
 	ExpectedAccountId     *int64  `protobuf:"varint,7,opt,name=expected_account_id,json=expectedAccountId,proto3,oneof" json:"expected_account_id,omitempty"`
 	ExpectedInstrumentId  *int64  `protobuf:"varint,8,opt,name=expected_instrument_id,json=expectedInstrumentId,proto3,oneof" json:"expected_instrument_id,omitempty"`
 	ExpectedCurrency      *string `protobuf:"bytes,9,opt,name=expected_currency,json=expectedCurrency,proto3,oneof" json:"expected_currency,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// Check a statement amount that matches storage, independently of the other amount.
+	ConfirmValue    bool `protobuf:"varint,10,opt,name=confirm_value,json=confirmValue,proto3" json:"confirm_value,omitempty"`
+	ConfirmInvested bool `protobuf:"varint,11,opt,name=confirm_invested,json=confirmInvested,proto3" json:"confirm_invested,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *HoldingValueUpdate) Reset() {
@@ -811,6 +814,20 @@ func (x *HoldingValueUpdate) GetExpectedCurrency() string {
 		return *x.ExpectedCurrency
 	}
 	return ""
+}
+
+func (x *HoldingValueUpdate) GetConfirmValue() bool {
+	if x != nil {
+		return x.ConfirmValue
+	}
+	return false
+}
+
+func (x *HoldingValueUpdate) GetConfirmInvested() bool {
+	if x != nil {
+		return x.ConfirmInvested
+	}
+	return false
 }
 
 // A new position in an active account. The instrument must already exist.
@@ -1292,7 +1309,7 @@ const file_v1_snapshot_proto_rawDesc = "" +
 	"\x16expected_balance_minor\x18\x04 \x01(\x03H\x00R\x14expectedBalanceMinor\x88\x01\x01\x120\n" +
 	"\x11expected_currency\x18\x05 \x01(\tH\x01R\x10expectedCurrency\x88\x01\x01B\x19\n" +
 	"\x17_expected_balance_minorB\x14\n" +
-	"\x12_expected_currency\"\xd4\x04\n" +
+	"\x12_expected_currency\"\xa4\x05\n" +
 	"\x12HoldingValueUpdate\x12\x1d\n" +
 	"\n" +
 	"holding_id\x18\x01 \x01(\x03R\tholdingId\x12\x1f\n" +
@@ -1304,7 +1321,10 @@ const file_v1_snapshot_proto_rawDesc = "" +
 	"\x17expected_invested_minor\x18\x06 \x01(\x03H\x02R\x15expectedInvestedMinor\x88\x01\x01\x123\n" +
 	"\x13expected_account_id\x18\a \x01(\x03H\x03R\x11expectedAccountId\x88\x01\x01\x129\n" +
 	"\x16expected_instrument_id\x18\b \x01(\x03H\x04R\x14expectedInstrumentId\x88\x01\x01\x120\n" +
-	"\x11expected_currency\x18\t \x01(\tH\x05R\x10expectedCurrency\x88\x01\x01B\x11\n" +
+	"\x11expected_currency\x18\t \x01(\tH\x05R\x10expectedCurrency\x88\x01\x01\x12#\n" +
+	"\rconfirm_value\x18\n" +
+	" \x01(\bR\fconfirmValue\x12)\n" +
+	"\x10confirm_invested\x18\v \x01(\bR\x0fconfirmInvestedB\x11\n" +
 	"\x0f_invested_minorB\x17\n" +
 	"\x15_expected_value_minorB\x1a\n" +
 	"\x18_expected_invested_minorB\x16\n" +

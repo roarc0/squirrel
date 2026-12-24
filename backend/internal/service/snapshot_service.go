@@ -102,6 +102,7 @@ func (s *Server) UpdateSituation(ctx context.Context, req *connect.Request[portv
 		}
 		positions[u.HoldingId] = store.PositionUpdate{
 			ValueMinor: u.ValueMinor, InvestedMinor: u.InvestedMinor, ConfirmUnchanged: u.ConfirmUnchanged,
+			ConfirmValue: u.ConfirmValue, ConfirmInvested: u.ConfirmInvested,
 			ExpectedValueMinor: u.ExpectedValueMinor, ExpectedInvestedMinor: u.ExpectedInvestedMinor,
 			ExpectedAccountID: u.ExpectedAccountId, ExpectedInstrumentID: u.ExpectedInstrumentId, ExpectedCurrency: u.ExpectedCurrency,
 		}

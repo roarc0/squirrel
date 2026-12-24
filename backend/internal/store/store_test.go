@@ -635,6 +635,22 @@ func TestAmountChecksAreIndependentAndAtomic(t *testing.T) {
 	if a.BalanceConfirmedAt != old || h.ValueConfirmedAt != "" || h.InvestedConfirmedAt != old {
 		t.Fatal("metadata or a dated snapshot confirmed an amount")
 	}
+	for _, invalid := range []PositionUpdate{
+		{ValueMinor: 999, ConfirmValue: true},
+		{ValueMinor: 1000, ConfirmInvested: true},
+		{ValueMinor: 1000, InvestedMinor: &h.ValueMinor, ConfirmInvested: true},
+	} {
+		if _, err := s.UpdateSituation(ctx, owner, SituationUpdate{Positions: map[int64]PositionUpdate{h.ID: invalid}}); err == nil {
+			t.Fatal("accepted a missing or stale statement check")
+		}
+	}
+	onlyValue := SituationUpdate{Positions: map[int64]PositionUpdate{h.ID: {ValueMinor: 1000, ConfirmValue: true}}}
+	if _, err := s.UpdateSituation(ctx, owner, onlyValue); err != nil {
+		t.Fatal(err)
+	}
+	if _, checked := read(); checked.ValueConfirmedAt == "" || checked.InvestedConfirmedAt != old || checked.UpdatedAt != h.UpdatedAt {
+		t.Fatal("value-only statement confirmation also modified the basis or edit timestamp")
+	}
 	h.ValueMinor = 0
 	if err := s.SaveHolding(ctx, &h); err != nil {
 		t.Fatal(err)
