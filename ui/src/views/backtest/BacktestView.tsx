@@ -32,6 +32,11 @@ import { HoldingPeriods } from './HoldingPeriods';
 import { CorrelationMatrix } from './CorrelationMatrix';
 import { colors, eur, pct } from './format';
 import { copyPAC, selectPACs, type DraftPlan } from './draft';
+import { useProfile } from '../../hooks/useProfile';
+import { modelPortfolios } from '../../utils/modelPortfolios';
+import { strategy, modelStrategy, validateStrategy, type Strategy } from './comparison';
+import { StrategyEditor } from './StrategyEditor';
+import { StrategyResults } from './StrategyResults';
 import { RefreshBacktestData } from './RefreshBacktestData';
 
 function AnalysisSection({ title, children }: { title: string; children: React.ReactNode }) {
@@ -46,11 +51,13 @@ function AnalysisSection({ title, children }: { title: string; children: React.R
 }
 
 export function BacktestView({
+  initialDraft,
   accounts,
   holdings,
   instruments,
   reload,
 }: {
+  initialDraft?: string;
   accounts: Account[];
   holdings: Holding[];
   instruments: Instrument[];
@@ -71,6 +78,18 @@ export function BacktestView({
       ? eligible.map((account) => copyPAC(account, holdings))
       : [{ id: 'custom', name: 'Custom portfolio', monthly: 300, allocations: [] }],
   );
+  const [profile] = useProfile();
+  const models = modelPortfolios(profile.draft_portfolios_json);
+  const pacs = eligible.map((a) => copyPAC(a, holdings));
+  const catalog = new Set(instruments.map((i) => i.isin));
+  const [compare, setCompare] = useState(!!initialDraft);
+  const [expanded, setExpanded] = useState(true);
+  const [monthly, setMonthly] = useState<number | string>(pacs[0]?.monthly ?? 300);
+  const [strategies, setStrategies] = useState<Strategy[]>(() => {
+    const draft = models.find((m) => m.id === initialDraft);
+    return [strategy('A', pacs[0]), draft ? modelStrategy('B', draft, 'target_pct') : strategy('B')];
+  });
+  const activePlans = compare ? strategies : plans;
   const accountIds = plans.filter((plan) => plan.id !== 'custom').map((plan) => plan.id);
   const [initial, setInitial] = useState<number | string>(0);
   const [period, setPeriod] = useState('max');
@@ -79,6 +98,7 @@ export function BacktestView({
   const [rebalance, setRebalance] = useState('none');
   const [riskFree, setRiskFree] = useState<number | string>(0);
   const [target, setTarget] = useState<number | string>(0);
+  const [runId, setRunId] = useState(0);
   const [result, setResult] = useState<RunBacktestResponse>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -117,7 +137,9 @@ export function BacktestView({
   };
   const inputKey = JSON.stringify({
     dataVersion,
-    plans,
+    plans: activePlans,
+    compare,
+    monthly: compare ? monthly : undefined,
     initial,
     period,
     start: period === 'max' ? '' : start,
@@ -126,7 +148,24 @@ export function BacktestView({
     riskFree,
     target,
   });
-  const refreshIsins = [...new Set(plans.flatMap((plan) => plan.allocations.map((a) => a.isin)))];
+  const refreshIsins = [
+    ...new Set(
+      activePlans.flatMap((plan) =>
+        plan.allocations.filter((a) => a.weight > 0 && catalog.has(a.isin)).map((a) => a.isin),
+      ),
+    ),
+  ];
+  const noBudget = compare && !(Number(initial) > 0 || Number(monthly) > 0);
+  const blocked =
+    refreshing ||
+    noBudget ||
+    (compare
+      ? strategies.some((plan) => validateStrategy(plan, catalog))
+      : plans.some(
+          (plan) =>
+            plan.allocations.every((a) => a.weight <= 0) ||
+            plan.allocations.reduce((sum, a) => sum + Math.round(a.weight * 100), 0) > 10000,
+        ));
 
   const run = async () => {
     controller.current?.abort();
@@ -137,10 +176,12 @@ export function BacktestView({
     try {
       const response = await backtestClient.runBacktest(
         {
-          draftPlans: plans.map((plan) => ({
+          compareStrategies: compare,
+          monthlyMinor: compare ? BigInt(Math.round(Number(monthly) * 100)) : 0n,
+          draftPlans: activePlans.map((plan) => ({
             id: plan.id,
             name: plan.name,
-            monthlyMinor: BigInt(Math.round(plan.monthly * 100)),
+            monthlyMinor: 'monthly' in plan ? BigInt(Math.round(plan.monthly * 100)) : 0n,
             allocations: plan.allocations
               .filter((a) => a.weight > 0)
               .map((a) => ({ isin: a.isin, weightBps: Math.round(a.weight * 100) })),
@@ -155,10 +196,15 @@ export function BacktestView({
         { signal: request.signal },
       );
       if (!request.signal.aborted) {
+        setRunId((id) => id + 1);
         setResult(response);
         setMonth(undefined);
         setRunInputs(inputKey);
-        setPortfolioId('combined');
+        setPortfolioId(compare ? response.portfolios[0].id : 'combined');
+        setExpanded(false);
+        requestAnimationFrame(() =>
+          document.getElementById('backtest-header')?.scrollIntoView({ block: 'start' }),
+        );
         setCompareId(null);
       }
     } catch (cause) {
@@ -170,7 +216,7 @@ export function BacktestView({
 
   const portfolios = result?.combined
     ? [result.combined, ...(result.portfolios.length > 1 ? result.portfolios : [])]
-    : [];
+    : (result?.portfolios ?? []);
   const portfolio = portfolios.find((p) => p.id === portfolioId) ?? portfolios[0];
   const comparison = portfolios.find((p) => p.id === compareId && p.id !== portfolio?.id);
   const last = portfolio?.series.at(-1);
@@ -191,159 +237,237 @@ export function BacktestView({
   }));
 
   return (
-    <Stack gap="lg">
-      <SectionHeader
-        title="Portfolio backtest"
-        subtitle="Replay your PACs or a custom allocation through real historical markets."
-        badge={
-          <Badge variant="light" color="blue">
-            Historical analysis
-          </Badge>
-        }
-      />
-      <Card withBorder p="lg" radius="md">
-        <Stack gap="md">
-          <Group align="end">
-            <MultiSelect
-              label="PACs to backtest"
-              placeholder="Choose one or more PACs, or build from scratch"
-              value={accountIds}
-              onChange={choosePACs}
-              data={eligible.map((a) => ({ value: String(a.id), label: a.name }))}
-              clearable
-              searchable
-              style={{ flex: 1, minWidth: 220 }}
-            />
-            <Button variant="subtle" onClick={() => choosePACs([])}>
-              Start from scratch
-            </Button>
-            <Badge color="gray" variant="light">
-              EUR · Dividends reinvested
-            </Badge>
-          </Group>
-          <Text size="xs" c="dimmed">
-            Replace instruments and edit weights directly below. Changes apply only to this backtest; saved
-            PACs stay unchanged.
-          </Text>
-          <AllocationEditor key={dataVersion} plans={plans} instruments={instruments} onChange={setPlans} />
-          <Group justify="space-between">
-            <div>
-              <Text size="sm" fw={500}>
-                Analysis period
-              </Text>
-              <Text size="xs" c="dimmed">
-                Max automatically uses all available shared history, independent of when you created your PAC.
-              </Text>
-            </div>
+    <Stack gap="sm">
+      <div id="backtest-header" style={{ scrollMarginTop: 72 }}>
+        <SectionHeader
+          title="Portfolio backtest"
+          subtitle={
+            !expanded
+              ? undefined
+              : compare
+                ? 'Test alternative uses of one EUR budget over the same dates.'
+                : 'Replay monthly EUR PACs together or build a custom allocation.'
+          }
+          actions={
             <SegmentedControl
-              aria-label="Analysis period"
-              value={period}
-              onChange={setPeriod}
+              aria-label="Backtest mode"
+              disabled={busy || refreshing}
+              value={compare ? 'compare' : 'portfolio'}
+              onChange={(v) => {
+                setCompare(v === 'compare');
+                setExpanded(true);
+                setResult(undefined);
+                setError('');
+                setMonth(undefined);
+              }}
               data={[
-                { value: 'max', label: 'Max history' },
-                { value: 'custom', label: 'Custom dates' },
+                { value: 'portfolio', label: 'My portfolio' },
+                { value: 'compare', label: 'Compare strategies' },
               ]}
             />
-          </Group>
-          {period === 'custom' && (
-            <SimpleGrid cols={2}>
-              <TextInput
-                type="date"
-                label="Start date"
-                description="Empty = earliest shared date"
-                value={start}
-                onChange={(e) => setStart(e.currentTarget.value)}
-                max={end || new Date().toISOString().slice(0, 10)}
-              />
-              <TextInput
-                type="date"
-                label="End date"
-                description="Empty = latest shared date"
-                value={end}
-                onChange={(e) => setEnd(e.currentTarget.value)}
-                min={start || undefined}
-                max={new Date().toISOString().slice(0, 10)}
-              />
-            </SimpleGrid>
-          )}
-          {period === 'max' && result && runInputs === inputKey && (
-            <Text size="sm" c="blue">
-              Maximum available period: {result.startDate} → {result.endDate}
-            </Text>
-          )}
-          <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <NumberInput
-              label="Initial investment (€)"
-              description={
-                plans.length > 1
-                  ? 'Split by monthly budgets, or equally if all are zero'
-                  : 'Added to the first monthly deposit'
-              }
-              value={initial}
-              onChange={setInitial}
-              min={0}
-              max={1e10}
-              decimalScale={2}
-            />
-          </SimpleGrid>
-          <SimpleGrid cols={{ base: 1, sm: 3 }}>
-            <Select
-              label="Rebalancing"
-              value={rebalance}
-              onChange={(v) => setRebalance(v ?? 'none')}
-              data={[
-                { value: 'none', label: 'None · new deposits follow weights' },
-                { value: 'monthly', label: 'Monthly · first calendar day' },
-                { value: 'annually', label: 'Annually · 1 January' },
-              ]}
-            />
-            <NumberInput
-              label="Risk-free rate (% / year)"
-              value={riskFree}
-              onChange={setRiskFree}
-              min={-99}
-              max={100}
-              decimalScale={2}
-            />
-            <NumberInput
-              label="Sortino target (% / year)"
-              value={target}
-              onChange={setTarget}
-              min={-99}
-              max={100}
-              decimalScale={2}
-            />
-          </SimpleGrid>
-          <Divider />
-          <RefreshBacktestData
-            isins={refreshIsins}
-            disabled={busy}
-            busy={refreshing}
-            onBusyChange={setRefreshing}
-            onComplete={async () => {
-              setDataVersion((version) => version + 1);
-              await reload({ refreshInstruments: true });
-            }}
-          />
-          <Group justify="space-between" align="center">
-            <Text size="xs" c="dimmed" maw={650}>
-              Real history only. The newest instrument sets the earliest shared start; missing internal dates
-              stop the calculation. Cash earns 0%. No personal taxes, trading fees or inflation adjustment.
-            </Text>
+          }
+        />
+      </div>
+      <Card
+        withBorder={expanded}
+        p={expanded ? { base: 'xs', sm: 'md' } : 0}
+        bg={expanded ? undefined : 'transparent'}
+        radius="md"
+      >
+        <Stack gap="sm">
+          <div hidden={!expanded} inert={busy}>
+            <Stack gap="md">
+              {compare ? (
+                <StrategyEditor
+                  plans={strategies}
+                  pacs={pacs}
+                  models={models}
+                  instruments={instruments}
+                  catalog={catalog}
+                  monthly={Number(monthly)}
+                  onChange={setStrategies}
+                  key={dataVersion}
+                />
+              ) : (
+                <>
+                  <Group align="end">
+                    <MultiSelect
+                      label="PACs to backtest"
+                      placeholder="Choose one or more PACs, or build from scratch"
+                      value={accountIds}
+                      onChange={choosePACs}
+                      data={eligible.map((a) => ({ value: String(a.id), label: a.name }))}
+                      clearable
+                      searchable
+                      style={{ flex: 1, minWidth: 220 }}
+                    />
+                    <Button variant="subtle" onClick={() => choosePACs([])}>
+                      Start from scratch
+                    </Button>
+                    <Badge color="gray" variant="light">
+                      EUR · Dividends reinvested
+                    </Badge>
+                  </Group>
+                  <Text size="xs" c="dimmed">
+                    Replace instruments and edit weights directly below. Changes apply only to this backtest;
+                    saved PACs stay unchanged.
+                  </Text>
+                  <AllocationEditor
+                    key={dataVersion}
+                    plans={plans}
+                    instruments={instruments}
+                    onChange={setPlans}
+                  />
+                </>
+              )}
+              <Group justify="space-between">
+                <div>
+                  <Text size="sm" fw={500}>
+                    Analysis period
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    Max automatically uses all available shared history, independent of when you created your
+                    PAC.
+                  </Text>
+                </div>
+                <SegmentedControl
+                  aria-label="Analysis period"
+                  value={period}
+                  onChange={setPeriod}
+                  data={[
+                    { value: 'max', label: 'Max history' },
+                    { value: 'custom', label: 'Custom dates' },
+                  ]}
+                />
+              </Group>
+              {period === 'custom' && (
+                <SimpleGrid cols={2}>
+                  <TextInput
+                    type="date"
+                    label="Start date"
+                    description="Empty = earliest shared date"
+                    value={start}
+                    onChange={(e) => setStart(e.currentTarget.value)}
+                    max={end || new Date().toISOString().slice(0, 10)}
+                  />
+                  <TextInput
+                    type="date"
+                    label="End date"
+                    description="Empty = latest shared date"
+                    value={end}
+                    onChange={(e) => setEnd(e.currentTarget.value)}
+                    min={start || undefined}
+                    max={new Date().toISOString().slice(0, 10)}
+                  />
+                </SimpleGrid>
+              )}
+              {period === 'max' && result && runInputs === inputKey && (
+                <Text size="sm" c="blue">
+                  Maximum available period: {result.startDate} → {result.endDate}
+                </Text>
+              )}
+              <SimpleGrid cols={{ base: 1, sm: compare ? 3 : 2 }}>
+                <NumberInput
+                  label="Initial investment (€)"
+                  value={initial}
+                  onChange={setInitial}
+                  min={0}
+                  max={1e10}
+                  decimalScale={2}
+                />
+                {compare && (
+                  <NumberInput
+                    label="Monthly deposit (€)"
+                    value={monthly}
+                    onChange={setMonthly}
+                    min={0}
+                    max={1e10}
+                    decimalScale={2}
+                    error={noBudget && 'Enter an initial or monthly amount'}
+                  />
+                )}
+                <Select
+                  label="Rebalancing"
+                  value={rebalance}
+                  onChange={(v) => setRebalance(v ?? 'none')}
+                  data={[
+                    { value: 'none', label: 'None · new deposits follow weights' },
+                    { value: 'monthly', label: 'Monthly · first calendar day' },
+                    { value: 'annually', label: 'Annually · 1 January' },
+                  ]}
+                />
+              </SimpleGrid>
+              {!compare && plans.length > 1 && (
+                <Text size="xs" c="dimmed">
+                  Initial capital is split by PAC budgets, or equally if all are zero.
+                </Text>
+              )}
+              <details>
+                <summary style={{ cursor: 'pointer', fontSize: 13 }}>
+                  Advanced assumptions · Risk-free {riskFree || 0}% · Sortino target {target || 0}% · Refresh
+                  data
+                </summary>
+                <Stack mt="xs" gap="sm">
+                  <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                    <NumberInput
+                      label="Risk-free rate (% / year)"
+                      value={riskFree}
+                      onChange={setRiskFree}
+                      min={-99}
+                      max={100}
+                      decimalScale={2}
+                    />
+                    <NumberInput
+                      label="Sortino target (% / year)"
+                      value={target}
+                      onChange={setTarget}
+                      min={-99}
+                      max={100}
+                      decimalScale={2}
+                    />
+                  </SimpleGrid>
+                  <Divider />
+                  <RefreshBacktestData
+                    isins={refreshIsins}
+                    disabled={busy}
+                    busy={refreshing}
+                    onBusyChange={setRefreshing}
+                    onComplete={async () => {
+                      setDataVersion((version) => version + 1);
+                      await reload({ refreshInstruments: true });
+                    }}
+                  />
+                </Stack>
+              </details>
+              <Text size="xs" c="dimmed">
+                Dividends reinvested · Unassigned cash earns 0% · Excludes personal taxes, trading fees and
+                inflation.
+              </Text>
+            </Stack>
+          </div>
+          <Group justify="space-between" gap="xs">
+            {result ? (
+              <Button
+                size="xs"
+                variant="default"
+                disabled={busy || refreshing}
+                onClick={() => setExpanded(!expanded)}
+              >
+                {expanded ? 'View results' : 'Edit assumptions'}
+              </Button>
+            ) : (
+              <Text size="xs" c="dimmed">
+                Your saved allocations stay unchanged.
+              </Text>
+            )}
             <Button
+              size="xs"
               leftSection={<IconPlayerPlay size={16} />}
               loading={busy}
-              disabled={
-                refreshing ||
-                plans.some(
-                  (plan) =>
-                    plan.allocations.every((a) => a.weight <= 0) ||
-                    plan.allocations.reduce((sum, a) => sum + Math.round(a.weight * 100), 0) > 10000,
-                )
-              }
+              disabled={blocked}
               onClick={() => void run()}
             >
-              Run backtest
+              {compare ? 'Run comparison' : 'Run backtest'}
             </Button>
           </Group>
           {busy && (
@@ -371,7 +495,7 @@ export function BacktestView({
         </Stack>
       </Card>
 
-      {!result && !busy && !error && (
+      {!compare && !result && !busy && !error && (
         <Card withBorder p="xl" radius="md">
           <Stack align="center" gap="sm">
             <IconChartLine size={32} color={colors[0]} />
@@ -391,8 +515,9 @@ export function BacktestView({
               instrument history.
             </Alert>
           )}
+          {compare && <StrategyResults key={runId} result={result} />}
           <Group justify="space-between">
-            <Title order={2}>Your portfolio and strategy</Title>
+            <Title order={2}>{compare ? 'Explore a strategy' : 'Your portfolio and strategy'}</Title>
             {portfolios.length > 1 && (
               <Select
                 aria-label="Portfolio analysis"
@@ -403,7 +528,10 @@ export function BacktestView({
                   setPortfolioId(v ?? 'combined');
                   setCompareId(null);
                 }}
-                data={portfolios.map((p) => ({ value: p.id, label: p.name }))}
+                data={portfolios.map((p) => ({
+                  value: p.id,
+                  label: compare ? p.id + ' · ' + p.name : p.name,
+                }))}
               />
             )}
           </Group>
@@ -417,7 +545,7 @@ export function BacktestView({
               </Group>
               <AllocationSummary rows={composition} />
               <Text size="xs" c="dimmed">
-                Initial allocation / contribution weights. Market weights drift between rebalancing dates.
+                Initial allocation and contribution weights. Market weights drift between rebalancing dates.
               </Text>
               <SimpleGrid cols={{ base: 2, sm: 3, lg: 6 }}>
                 {[
@@ -528,7 +656,7 @@ export function BacktestView({
                   onChange={setCompareId}
                   data={portfolios
                     .filter((p) => p.id !== portfolio.id)
-                    .map((p) => ({ value: p.id, label: p.name }))}
+                    .map((p) => ({ value: p.id, label: compare ? p.id + ' · ' + p.name : p.name }))}
                 />
               )}
             </Group>
@@ -562,7 +690,7 @@ export function BacktestView({
                       ...(comparison
                         ? [
                             {
-                              name: comparison.name,
+                              name: compare ? comparison.id + ' · ' + comparison.name : comparison.name,
                               color: colors[1],
                               values: comparison.series.map((d) => d.index - 1),
                             },
@@ -594,10 +722,10 @@ export function BacktestView({
           <AnalysisSection title="Methodology & data">
             <Stack gap="sm">
               <Text size="sm">
-                This is a historical simulation of the selected allocations. The initial amount and first monthly
-                contribution are invested at the first available close; later contributions are invested at
-                the first calendar-day close of each month. Rebalancing takes place after deposits,
-                independently within each account.
+                This is a historical simulation of the selected allocations. The initial amount and first
+                monthly contribution are invested at the first available close; later contributions are
+                invested at the first calendar-day close of each month. Rebalancing takes place after
+                deposits, independently within each account.
               </Text>
               <Text size="sm">
                 Fractional total-return index units represent reinvested dividends. Fund-currency labels do

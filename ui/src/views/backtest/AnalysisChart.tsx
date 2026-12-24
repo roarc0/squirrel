@@ -15,6 +15,7 @@ export function AnalysisChart({
   money = false,
   id,
   interval,
+  startWindow,
 }: {
   dates: string[];
   lines: ChartLine[];
@@ -22,14 +23,16 @@ export function AnalysisChart({
   money?: boolean;
   id?: string;
   interval?: Pick<MonthDetail, 'start' | 'end'>;
+  startWindow?: boolean;
 }) {
   const { ref, width } = useElementSize();
   const [hover, setHover] = useState<number>();
   const w = Math.max(360, Math.round(width || 800));
   const geometry = useMemo(() => {
     const values = lines.map((line) => line.values.map((value) => (money ? value : value * 100)));
-    const scale = values.flat();
-    return values.map((row) => chartGeometry(row, scale, false, w));
+    // Bound the scale input even for several century-long daily series.
+    const scale = values.flatMap((row) => [Math.min(...row), Math.max(...row)]);
+    return values.map((row) => chartGeometry(row, scale, money, w));
   }, [lines, money, w]);
   const active = hover === undefined ? undefined : Math.min(hover, dates.length - 1);
   const fmt = (value: number) => (money ? eur(value) : `${value.toFixed(2)}%`);
@@ -41,18 +44,25 @@ export function AnalysisChart({
       </Text>
     );
   const first = geometry[0];
+  const inspect = (e: React.PointerEvent<SVGSVGElement>) => {
+    const b = e.currentTarget.getBoundingClientRect();
+    setHover(nearestChartIndex(((e.clientX - b.left) / b.width) * w, dates.length, w));
+  };
   return (
     <Stack gap="xs" ref={ref} id={id} style={{ scrollMarginTop: 80 }}>
-      {interval && <Anchor size="xs" ta="center" href="#backtest-month">
-        Selected interval · {dates[interval.start]} → {dates[interval.end]} · Return to month
-      </Anchor>}
+      {interval && (
+        <Anchor size="xs" ta="center" href={startWindow ? '#start-months' : '#backtest-month'}>
+          Selected interval · {dates[interval.start]} → {dates[interval.end]} ·{' '}
+          {startWindow ? 'Return to starts' : 'Return to month'}
+        </Anchor>
+      )}
       <Group gap="md" justify="center" mih={24}>
         {active !== undefined && (
           <Text size="xs" fw={600}>
             {dates[active]}
           </Text>
         )}
-        {lines.map(line => (
+        {lines.map((line) => (
           <Group key={line.name} gap={5}>
             <Box w={14} h={3} bg={line.color} />
             <Text size="xs">
@@ -64,17 +74,18 @@ export function AnalysisChart({
       </Group>
       <svg
         viewBox={`0 0 ${w} 255`}
-        style={{ width: '100%', height: 255, display: 'block' }}
+        style={{ width: '100%', height: 'auto', maxHeight: 285, display: 'block', touchAction: 'pan-y' }}
         role="img"
         aria-label={`${title}. Use left and right arrow keys to inspect dates.`}
         tabIndex={0}
-        onPointerMove={(e) => {
-          const b = e.currentTarget.getBoundingClientRect();
-          setHover(nearestChartIndex(((e.clientX - b.left) / b.width) * w, dates.length, w));
+        onPointerMove={inspect}
+        onPointerDown={inspect}
+        onPointerLeave={(e) => {
+          if (e.pointerType !== 'touch') setHover(undefined);
         }}
-        onPointerLeave={() => setHover(undefined)}
         onBlur={() => setHover(undefined)}
         onKeyDown={(e) => {
+          if (e.key === 'Escape') setHover(undefined);
           if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
             e.preventDefault();
             setHover(
@@ -96,9 +107,27 @@ export function AnalysisChart({
             </g>
           );
         })}
-        {interval && <rect x={first.points[interval.start].x} y={24} height={196}
-          width={Math.max(2, first.points[interval.end].x - first.points[interval.start].x)}
-          fill="var(--mantine-primary-color-filled)" opacity={0.24} />}
+        {first.low < 0 && first.high > 0 && (
+          <line
+            x1={74}
+            x2={w - 20}
+            y1={24 + (196 * first.high) / (first.high - first.low)}
+            y2={24 + (196 * first.high) / (first.high - first.low)}
+            stroke="currentColor"
+            opacity={0.42}
+            strokeDasharray="4 3"
+          />
+        )}
+        {interval && (
+          <rect
+            x={first.points[interval.start].x}
+            y={24}
+            height={196}
+            width={Math.max(2, first.points[interval.end].x - first.points[interval.start].x)}
+            fill="var(--mantine-primary-color-filled)"
+            opacity={0.24}
+          />
+        )}
         {geometry.map((g, i) => (
           <polyline
             key={lines[i].name}

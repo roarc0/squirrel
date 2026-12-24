@@ -41,7 +41,7 @@ async function portfolioOnPhone(t) {
     await page.getByText(text, {exact: true}).first().waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390, path);
   };
-  return {page, origin, errors, open};
+  return {page, origin, errors, open, database:join(dir,'demo.db')};
 }
 
 test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
@@ -1527,5 +1527,90 @@ test('Accounts updates cash across currencies, with explicit zeros and checks on
   assert.equal(refined.length,2);
   assert.equal(refined.find(s => s.currency === 'USD').totalMinor,'135956');
   assert.equal(refined.find(s => s.currency === 'EUR').cashMinor,'5375');
+  assert.deepEqual(errors,[]);
+});
+
+test('strategy comparison replays a PAC, Sandbox and one ETF on the same budget and history', {timeout:45000}, async t => {
+  const {page,origin,errors,open,database} = await portfolioOnPhone(t);
+  const post = async (method,data={}) => {
+    const response = await page.request.post(origin+'/v1.'+method,{data});
+    assert.ok(response.ok(),method);
+    return response.json();
+  };
+  const ids = ['IE00B4L5Y983','IE00BKM4GZ66'];
+  const seed = {app:'squirrel',version:1,snapshots:[],accounts:[{
+    name:'Monthly PAC',currency:'EUR',account_type:'broker',pac_amount_minor:50000,
+    holdings:ids.map((instrument_isin,i)=>({instrument_isin,instrument_name:i?'Emerging markets':'World equities',
+      instrument_type:'etf',pac_frequency:'monthly',is_pac:true,pac_bps:i ? 4000 : 6000})),
+  }]};
+  await post('SystemService/RestoreBackup',{backupData:Buffer.from(JSON.stringify(seed)).toString('base64')});
+  const before = await post('HoldingService/ListHoldings');
+  // Populate only this disposable server's cache, so the browser runs the actual Go simulator offline.
+  const {DatabaseSync} = await import('node:sqlite');
+  const db = new DatabaseSync(database);
+  try {
+    db.exec('BEGIN');
+    const insert = db.prepare('INSERT INTO instrument_performance(isin,date,change_bps) VALUES(?,?,?)');
+    for (const [i,isin] of ids.entries()) {
+      const first = Date.UTC(2007+i,0,1);
+      let count = 0;
+      for(let ms=first;ms<=Date.UTC(2024,0,1);ms+=86400000) {
+        const change = Math.round(count*(i?1:2)+Math.sin(count/(i?160:310))*(i?3700:2400));
+        insert.run(isin,new Date(ms).toISOString().slice(0,10),change);
+        count++;
+      }
+      db.prepare('INSERT INTO instrument_performance_meta(isin,fetched_at,point_count) VALUES(?,?,?)').run(isin,new Date().toISOString(),count);
+    }
+    db.exec('COMMIT');
+  } finally { db.close(); }
+  const button = name => page.getByRole('button',{name,exact:true});
+  await open('/sandbox','Model Holdings & Target Percentage Shares');
+  await button('Compare in Backtest').click();
+  const run = button('Run comparison');
+  await run.waitFor();
+  assert.equal(await page.getByLabel('Monthly deposit (€)').inputValue(),'500');
+  await page.getByText('PAC shares',{exact:true}).click();
+  await button('Add strategy').click();
+  assert.ok(await run.isDisabled());
+  await page.getByRole('combobox',{name:'Add instrument to C'}).fill('World equities');
+  await page.getByRole('option',{name:/World equities/}).click();
+  const replacement = page.getByRole('combobox',{name:'C instrument 1'});
+  for (const fund of ['Emerging markets','World equities']) {
+    await replacement.fill(fund);
+    await page.getByRole('option',{name:new RegExp(fund)}).click();
+    assert.equal(await page.getByLabel('Strategy C name').inputValue(),fund);
+  }
+  await page.getByLabel('Initial investment (€)').fill('1000');
+  await page.getByText(/Shared history · 2008-01-01/).waitFor();
+  await run.click();
+  const outcomes = page.getByRole('table',{name:'Strategy outcomes'});
+  await outcomes.waitFor({timeout:15000});
+  await page.getByText(/€1,000 upfront.*€500\/mo.*€97,500 deposited/).waitFor();
+  assert.equal(await outcomes.getByRole('columnheader').count(),4);
+  assert.equal(await page.getByText('Combined PACs',{exact:true}).count(),0);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+  await page.getByText('Lead vs A',{exact:true}).click();
+  const chart = page.getByRole('img',{name:/Strategy comparison/});
+  await chart.press('ArrowRight');
+  await page.getByText(/B vs A · .*%/).first().waitFor();
+  await page.getByText('157 starts',{exact:true}).waitFor();
+  await page.getByRole('radiogroup',{name:'Investment horizon'}).getByText('15Y',{exact:true}).click();
+  await page.getByText('13 starts',{exact:true}).waitFor();
+  await page.getByRole('button',{name:/Jan 2008 → 2023-01-01/}).click();
+  const window = page.getByRole('region',{name:'Selected investment window'});
+  await window.getByText(/2008-01-01 → 2023-01-01/).waitFor();
+  await page.getByRole('link',{name:/Selected interval · 2008-01-01 → 2023-01-01/}).waitFor();
+  await page.keyboard.press('Control+h');
+  assert.doesNotMatch(await outcomes.innerText(),/€/);
+  assert.doesNotMatch(await window.innerText(),/€/);
+  await page.keyboard.press('Control+h');
+  await button('Edit assumptions').click();
+  await page.getByLabel('Monthly deposit (€)').fill('650');
+  await page.getByText(/Results below show the last completed run/).waitFor();
+  await page.getByText(/€1,000 upfront.*€500\/mo/).waitFor();
+  await page.setViewportSize({width:1366,height:840});
+  await button('View results').click();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=1366));
+  assert.deepEqual(await post('HoldingService/ListHoldings'),before);
   assert.deepEqual(errors,[]);
 });

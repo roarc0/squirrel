@@ -26,6 +26,7 @@ statistics are nil, never a fabricated zero.
 | --- | --- |
 | `history.go` | Validate and join common dates; report original coverage |
 | `simulation.go` | Deposits, purchases, cash, rebalancing, combined accounts |
+| `starts.go` | Fresh monthly starts and anniversary balances for alternatives |
 | `analysis.go` | Validate portfolio observations and compose analyses |
 | `heatmap.go` | Geometric calendar month/year returns and partial periods |
 | `rolling.go` | Trailing 1/3/5-year annualized returns |

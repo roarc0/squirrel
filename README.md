@@ -173,9 +173,21 @@ Set `ai_enabled: true` in `squirrel.yaml` and use `just run` to start the local 
 
 The bank projection applies each account's marginal interest tiers, then subtracts its configured flat tax estimate and annual fee. Different currencies remain separate until FX conversion is implemented.
 
-Tools → Backtest replays EUR monthly PACs individually or together, or a custom allocation. It provides cash-flow-neutral returns, investor XIRR, risk metrics, calendar heatmaps, rolling returns, drawdowns, holding-period outcomes and instrument correlations. The analysis uses only shared real history and reports the instrument limiting the start date; no proxy prices are invented. Simulation conventions and limitations are documented in the backtest package.
+### Backtesting a PAC
+
+Open **Tools → Backtest**. **My portfolio** replays one or more EUR monthly PACs together or runs a custom allocation. Initial capital is split across accounts according to their monthly budgets, or equally if all budgets are zero.
+
+**Compare strategies** gives two or three alternatives the same opening amount, monthly deposit, dates and rebalancing schedule. Start with a PAC, search for a single ETF, or choose **Compare in Backtest** in Sandbox. Pick target weights or recurring PAC shares and match any unresolved investments to the catalog. Changes in Backtest last until you leave the page. Saved PACs and drafts stay unchanged.
+
+The chart shows balances with deposits, time-weighted returns, drawdowns or **Lead vs A**. Lead is relative growth. If B grew to 1.20 and A to 1.10, B leads by 1.20 / 1.10 − 1, or 9.09%. Open the individual analyses for investor XIRR, risk metrics, calendar heatmaps, rolling returns, drawdowns, holding-period outcomes and instrument correlations.
+
+**Did the starting month matter?** restarts each plan on every shared first of the month with a complete 1, 3, 5, 10 or 15 years ahead. A three-year window includes 36 deposits and ends before the next one. Select a month to inspect balances and annualized returns. The highest ending balance leads, with ties rounded to cents. Overlapping windows describe the observed history only.
+
+The engine uses shared history and reports the fund limiting the start date. Unallocated cash earns zero. See [simulation conventions and limitations](backend/pkg/backtest/README.md).
 
 In **Return heatmap**, select a month to compare simulated deposits, investment result and balance change. The first value already includes the opening deposit. Use the arrow keys to step through months and Escape to close. Follow the links to see the same dates on the performance and drawdown charts.
+
+### Instrument selection
 
 ETF selection first applies hard filters such as index, distribution policy, replication, domicile, TER, size, and age. It then calculates an explainable weighted score from TER (35%), tracking difference (30%), tracking error (15%), fund size (15%), and age (5%). Missing tracking data scores zero for that component instead of being silently guessed.
 

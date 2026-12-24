@@ -193,6 +193,8 @@ export default function App() {
 
   const [route, setRoute] = useState(locationRoute);
   const activeTab = route.section;
+  const [comparisonDraft, setComparisonDraft] = useState<string>();
+  useEffect(() => { if (activeTab !== 'backtest') setComparisonDraft(undefined); }, [activeTab]);
 
   const handleSidebarNavigate = (val: string | null) => {
     const next = parseRoute(val || 'overview');
@@ -426,9 +428,12 @@ export default function App() {
               <AccountsView onUpdateCash={() => setUpdateMode('cash')} accounts={data.accounts} rates={data.rates} taxRates={data.taxRates} reload={load} />
             </Tabs.Panel>
             <Tabs.Panel value="backtest" className="tab-content">
-              <BacktestView accounts={data.accounts} holdings={data.holdings} instruments={data.instruments} reload={load} />
+              <BacktestView initialDraft={comparisonDraft} accounts={data.accounts} holdings={data.holdings} instruments={data.instruments} reload={load} />
             </Tabs.Panel>
-            <Tabs.Panel value="sandbox" className="tab-content"><SandboxView /></Tabs.Panel>
+            <Tabs.Panel value="sandbox" className="tab-content"><SandboxView onCompare={id => {
+              setComparisonDraft(id);
+              handleSidebarNavigate('backtest');
+            }} /></Tabs.Panel>
             <Tabs.Panel value="investments" className="tab-content">
               <InvestmentWorkspace
                 key={currentUser?.google_id || 'guest'}
