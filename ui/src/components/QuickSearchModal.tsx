@@ -16,6 +16,8 @@ import {
   IconBook,
   IconSearch,
   IconChartPie,
+  IconColumns,
+  IconEdit,
   IconBuildingBank,
   IconBriefcase,
   IconRobot,
@@ -33,11 +35,13 @@ import {
 import { OpenResource } from './resources/Resources';
 import { findTopics } from './resources/GuideContent';
 import { visibleTools } from './tools';
-import type { Instrument, BtpBond } from '../api';
+import type { Account, Holding, Instrument, BtpBond } from '../api';
+import type { ReviewScope } from '../views/investments/review/review';
+import { portfolioIndex, searchPortfolio, type PortfolioCommand } from './search/portfolio';
 import type { ThemeAccent, ThemeScheme } from './Sidebar';
 import { copyToClipboard } from '../utils/copyToClipboard';
 
-export type QuickSearchCategory = 'Navigation' | 'Quick Actions' | 'Theme & Appearance' | 'Instruments' | 'BTP Bonds' | 'Resources';
+export type QuickSearchCategory = 'Navigation' | 'Quick Actions' | 'Theme & Appearance' | 'BTP Bonds' | 'Resources' | PortfolioCommand['category'];
 
 export type QuickSearchAction = {
   id: string;
@@ -52,18 +56,8 @@ export type QuickSearchAction = {
   onSelect: () => void;
 };
 
-const MAX_INSTRUMENT_RESULTS = 8;
 const MAX_BTP_RESULTS = 4;
 const MAX_TOTAL_RESULTS = 24;
-
-interface IndexedInstrument {
-  id: number;
-  name: string;
-  ticker?: string;
-  isin: string;
-  type: string;
-  searchKey: string;
-}
 
 interface IndexedBtp {
   isin: string;
@@ -81,6 +75,11 @@ export function QuickSearchModal({
   onSwitchTab,
   onToggleHideBalances,
   onUpdateCash,
+  onUpdateValues,
+  onOpenAccount,
+  onCompare,
+  accounts,
+  holdings,
   hideBalances,
   instruments = [],
   enableBtp,
@@ -95,6 +94,11 @@ export function QuickSearchModal({
   onSwitchTab: (tab: string) => void;
   onToggleHideBalances: () => void;
   onUpdateCash: () => void;
+  onUpdateValues: (scope: ReviewScope) => void;
+  onOpenAccount: (id: number) => void;
+  onCompare: (isin: string) => void;
+  accounts: Account[];
+  holdings: Holding[];
   hideBalances: boolean;
   instruments?: Instrument[];
   enableBtp: boolean;
@@ -102,12 +106,13 @@ export function QuickSearchModal({
   scheme?: ThemeScheme;
   accent?: ThemeAccent;
   onApplyTheme?: (scheme: ThemeScheme, accent: ThemeAccent) => void;
-  onOpenDetail?: (isin: string) => void;
+  onOpenDetail: (isin: string) => void;
 }) {
   const openResource = useContext(OpenResource);
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const selectedRef = useRef<HTMLElement | null>(null);
 
   // Reset query and focus input smoothly when modal opens
   useEffect(() => {
@@ -120,17 +125,7 @@ export function QuickSearchModal({
     }
   }, [opened]);
 
-  // Fast pre-computed index of instruments
-  const indexedInstruments = useMemo<IndexedInstrument[]>(() => {
-    return instruments.map(inst => ({
-      id: inst.id,
-      name: inst.name,
-      ticker: inst.ticker,
-      isin: inst.isin,
-      type: inst.instrument_type,
-      searchKey: `${inst.name} ${inst.isin} ${inst.ticker || ''} ${inst.instrument_type}`.toLowerCase(),
-    }));
-  }, [instruments]);
+  const portfolio = useMemo(() => portfolioIndex(accounts, holdings, instruments), [accounts, holdings, instruments]);
 
   // Fast pre-computed index of BTPs
   const indexedBtps = useMemo<IndexedBtp[]>(() => {
@@ -422,40 +417,32 @@ export function QuickSearchModal({
       }
     }
 
+    for (const item of searchPortfolio(portfolio, q)) {
+      const { id, category, title, subtitle, kind } = item;
+      const Icon = { account: IconBuildingBank, update: IconEdit, detail: IconSearch, compare: IconColumns }[kind];
+      results.push({
+        id, category, title, subtitle,
+        icon: <Icon size={18} color="var(--mantine-color-teal-6)" />,
+        href: item.kind === 'account' ? '/investments?accounts=' + item.accountId
+          : item.kind === 'detail' ? '/instruments/' + item.isin : undefined,
+        onSelect: () => {
+          onClose();
+          switch (item.kind) {
+            case 'account': onOpenAccount(item.accountId); break;
+            case 'update': onUpdateValues(item.scope); break;
+            case 'detail': onOpenDetail(item.isin); break;
+            case 'compare': onCompare(item.isin); break;
+          }
+        },
+      });
+    }
+
     for (const topic of findTopics(q)) {
       results.push({
         id: 'resource-' + topic.id, category: 'Resources', title: topic.title, subtitle: topic.group,
         icon: <IconBook size={18} />,
         onSelect: () => { onClose(); openResource(topic.id); },
       });
-    }
-
-    // 2. Search Instruments with early termination (capped at MAX_INSTRUMENT_RESULTS)
-    let instCount = 0;
-    for (const inst of indexedInstruments) {
-      if (inst.searchKey.includes(q)) {
-        results.push({
-          id: `inst-${inst.id}`,
-          category: 'Instruments',
-          title: inst.name,
-          subtitle: `${inst.ticker || '—'} · ISIN: ${inst.isin}`,
-          icon: <IconSearch size={18} color="var(--mantine-color-cyan-6)" />,
-          badge: inst.type.toUpperCase(),
-          badgeColor: 'cyan',
-          href: `/instruments/${inst.isin}`,
-          onSelect: () => {
-            if (onOpenDetail) {
-              onOpenDetail(inst.isin);
-            } else {
-              onSwitchTab('instruments');
-              copyToClipboard(inst.isin, 'ISIN');
-            }
-            onClose();
-          },
-        });
-        instCount++;
-        if (instCount >= MAX_INSTRUMENT_RESULTS) break;
-      }
     }
 
     // 3. Search BTPs with early termination (capped at MAX_BTP_RESULTS)
@@ -483,7 +470,11 @@ export function QuickSearchModal({
     }
 
     return results.slice(0, MAX_TOTAL_RESULTS);
-  }, [coreActions, query, indexedInstruments, indexedBtps, onSwitchTab, onClose, onOpenDetail, openResource]);
+  }, [coreActions, query, portfolio, indexedBtps, onSwitchTab, onClose, onOpenDetail, onUpdateValues, onOpenAccount, onCompare, openResource]);
+
+  useEffect(() => {
+    selectedRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [selectedIndex, query]);
 
   // Handle Keyboard Arrow Navigation & Enter
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -550,7 +541,8 @@ export function QuickSearchModal({
         <TextInput
           ref={inputRef}
           leftSection={<IconSearch size={20} color="var(--mantine-color-teal-6)" />}
-          placeholder="Search actions, resources or instruments…"
+          placeholder="Search actions, accounts, holdings or resources…"
+          aria-label="Search actions, accounts, holdings, instruments and resources"
           variant="unstyled"
           size="md"
           value={query}
@@ -570,7 +562,7 @@ export function QuickSearchModal({
               No matching results found
             </Text>
             <Text size="xs" c="dimmed">
-              Try typing "dark", "light", "cash", "pac", or an ISIN ticker.
+              Try an account, a ticker, or “compare” followed by an ISIN.
             </Text>
           </Stack>
         ) : (
@@ -593,6 +585,7 @@ export function QuickSearchModal({
                     return (
                       <UnstyledButton
                         key={action.id}
+                        ref={isSelected ? (element: HTMLElement | null) => { selectedRef.current = element; } : undefined}
                         component={action.href ? 'a' : 'button'}
                         href={action.href}
                         onClick={(e: React.MouseEvent) => {

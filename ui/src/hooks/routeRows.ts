@@ -16,7 +16,7 @@ export const routeRows: Record<string, RowKey[]> = {
   instruments: ['instruments'],
   market: ['rates'],
   review: ['holdings', 'snapshots', 'instruments', 'taxRates'],
-  search: ['instruments'],
+  search: ['holdings', 'instruments'],
 };
 
 export async function readRows(keys: RowKey[]): Promise<Partial<Rows>> {

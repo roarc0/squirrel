@@ -1958,3 +1958,45 @@ test('Account details and inline cash preserve investments across phone and desk
   assert.deepEqual(await post('HoldingService/ListHoldings'),holdings);
   assert.deepEqual(errors,[]);
 });
+
+test('Search opens the right account, reviews a zero position and hands the ETF to Finder or Backtest', async t => {
+  const { page, origin, open, errors } = await portfolioOnPhone(t);
+  const isin = 'IE00BK5BQT80';
+  const seed = {app:'squirrel',version:1,snapshots:[],accounts:['North','South'].map(name=>({
+    name,currency:'EUR',account_type:'broker',holdings:[
+      {instrument_isin:isin,instrument_name:'Atlas World',instrument_type:'etf',value_minor:0,pac_frequency:'monthly'},
+    ],
+  }))};
+  const restore = await page.request.post(origin+'/v1.SystemService/RestoreBackup',
+    {data:{backupData:Buffer.from(JSON.stringify(seed)).toString('base64')}});
+  assert.equal(restore.status(),200);
+  await page.route('**/v1.InstrumentService/GetInstrument*',route=>route.fulfill({json:{}}));
+  await open('/overview','Current net worth');
+  const search = async text => {
+    await page.keyboard.press('Control+k');
+    const input = page.getByPlaceholder(/Search actions/);
+    await input.fill(text);
+    await input.press('Enter');
+    await input.waitFor({state:'hidden'});
+  };
+  const button = name => page.getByRole('button',{name,exact:true});
+  await search('north');
+  await button('Edit Current value for Atlas World in North').waitFor();
+  assert.equal(await button('Edit Current value for Atlas World in South').count(),0);
+  await search('update south '+isin);
+  await page.getByLabel('Value for Atlas World in South').waitFor();
+  assert.equal(await page.getByLabel('Value for Atlas World in North',{exact:true}).count(),0);
+  await button('Cancel').click();
+  await page.getByRole('dialog').waitFor({state:'hidden'});
+  await search('compare '+isin);
+  await page.getByText('1 Selected',{exact:true}).waitFor();
+  await button('Atlas World').click();
+  await button('Open in Backtest').click();
+  await button('Replace '+isin+' in '+isin).waitFor();
+  await page.goBack();
+  page.once('dialog',dialog=>dialog.dismiss());
+  await button('Open in Backtest').click();
+  await button('Compare in Finder').click();
+  await page.getByText('1 Selected',{exact:true}).waitFor();
+  assert.deepEqual(errors,[]);
+});

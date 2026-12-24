@@ -52,6 +52,7 @@ function AnalysisSection({ title, children }: { title: string; children: React.R
 
 export function BacktestView({
   initialDraft,
+  initialISIN,
   onReset,
   accounts,
   holdings,
@@ -59,6 +60,7 @@ export function BacktestView({
   reload,
 }: {
   initialDraft?: string;
+  initialISIN?: string;
   onReset: () => void;
   accounts: Account[];
   holdings: Holding[];
@@ -75,11 +77,11 @@ export function BacktestView({
         .filter((h) => h.account_id === a.id && (h.pac_bps ?? 0) > 0)
         .every((h) => h.instrument_isin && (!h.pac_frequency || h.pac_frequency === 'monthly')),
   );
-  const [plans, setPlans] = useState<DraftPlan[]>(() =>
-    eligible.length
-      ? eligible.map((account) => copyPAC(account, holdings))
-      : [{ id: 'custom', name: 'Custom portfolio', monthly: 300, allocations: [] }],
-  );
+  const [plans, setPlans] = useState<DraftPlan[]>(() => {
+    if (!initialISIN && eligible.length) return eligible.map(account => copyPAC(account, holdings));
+    const allocations = initialISIN ? [{ isin: initialISIN, weight: 100 }] : [];
+    return [{ id: 'custom', name: initialISIN ?? 'Custom portfolio', monthly: 300, allocations }];
+  });
   const [profile] = useProfile();
   const models = modelPortfolios(profile.draft_portfolios_json);
   const pacs = eligible.map((a) => copyPAC(a, holdings));

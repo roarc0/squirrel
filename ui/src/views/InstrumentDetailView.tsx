@@ -213,6 +213,8 @@ export function InstrumentDetailView({
   instrument,
   instruments = [],
   onBack,
+  onCompare,
+  onBacktest,
   onOpenDetail,
   reload,
 }: {
@@ -220,6 +222,8 @@ export function InstrumentDetailView({
   instrument: Instrument | undefined;
   instruments?: Instrument[];
   onBack: () => void;
+  onCompare: (isin: string) => void;
+  onBacktest: (isin: string) => void;
   onOpenDetail?: (isin: string) => void;
   reload?: (opts?: { refreshInstruments?: boolean }) => Promise<void>;
 }) {
@@ -431,6 +435,8 @@ export function InstrumentDetailView({
           Back to finder
         </Button>
         <Group gap="xs">
+          <Button size="xs" variant="default" onClick={() => onCompare(isin)}>Compare in Finder</Button>
+          <Button size="xs" onClick={() => onBacktest(isin)}>Open in Backtest</Button>
           {instrument.source_url && (
             <Tooltip label="Open profile on justETF" withArrow>
               <Button

@@ -82,7 +82,7 @@ type ReloadOptions = {
 
 export default function App() {
   const [pickedFunds, setPickedFunds] = useState<string[]>([]);
-  const [backtest, setBacktest] = useState<{ draft?: string; revision: number }>();
+  const [backtest, setBacktest] = useState<{ draft?: string; isin?: string; revision: number }>();
   const resetWorkspace = useCallback(() => {
     setPickedFunds([]);
     setBacktest(undefined);
@@ -238,7 +238,7 @@ export default function App() {
   }, [activeTab, data, panelLoading, backtest]);
 
 
-  const handleSidebarNavigate = (val: string | null) => {
+  const handleSidebarNavigate = (val: string | null, accountId?: number) => {
     const next = parseRoute(val || 'overview');
     warmPage(next.section);
     const path = [next.section, next.subtab].filter(Boolean).join('/');
@@ -248,10 +248,32 @@ export default function App() {
       const url = new URL(window.location.href);
       if (url.pathname !== '/' + path) url.searchParams.delete('isin');
       url.pathname = '/' + path;
+      if (accountId !== undefined) {
+        url.searchParams.set('accounts', String(accountId));
+        url.searchParams.delete('currency');
+      }
       url.searchParams.delete('tab');
       url.searchParams.delete('subtab');
       window.history.pushState({}, '', url.toString());
+      window.dispatchEvent(new Event('querychange'));
     } catch {}
+  };
+
+  const compareFund = (isin: string) => {
+    if (!pickedFunds.includes(isin)) {
+      if (pickedFunds.length >= 5) {
+        notifications.show({ color: 'orange', message: 'Remove a fund in Finder before comparing more than five.' });
+        return;
+      }
+      setPickedFunds([...pickedFunds, isin]);
+    }
+    handleSidebarNavigate('instruments');
+  };
+
+  const startBacktest = (source: { draft: string } | { isin: string }) => {
+    if (backtest && !window.confirm('Replace the current Backtest inputs and results? Saved investments stay unchanged.')) return;
+    setBacktest({ ...source, revision: (backtest?.revision ?? 0) + 1 });
+    handleSidebarNavigate('backtest');
   };
 
   const handleSubtabChange = (section: string, subtab: string) => {
@@ -478,14 +500,11 @@ export default function App() {
             </Tabs.Panel>
             <Tabs.Panel value="backtest" className="tab-content" keepMounted>
               {(activeTab === 'backtest' || backtest) && data.holdings && data.instruments && <BacktestView
-                key={backtest?.revision ?? 0} initialDraft={backtest?.draft}
+                key={backtest?.revision ?? 0} initialDraft={backtest?.draft} initialISIN={backtest?.isin}
                 onReset={() => setBacktest(prev => ({ revision: (prev?.revision ?? 0) + 1 }))}
                 accounts={data.accounts} holdings={data.holdings} instruments={data.instruments} reload={load} />}
             </Tabs.Panel>
-            <Tabs.Panel value="sandbox" className="tab-content"><SandboxView onCompare={id => {
-              setBacktest(prev => ({ draft: id, revision: (prev?.revision ?? 0) + 1 }));
-              handleSidebarNavigate('backtest');
-            }} /></Tabs.Panel>
+            <Tabs.Panel value="sandbox" className="tab-content"><SandboxView onCompare={draft => startBacktest({ draft })} /></Tabs.Panel>
             <Tabs.Panel value="investments" className="tab-content">
               <InvestmentWorkspace
                 key={currentUser?.google_id || 'guest'}
@@ -505,6 +524,8 @@ export default function App() {
               {route.subtab && /^[A-Z]{2}[A-Z0-9]{10}$/.test(route.subtab)
                 ? <InstrumentDetailView
                     key={route.subtab}
+                    onCompare={compareFund}
+                    onBacktest={isin => startBacktest({ isin })}
                     isin={route.subtab}
                     instrument={readyData.instruments.find(i => i.isin === route.subtab)}
                     instruments={readyData.instruments}
@@ -574,6 +595,11 @@ export default function App() {
             <Suspense fallback={null}>
               <QuickSearchModal
                 opened={quickSearchOpened}
+                accounts={data.accounts}
+                holdings={readyData.holdings}
+                onUpdateValues={setUpdateMode}
+                onCompare={compareFund}
+                onOpenAccount={id => handleSidebarNavigate('investments', id)}
                 onClose={() => setQuickSearchOpened(false)}
                 onSwitchTab={handleSidebarNavigate}
                 enableBtp={profile.enable_btp_ranks}
