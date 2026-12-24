@@ -562,7 +562,7 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await page.getByText(/2025-02-28/).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   await page.getByRole('button', {name:'Refresh justETF for ' + added.instrumentIsin}).click();
-  await page.getByText(/2025-05-31/).waitFor();
+  await page.getByText(/Reported 2025-05-31/).waitFor();
   await coverage.getByText('Identified · 24.7%', {exact:true}).waitFor();
   await coverage.getByText('Securities',{exact:true}).click();
   await coverage.getByText('Identified · 16.2%', {exact:true}).waitFor();
@@ -1277,5 +1277,79 @@ test('exposure coverage explains partial and missing reports across dimensions a
   await page.getByRole('button',{name:'Expand World fund in Broker'}).click();
   await show('Partial report · €4,000.00 unknown (40.00%)');
   assert.deepEqual(await holdings(),before);
+  assert.deepEqual(errors,[]);
+});
+
+test('profile refresh separates report changes from personal edits and skips failed funds', async t => {
+  const {page, origin, errors, open} = await portfolioOnPhone(t);
+  const post = async (path, data = {}) => {
+    const response = await page.request.post(origin + '/v1.' + path, {data});
+    assert.equal(response.status(),200,path);
+    return response.json();
+  };
+  const first = 'IE00BK5BQT80', second = 'IE00B4L5Y983';
+  const seed = {app:'squirrel',version:1,snapshots:[],accounts:[{
+    name:'Broker',account_type:'broker',currency:'EUR',pac_amount_minor:50000,
+    holdings:[first,second].map((instrument_isin,i) => ({
+      instrument_isin,instrument_name:i ? 'Failed fund' : 'World fund',instrument_type:'etf',
+      value_minor:i ? 200000 : 1000000, invested_minor:200000, pac_frequency:'monthly',is_pac:!i,pac_bps:i ? 0 : 10000,
+    })),
+  }]};
+  await post('SystemService/RestoreBackup',{backupData:Buffer.from(JSON.stringify(seed)).toString('base64')});
+  const read = async () => (await post('HoldingService/ListHoldings')).holdings;
+  const before = await read();
+  const fund = before.find(h => h.instrumentIsin === first);
+  let version = 0;
+  await page.route('**/v1.SummaryService/ListFundCompositions', route => route.fulfill({ json:{funds:[{
+    instrumentId:fund.instrumentId, asOf:['2025-01-31','2025-02-28','2025-03-31','2025-04-30'][version],
+    countries:[{name:version > 1 ? 'Germany' : 'Italy',weightBps:version ? '5800' : '5000'}],
+    holdingsAsOf:'2025-01-01',holdings:[{name:'Example stock',isin:'US0378331005',weightBps:'1000'}],
+  }]}}));
+  await page.route('**/v1.InstrumentService/LookupInstrument', route => {
+    if (route.request().postDataJSON().query === second)
+      return route.fulfill({status:404,json:{code:'not_found',message:'Missing'}});
+    version++;
+    return route.fulfill({json:{}});
+  });
+  await page.route('**/v1.InstrumentService/ImportInstruments', async route => {
+    assert.deepEqual(route.request().postDataJSON().isins,[first]);
+    if (++version === 3) await post('SnapshotService/UpdateSituation',{holdingUpdates:[{holdingId:fund.id,valueMinor:'999900'}]});
+    await route.fulfill({json:{}});
+  });
+  await open('/investments/analysis','Portfolio Analysis');
+  const coverage = page.getByRole('region',{name:'Exposure coverage'});
+  const changes = page.getByRole('region',{name:'Profile comparison'});
+  const click = name => page.getByRole('button',{name,exact:true}).click();
+  await coverage.getByText('Countries').click();
+  await click('Refresh ETF profiles');
+  await changes.getByText('After refresh · €800.00 more identified').press('Enter');
+  await changes.getByText('Report dates · 2025-01-31 → 2025-02-28').waitFor();
+  await changes.getByText('Identified · €5,000.00 → €5,800.00').waitFor();
+  assert.doesNotMatch(await changes.innerText(),/Failed fund/);
+  await page.keyboard.press('Control+h');
+  await changes.getByText(/•••••• more identified/).waitFor();
+  assert.doesNotMatch(await changes.innerText(),/€/);
+  await page.keyboard.press('Control+h');
+  await page.getByText('After next PAC',{exact:true}).click();
+  await changes.getByText(/€840.00 more identified/).waitFor();
+  await coverage.getByText('Securities').click();
+  await changes.getByText(/Weights unchanged/).waitFor();
+  await coverage.getByText('Countries').click();
+  await click('Dismiss profile comparison');
+  await changes.waitFor({state:'hidden'});
+  const refresh = 'Refresh justETF for ' + first;
+  await click(refresh);
+  await changes.getByText(/Weights changed · Same identified total/).click();
+  await changes.getByText('Report dates · 2025-02-28 → 2025-03-31').waitFor();
+  await changes.getByText('Germany',{exact:true}).waitFor();
+  await changes.getByText('Italy',{exact:true}).waitFor();
+  await changes.getByText('€6,090.00 → —',{exact:true}).waitFor();
+  await changes.getByText('— → €6,090.00',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),390);
+  assert.deepEqual(await read(),before);
+  await click(refresh);
+  await changes.getByText(/Comparison discarded/).waitFor();
+  assert.doesNotMatch(await changes.innerText(),/€|Report dates/);
+  await page.getByText(/Reported 2025-04-30/).waitFor();
   assert.deepEqual(errors,[]);
 });

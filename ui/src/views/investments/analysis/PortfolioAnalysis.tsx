@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Anchor, Box, Button, Card, Group, NativeSelect, Progress, SegmentedControl, SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { IconChevronDown, IconChevronRight, IconRefresh } from '@tabler/icons-react';
-import { summaryClient, type Account, type Holding, type Instrument } from '../../../api';
+import type { Account, Holding, Instrument } from '../../../api';
 import { SectionHeader } from '../../../components/SectionHeader';
 import { useQueryParam } from '../../../hooks/useQueryParam';
-import type { FundComposition } from '../../../pb/v1/summary_pb.js';
 import { money, relativeDate } from '../../../utils/format';
 import { shareLabel, sourceURL } from './geoRadar';
 import { RadarView } from './RadarView';
-import { useRefreshInstrument } from '../useRefreshInstrument';
 import { coverageReason, exposure, positions, reportDate, type Dimension } from './analysis';
 import { ExposureBar, fundColor } from './ExposureBar';
 import { CoverageNote, ExposureCoverage } from './ExposureCoverage';
 import { Overlap } from './Overlap';
+import { useFundProfiles, type ReloadPortfolio } from './useFundProfiles';
+import { RefreshChanges } from './RefreshChanges';
 import { ProfileRefresh } from './ProfileRefresh';
 import { profileQueue } from './refresh';
 import { SecurityBreakdown } from './SecurityBreakdown';
@@ -24,11 +24,9 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
   allHoldings: Holding[];
   instruments: Instrument[];
   canRefresh: boolean;
-  reload: (opts?: { refreshInstruments?: boolean }) => Promise<void>;
+  reload: ReloadPortfolio;
   onOpenDetail: (isin: string) => void;
 }) {
-  const [profiles, setProfiles] = useState<FundComposition[]>();
-  const [error, setError] = useState('');
   const [selected, setSelected] = useState('');
   const [selectedDimension, setDimension] = useState<Dimension>();
   const [mode, setMode] = useState('Total');
@@ -40,28 +38,17 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
   const isin = /^[A-Z]{2}[A-Z0-9]{9}\d$/i.test(query) ? query.toUpperCase() : '';
   const linked = useRef(!!isin);
   const target = useRef<HTMLDivElement>(null);
-  const { refreshingISIN, refreshInstrument } = useRefreshInstrument(reload);
-  const [batchBusy, setBatchBusy] = useState(false);
   // Background refresh replaces the catalog after each ETF. Only reload for owned profiles.
   const owned = useMemo(() => {
     const ids = new Set(allHoldings.map(h => h.instrument_id));
     return instruments.filter(i => ids.has(i.id));
   }, [allHoldings, instruments]);
-  const queue = profileQueue(allHoldings, owned, profiles ?? []);
   const catalog = new Map(owned.map(i => [i.id, i]));
   const revision = owned.map(i => i.id + '/' + i.refreshed_at).sort().join(',');
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    setError('');
-    setProfiles(undefined);
-    summaryClient.listFundCompositions({}, { signal }).then(res => {
-      if (!signal.aborted) setProfiles(res.funds);
-    }).catch(cause => {
-      if (!signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
-    });
-    return () => controller.abort();
-  }, [allHoldings, revision]);
+  const { profiles, error, comparison, dismiss, refreshingISIN, refreshInstrument, batchBusy, setBatchBusy, onRefreshed } =
+    useFundProfiles(allAccounts, allHoldings, revision, reload);
+  const queue = profileQueue(allHoldings, owned, profiles ?? []);
+  const refreshDisabled = batchBusy || !!refreshingISIN || (!profiles && !error);
 
   const held = new Set(holdings.map(h => h.account_id));
   const currencies = [...new Set(accounts.filter(a => !a.archived && (held.has(a.id) || a.pac_amount_minor)).map(a => a.currency))].sort();
@@ -98,7 +85,7 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
           <Button size="xs" variant="light" aria-expanded={radar} onClick={() => setRadar(!radar)}>Geo &amp; FX Radar</Button>
         </>} />
       {canRefresh && queue.length > 0 && <ProfileRefresh queue={queue}
-        disabled={batchBusy || !!refreshingISIN || (!profiles && !error)} onBusyChange={setBatchBusy} reload={reload} />}
+        disabled={refreshDisabled} onBusyChange={setBatchBusy} onRefreshed={onRefreshed} />}
       {radar && <Card withBorder radius="md" className="section-card">
         <Title order={3} mb="sm">Geo &amp; FX Radar · All accounts in EUR</Title>
         <Text size="xs" c="dimmed" mb="sm">Current values only. The currency and PAC controls below do not affect this report.</Text>
@@ -127,6 +114,8 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
           </Text>
           <ExposureCoverage dimension={dimension} total={total} unknown={profiles ? unknown : undefined} format={format}
             onChange={value => { setDimension(value); setExpanded(false); setQuery(''); }} />
+          {comparison && <RefreshChanges before={comparison} funds={funds} dimension={dimension} projected={projected}
+            format={format} onDismiss={dismiss} />}
         </Card>
         {error && <Alert color="orange" title="Could not load fund breakdowns">{error}
           <Button ml="xs" size="compact-xs" onClick={() => void reload()}>Retry</Button>
@@ -173,7 +162,7 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
                     </Box>
                     {canRefresh && !f.stock && f.isin && <Button size="compact-xs" variant="subtle"
                       leftSection={<IconRefresh size={13} />} aria-label={`Refresh justETF for ${f.isin}`}
-                      loading={refreshingISIN === f.isin} disabled={batchBusy || !!refreshingISIN}
+                      loading={refreshingISIN === f.isin} disabled={refreshDisabled}
                       onClick={() => void refreshInstrument(f.isin)}>Refresh</Button>}
                   </Group>
                 </Box>;

@@ -7,11 +7,11 @@ import { refreshProfiles } from './refresh';
 type Result = Awaited<ReturnType<typeof refreshProfiles>>;
 type ProgressInfo = { isin: string; index: number; total: number; failures: number };
 
-export function ProfileRefresh({ queue, disabled, onBusyChange, reload }: {
+export function ProfileRefresh({ queue, disabled, onBusyChange, onRefreshed }: {
   queue: string[];
   disabled: boolean;
   onBusyChange: (busy: boolean) => void;
-  reload: (opts: { refreshInstruments: boolean }) => Promise<void>;
+  onRefreshed: (isins: string[]) => Promise<void>;
 }) {
   const request = useRef<AbortController | null>(null);
   const [progress, setProgress] = useState<ProgressInfo>();
@@ -37,7 +37,7 @@ export function ProfileRefresh({ queue, disabled, onBusyChange, reload }: {
       if (request.current !== controller) return;
       setProgress(undefined);
       setResult(outcome);
-      if (outcome.refreshed) await reload({ refreshInstruments: true });
+      if (outcome.refreshed) await onRefreshed(isins.filter(isin => !outcome.remaining.includes(isin)));
     } finally {
       if (request.current === controller) {
         request.current = null;

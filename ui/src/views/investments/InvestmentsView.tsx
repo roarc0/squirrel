@@ -52,7 +52,7 @@ export function InvestmentsView({
   });
   const [selectedAssetClass, setSelectedAssetClass] = useState<string | null>(null);
   const { confirmDelete, modal: confirmDeleteModal } = useConfirmDelete();
-  const { refreshingISIN, refreshInstrument } = useRefreshInstrument(reload);
+  const { refreshingISIN, refreshInstrument } = useRefreshInstrument(() => reload({ refreshInstruments: true }));
   const [details, setDetails] = useLocalStorage({
     key: 'squirrel.holdings.details', defaultValue: false, getInitialValueInEffect: false,
   });

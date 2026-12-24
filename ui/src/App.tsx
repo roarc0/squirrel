@@ -62,6 +62,7 @@ type Data = { summary: Summary; accounts: Account[]; rates: ReferenceRate[]; tax
 const locationRoute = () => parseRoute(window.location.pathname, window.location.search);
 type ReloadOptions = {
   refreshInstruments?: boolean;
+  onLoaded?: () => void;
 };
 
 export default function App() {
@@ -91,6 +92,7 @@ export default function App() {
         loadProfile(),
       ]);
       if (request !== loadId.current) return;
+      opts?.onLoaded?.();
       setData(prev => ({
         summary,
         accounts: accounts ?? [],
