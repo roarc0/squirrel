@@ -2,6 +2,8 @@
 
 Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.md) for the development loop. The September [finance review](docs/finance-review-plan.md) is historical. The [product plan](docs/financial-product-plan.md) contains longer-term ideas.
 
+See the [product brainstorm](docs/brainstorms/squirrel-next.md) for priorities and worked examples. The [investing guide](docs/investing-guide.md) is available in Markdown.
+
 ## BTP Rank
 
 - [x] Default to years until repayment and [hide bonds above target](README.md#btp-rank) in suggestions, the table and CSV. Keep later bonds visible in gray on the yield chart. Keep calendar year and modified duration separate.
