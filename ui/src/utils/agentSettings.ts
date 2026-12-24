@@ -44,7 +44,7 @@ export function agentStatus(raw: string, cfg?: AIConfigResponse) {
   if (settings.provider !== 'local') return { color: 'gray', label: 'Local agent not selected' };
   const endpoint = settings.endpoint.replace('://localhost:', '://127.0.0.1:').replace(/\/$/, '');
   if (cfg.local_preparing) return { color: 'orange', label: 'Preparing local agent' };
-  if (!cfg.local_model) return { color: 'gray', label: 'Local agent offline' };
+  if (!cfg.local_model) return { color: 'red', label: 'Local agent offline' };
   if (!cfg.local_ready) return { color: 'orange', label: 'Local agent not ready' };
   if (cfg.local_endpoint !== endpoint || cfg.local_model !== settings.model) {
     return { color: 'orange', label: 'Local server does not match Agent settings' };

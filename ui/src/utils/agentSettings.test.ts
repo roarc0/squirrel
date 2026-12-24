@@ -24,3 +24,11 @@ test('only the selected local model on the expected endpoint can show green', ()
   }
   assert.notEqual(agentStatus(JSON.stringify({model:'other'}), cfg).color, 'green');
 });
+
+test('offline is red only when the local agent is selected', () => {
+  const offline = { ...cfg, local_ready: false, local_model: undefined, local_endpoint: undefined };
+  assert.equal(agentStatus('', offline).color, 'red');
+  assert.equal(agentStatus('', { ...offline, local_preparing: true }).color, 'orange');
+  assert.equal(agentStatus('', { ...offline, provider: 'custom' }).color, 'gray');
+  assert.equal(agentStatus('').color, 'gray');
+});
