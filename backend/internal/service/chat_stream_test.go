@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/roarc0/squirrel/backend/internal/config"
+	"github.com/roarc0/squirrel/backend/internal/portfolio"
 	"github.com/roarc0/squirrel/backend/internal/store"
 	portv1 "github.com/roarc0/squirrel/proto/gen/go/v1"
 	"github.com/roarc0/squirrel/proto/gen/go/v1/portv1connect"
@@ -117,5 +119,86 @@ func TestModelSearchDeniedAndResumeOnly(t *testing.T) {
 	}
 	if saved, err := st.GetChatSession(t.Context(), "two", ""); err != nil || saved != nil {
 		t.Fatal("partial answer persisted")
+	}
+}
+
+func TestChatCashInterest(t *testing.T) {
+	st := mustOpenStore(t)
+	defer st.Close()
+	rate, limit := int64(200), int64(36500)
+	for _, a := range []portfolio.Account{
+		{Name: "Tiered", Currency: "EUR", BalanceMinor: 73000, Tiers: []portfolio.InterestTier{{FixedRateBPS: &rate, UpToMinor: &limit}}, AnnualFeeMinor: 365, Notes: "excluded"},
+		{Name: "Other currency", Currency: "USD", BalanceMinor: 73000, Tiers: []portfolio.InterestTier{{FixedRateBPS: &rate}}},
+		{Name: "Round A", Currency: "GBP", BalanceMinor: 10000, Tiers: []portfolio.InterestTier{{FixedRateBPS: &rate}}},
+		{Name: "Round B", Currency: "GBP", BalanceMinor: 10000, Tiers: []portfolio.InterestTier{{FixedRateBPS: &rate}}},
+		{Name: "Archived", Archived: true, Currency: "EUR", BalanceMinor: 36500, Tiers: []portfolio.InterestTier{{FixedRateBPS: &rate}}},
+	} {
+		if err := st.SaveAccount(t.Context(), &a, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.SaveAccount(t.Context(), &portfolio.Account{Name: "Private", Currency: "EUR", BalanceMinor: 36500}, "someone-else"); err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/props" {
+			fmt.Fprint(w, "{}")
+			return
+		}
+		var payload struct {
+			Tools    []struct{ Function struct{ Name string } }
+			Messages []struct{ Role, Content string }
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Error(err)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		if calls.Add(1) == 1 {
+			found := false
+			for _, tool := range payload.Tools {
+				if tool.Function.Name == "get_cash_interest" {
+					found = true
+				}
+			}
+			if !found {
+				t.Error("cash interest tool missing")
+			}
+			fmt.Fprintln(w, `data: {"choices":[{"delta":{"tool_calls":[{"id":"cash","index":0,"function":{"name":"get_cash_interest","arguments":"{}"}}]}}]}`)
+		} else {
+			last := payload.Messages[len(payload.Messages)-1]
+			var data struct {
+				Totals map[string]struct{ DailyGross, DailyNet, AnnualGross string }
+			}
+			if last.Role != "tool" || json.Unmarshal([]byte(last.Content), &data) != nil {
+				t.Error("expected a structured cash projection")
+			}
+			if data.Totals["EUR"].DailyGross != "0.02" || data.Totals["EUR"].DailyNet != "0.01" ||
+				data.Totals["USD"].AnnualGross != "14.60" || data.Totals["GBP"].DailyGross != "0.01" ||
+				!strings.Contains(last.Content, "Tiered") || !strings.Contains(last.Content, "2.00%") {
+				t.Error("missing or wrong account interest estimates")
+			}
+			for _, secret := range []string{"excluded", "Private", "Archived"} {
+				if strings.Contains(last.Content, secret) {
+					t.Error("unexpected private field")
+				}
+			}
+			fmt.Fprintln(w, `data: {"choices":[{"delta":{"content":"finished"}}]}`)
+		}
+		fmt.Fprintln(w, "data: [DONE]")
+	}))
+	defer model.Close()
+	server := httptest.NewServer(NewWithConfig(t.Context(), st, config.Config{AIEndpoint: model.URL + "/v1", AIModel: "test", BaseCurrency: "EUR"}, ""))
+	defer server.Close()
+	client := portv1connect.NewSystemServiceClient(http.DefaultClient, server.URL)
+	stream, err := client.StreamChat(t.Context(), connect.NewRequest(&portv1.StreamChatRequest{SessionId: "cash", Messages: []*portv1.ChatMessagePayload{{Role: "user", Content: "test"}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for stream.Receive() {
+	}
+	if stream.Err() != nil || calls.Load() != 2 {
+		t.Fatal("missing tool round trip", stream.Err())
 	}
 }

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import katex from 'katex';
 import { ActionIcon, Badge, Box, Code, Group, List, Paper, Stack, Text, Title, Tooltip } from '@mantine/core';
 import { IconCheck, IconCopy } from '@tabler/icons-react';
 
@@ -41,33 +42,40 @@ function CodeBlock({ code, language }: { code: string; language?: string }) {
   );
 }
 
+function Formula({ source, display = false }: { source: string; display?: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    try {
+      katex.render(source, node, {
+        output: 'mathml', displayMode: display, trust: false, maxExpand: 500, maxSize: 10, strict: 'ignore',
+      });
+    } catch {
+      node.textContent = source;
+    }
+  }, [source, display]);
+  return <span ref={ref} style={display ? { display: 'block', overflowX: 'auto', padding: '4px 0' } : undefined} />;
+}
+
 export function MarkdownRenderer({ content }: { content: string }) {
   if (!content) return null;
-
-  // Split content by code blocks ```lang ... ```
-  const codeBlockRegex = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
+  // Match complete display equations across paragraphs, skipping literal code.
+  const blocks = /```([a-zA-Z0-9_-]*)\r?\n([\s\S]*?)```|`[^`\n]+`|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g;
   const elements: React.ReactNode[] = [];
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-
-  while ((match = codeBlockRegex.exec(content)) !== null) {
-    const textBefore = content.substring(lastIndex, match.index);
-    if (textBefore) {
-      elements.push(<TextMarkdown key={`text-${lastIndex}`} text={textBefore} />);
+  let start = 0;
+  for (const match of content.matchAll(blocks)) {
+    const [full, language, code, dollars, brackets] = match;
+    if (full.startsWith('`') && code === undefined) continue;
+    if (match.index > start) {
+      elements.push(<TextMarkdown key={`text-${start}`} text={content.slice(start, match.index)} />);
     }
-
-    const language = match[1] ? match[1].trim() : '';
-    const code = match[2] ? match[2].replace(/\n$/, '') : '';
-    elements.push(<CodeBlock key={`code-${match.index}`} code={code} language={language} />);
-
-    lastIndex = codeBlockRegex.lastIndex;
+    elements.push(code !== undefined
+      ? <CodeBlock key={match.index} code={code.replace(/\n$/, '')} language={language} />
+      : <Formula key={match.index} source={(dollars ?? brackets).trim()} display />);
+    start = match.index + full.length;
   }
-
-  const remainingText = content.substring(lastIndex);
-  if (remainingText) {
-    elements.push(<TextMarkdown key={`text-${lastIndex}`} text={remainingText} />);
-  }
-
+  if (start < content.length) elements.push(<TextMarkdown key={`text-${start}`} text={content.slice(start)} />);
   return <Stack gap="xs">{elements}</Stack>;
 }
 
@@ -137,8 +145,11 @@ function TextMarkdown({ text }: { text: string }) {
 
 function formatInline(text: string): React.ReactNode[] {
   // Parse inline code `code`, **bold**, *italic*
-  const tokens = text.split(/(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*)/g);
+  const tokens = text.split(/(`[^`]+`|\\\(.+?\\\)|\*\*[^*]+\*\*|\*[^*]+\*)/g);
   return tokens.map((token, i) => {
+    if (token.startsWith('\\(') && token.endsWith('\\)')) {
+      return <Formula key={i} source={token.slice(2, -2)} />;
+    }
     if (token.startsWith('`') && token.endsWith('`')) {
       return (
         <Code key={i} color="teal" variant="light" style={{ padding: '2px 6px', fontSize: '0.85em' }}>

@@ -949,3 +949,23 @@ test('switching models only saves a verified live model and context', async t =>
   await page.getByText('second',{exact:true}).waitFor();
   await page.getByText('local · 8K',{exact:true}).waitFor();
 });
+
+test('agent typesets saved formulas, preserving literal code and dollar prices', async t => {
+  const {page, origin} = await portfolioOnPhone(t);
+  const formula = String.raw`$$
+
+\frac{\text{Annual interest}}{365} = \frac{€365 \times 0.02}{365} ≈ €0.02
+
+$$`;
+  const content = [formula, String.raw`Inline \(x^2\)`, 'Prices $12 and $15.', '`$$raw$$`', '\u0060\u0060\u0060txt\n$$example$$\n\u0060\u0060\u0060'].join('\n');
+  const chat = {id:'math', title:'Math', messages:[{role:'assistant', content}]};
+  const saved = await page.request.post(origin + '/v1.SystemService/SaveChatSession', {data:chat});
+  assert.equal(saved.status(), 200);
+  await page.goto(origin+'/agent?session=math');
+  await page.getByText('Prices $12 and $15.', {exact:true}).waitFor();
+  await page.locator('math msup').waitFor();
+  assert.equal(await page.locator('math mfrac').count(), 2);
+  await page.getByText('$$raw$$',{exact:true}).waitFor();
+  await page.getByText('$$example$$',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+});

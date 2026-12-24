@@ -59,7 +59,7 @@ func ChatToolAllowed(name string, allowSearch bool) bool {
 	switch name {
 	case "web_search", "search_instruments":
 		return allowSearch
-	case "rank_instruments", "get_instrument_alternatives", "get_summary", "list_snapshots", "list_reference_rates", "list_tax_rates":
+	case "rank_instruments", "get_instrument_alternatives", "get_summary", "get_cash_interest", "list_snapshots", "list_reference_rates", "list_tax_rates":
 		return true
 	}
 	return false

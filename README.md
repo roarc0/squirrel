@@ -137,7 +137,7 @@ Set `ai_enabled: true` in `squirrel.yaml` and use `just run` to start the local 
 
 **Local portfolio checks** calculate snapshot changes, ETF overlap, a hypothetical PAC budget and stale data from saved records. These checks do not start a chat. The new private targets and activity records are excluded from model tools.
 
-The selected model receives chat text, a portfolio summary, positions and permitted tool results. The browser excludes account and holding notes. Investor description and external searches are opt-in. Enabling search permits model-generated queries to leave the app. Existing conversation text can contain sensitive information. The MCP endpoint requires a session when Google authentication is enabled. Its read tools have a broader scope than the agent. Keep unauthenticated instances on loopback.
+The selected model receives chat text, a portfolio summary, positions and permitted tool results. The cash interest tool returns active account names, institutions, balances, resolved rates and projections. It divides annual interest by 365 for estimated daily averages and rounds totals by currency. Net projections deduct interest tax and account fees. Account and holding notes stay private. Investor description and external searches are opt-in. Enabling search permits model-generated queries to leave the app. Existing conversation text can contain sensitive information. The MCP endpoint requires a session when Google authentication is enabled. Its read tools have a broader scope than the agent. Keep unauthenticated instances on loopback.
 
 ## Architecture
 
