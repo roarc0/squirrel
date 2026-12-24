@@ -159,6 +159,8 @@ The bank projection applies each account's marginal interest tiers, then subtrac
 
 Tools → Backtest replays EUR monthly PACs individually or together, or a custom allocation. It provides cash-flow-neutral returns, investor XIRR, risk metrics, calendar heatmaps, rolling returns, drawdowns, holding-period outcomes and instrument correlations. The analysis uses only shared real history and reports the instrument limiting the start date; no proxy prices are invented. Simulation conventions and limitations are documented in the backtest package.
 
+In **Return heatmap**, select a month to compare simulated deposits, investment result and balance change. The first value already includes the opening deposit. Use the arrow keys to step through months and Escape to close. Follow the links to see the same dates on the performance and drawdown charts.
+
 ETF selection first applies hard filters such as index, distribution policy, replication, domicile, TER, size, and age. It then calculates an explainable weighted score from TER (35%), tracking difference (30%), tracking error (15%), fund size (15%), and age (5%). Missing tracking data scores zero for that component instead of being silently guessed.
 
 Search justETF by ISIN or exact ticker. Ambiguous results require an ISIN. Bulk imports validate and deduplicate requests before fetching. Successful rows remain available and failed ISINs can be retried.

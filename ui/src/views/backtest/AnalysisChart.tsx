@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Box, Group, Stack, Text } from '@mantine/core';
+import { Anchor, Box, Group, Stack, Text } from '@mantine/core';
 import { useElementSize } from '@mantine/hooks';
 import { chartGeometry, chartTickIndexes, nearestChartIndex } from '../../utils/visual';
+import type { MonthDetail } from './month';
 import { eur } from './format';
 
 export type ChartLine = { name: string; color: string; values: number[]; dashed?: boolean };
@@ -12,11 +13,15 @@ export function AnalysisChart({
   lines,
   title,
   money = false,
+  id,
+  interval,
 }: {
   dates: string[];
   lines: ChartLine[];
   title: string;
   money?: boolean;
+  id?: string;
+  interval?: Pick<MonthDetail, 'start' | 'end'>;
 }) {
   const { ref, width } = useElementSize();
   const [hover, setHover] = useState<number>();
@@ -37,7 +42,10 @@ export function AnalysisChart({
     );
   const first = geometry[0];
   return (
-    <Stack gap="xs" ref={ref}>
+    <Stack gap="xs" ref={ref} id={id} style={{ scrollMarginTop: 80 }}>
+      {interval && <Anchor size="xs" ta="center" href="#backtest-month">
+        Selected interval · {dates[interval.start]} → {dates[interval.end]} · Return to month
+      </Anchor>}
       <Group gap="md" justify="center" mih={24}>
         {active !== undefined && (
           <Text size="xs" fw={600}>
@@ -88,6 +96,9 @@ export function AnalysisChart({
             </g>
           );
         })}
+        {interval && <rect x={first.points[interval.start].x} y={24} height={196}
+          width={Math.max(2, first.points[interval.end].x - first.points[interval.start].x)}
+          fill="var(--mantine-primary-color-filled)" opacity={0.24} />}
         {geometry.map((g, i) => (
           <polyline
             key={lines[i].name}

@@ -1,9 +1,10 @@
 import { SimpleGrid, Paper, Text } from '@mantine/core';
 import type { BacktestPortfolio } from '../../pb/v1/backtest_pb';
+import type { MonthDetail } from './month';
 import { AnalysisChart } from './AnalysisChart';
 import { colors, pct } from './format';
 
-export function Drawdowns({ portfolio: p }: { portfolio: BacktestPortfolio }) {
+export function Drawdowns({ portfolio: p, interval }: { portfolio: BacktestPortfolio; interval?: MonthDetail }) {
   return (
     <>
       <Text size="sm" c="dimmed">
@@ -11,6 +12,8 @@ export function Drawdowns({ portfolio: p }: { portfolio: BacktestPortfolio }) {
       </Text>
       <AnalysisChart
         title="Portfolio drawdowns"
+        id="backtest-drawdown"
+        interval={interval}
         dates={p.series.map((d) => d.date)}
         lines={[{ name: p.name, color: colors[0], values: p.series.map((d) => -d.drawdown) }]}
       />

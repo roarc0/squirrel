@@ -969,3 +969,56 @@ $$`;
   await page.getByText('$$example$$',{exact:true}).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
 });
+
+test('backtest heatmap explains balance changes and links the same dates on both charts', async t => {
+  const {page, origin, errors, open} = await portfolioOnPhone(t);
+  const seed = {version:1, app:'squirrel', snapshots:[], accounts:[{
+    name:'Test PAC', account_type:'broker', currency:'EUR', pac_amount_minor:50000,
+    holdings:[{instrument_isin:'IE00BK5BQT80', instrument_name:'Test fund', instrument_type:'etf',
+      pac_frequency:'monthly', is_pac:true, pac_bps:10000}],
+  }]};
+  const restored = await page.request.post(origin + '/v1.SystemService/RestoreBackup',
+    {data:{backupData:Buffer.from(JSON.stringify(seed)).toString('base64')}});
+  assert.equal(restored.status(), 200);
+  const series = [
+    {date:'2024-03-31', value:10000, contributed:10000, index:1},
+    {date:'2024-04-01', value:10500, contributed:10500, index:1},
+    {date:'2024-04-30', value:10400, contributed:10500, index:104/105},
+    {date:'2024-05-01', value:10900, contributed:11000, index:104/105},
+  ];
+  await page.route('**/v1.InstrumentService/GetInstrumentPerformance', route => route.fulfill({json:{series:[]}}));
+  await page.route('**/v1.BacktestService/RunBacktest', route => route.fulfill({json:{
+    startDate:series[0].date, endDate:series.at(-1).date, currency:'EUR',
+    combined:{id:'combined', name:'Simulation', series, years:[{year:2024, partial:true, returnValue:-1/105}],
+      months:[{year:2024,month:3,partial:true},{year:2024,month:4,returnValue:-1/105},{year:2024,month:5,partial:true}]},
+  }}));
+  await open('/backtest', 'Portfolio backtest');
+  const run = page.getByRole('button',{name:'Run backtest'});
+  await run.click();
+  const april = page.getByRole('button',{name:/Apr 2024 · -0.95% · Complete/});
+  await april.click();
+  const panel = page.getByRole('region',{name:'Breakdown for Apr 2024'});
+  await panel.getByText('Balance change €400.00').waitFor();
+  await panel.getByText('Strategy return -0.95%').waitFor();
+  await panel.getByText('-€100.00', {exact:true}).waitFor();
+  await panel.getByText('€500.00', {exact:true}).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  await panel.getByRole('link',{name:'View performance'}).click();
+  await page.locator('#backtest-performance').getByRole('link',{name:/2024-03-31 → 2024-04-30/}).click();
+  assert.equal(await page.locator('#backtest-drawdown svg rect, #backtest-performance svg rect').count(), 2);
+  await april.press('ArrowLeft');
+  await page.getByText(/first value already includes/).waitFor();
+  await page.keyboard.press('ArrowRight');
+  await panel.waitFor();
+  await page.keyboard.press('Escape');
+  await panel.waitFor({state:'hidden'});
+  await april.press('Enter');
+  await page.keyboard.press('Control+h');
+  await panel.getByText(/Balance change ••••••/).waitFor();
+  assert.doesNotMatch(await panel.innerText(), /€/);
+  await panel.getByRole('button',{name:'Next →'}).click();
+  await page.getByText('May 2024 · Partial month').waitFor();
+  await run.click();
+  await page.getByText('May 2024 · Partial month').waitFor({state:'hidden'});
+  assert.deepEqual(errors,[]);
+});

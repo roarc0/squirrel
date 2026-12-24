@@ -19,11 +19,12 @@ import {
 } from '@mantine/core';
 import { IconChartLine, IconPlayerPlay } from '@tabler/icons-react';
 import { backtestClient, type Account, type Holding, type Instrument } from '../../api';
-import type { RunBacktestResponse } from '../../pb/v1/backtest_pb';
+import type { BacktestMonth, RunBacktestResponse } from '../../pb/v1/backtest_pb';
 import { SectionHeader } from '../../components/SectionHeader';
 import { AllocationEditor, AllocationSummary } from './PortfolioAllocation';
 import { MetricsGrid } from './MetricsGrid';
 import { AnalysisChart } from './AnalysisChart';
+import { inspectMonth } from './month';
 import { ReturnHeatmap } from './ReturnHeatmap';
 import { RollingReturns } from './RollingReturns';
 import { Drawdowns } from './Drawdowns';
@@ -84,6 +85,7 @@ export function BacktestView({
   const [refreshing, setRefreshing] = useState(false);
   const [dataVersion, setDataVersion] = useState(0);
   const [portfolioId, setPortfolioId] = useState('combined');
+  const [month, setMonth] = useState<BacktestMonth>();
   const [chartMode, setChartMode] = useState('return');
   const [compareId, setCompareId] = useState<string | null>(null);
   const [runInputs, setRunInputs] = useState('');
@@ -154,6 +156,7 @@ export function BacktestView({
       );
       if (!request.signal.aborted) {
         setResult(response);
+        setMonth(undefined);
         setRunInputs(inputKey);
         setPortfolioId('combined');
         setCompareId(null);
@@ -171,6 +174,7 @@ export function BacktestView({
   const portfolio = portfolios.find((p) => p.id === portfolioId) ?? portfolios[0];
   const comparison = portfolios.find((p) => p.id === compareId && p.id !== portfolio?.id);
   const last = portfolio?.series.at(-1);
+  const detail = portfolio && month && inspectMonth(portfolio.series, month);
   const selectedPlans = result?.plans.filter((p) => portfolioId === 'combined' || p.id === portfolioId) ?? [];
   const totalBudget = selectedPlans.reduce((sum, p) => sum + p.initial + p.monthly, 0);
   const weightMap = new Map<string, number>();
@@ -395,6 +399,7 @@ export function BacktestView({
                 w={240}
                 value={portfolio.id}
                 onChange={(v) => {
+                  setMonth(undefined);
                   setPortfolioId(v ?? 'combined');
                   setCompareId(null);
                 }}
@@ -529,6 +534,8 @@ export function BacktestView({
             </Group>
             <AnalysisChart
               title="Portfolio performance"
+              id="backtest-performance"
+              interval={detail}
               money={chartMode === 'value'}
               dates={portfolio.series.map((d) => d.date)}
               lines={
@@ -570,13 +577,13 @@ export function BacktestView({
             </Text>
           </AnalysisSection>
           <AnalysisSection title="Return heatmap">
-            <ReturnHeatmap portfolio={portfolio} />
+            <ReturnHeatmap portfolio={portfolio} selected={month} detail={detail} onSelect={setMonth} />
           </AnalysisSection>
           <AnalysisSection title="Rolling returns">
             <RollingReturns portfolio={portfolio} />
           </AnalysisSection>
           <AnalysisSection title="Value drawdowns">
-            <Drawdowns portfolio={portfolio} />
+            <Drawdowns portfolio={portfolio} interval={detail} />
           </AnalysisSection>
           <AnalysisSection title="Losses by holding period">
             <HoldingPeriods portfolio={portfolio} />
