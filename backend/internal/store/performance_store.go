@@ -44,10 +44,17 @@ func (s *Store) SavePerformance(ctx context.Context, isin string, points []portf
 	if len(points) == 0 {
 		return errors.New("performance response contains no points")
 	}
+	incoming := make(map[string]int64, len(points))
+	start := points[0].Date
 	for _, p := range points {
 		if _, err := time.Parse(time.DateOnly, p.Date); err != nil {
 			return fmt.Errorf("invalid performance date %q: %w", p.Date, err)
 		}
+		if _, ok := incoming[p.Date]; ok {
+			return fmt.Errorf("duplicate performance date %s", p.Date)
+		}
+		incoming[p.Date] = p.ChangeBPS
+		start = min(start, p.Date)
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -55,42 +62,51 @@ func (s *Store) SavePerformance(ctx context.Context, isin string, points []portf
 	}
 	defer tx.Rollback()
 
-	rows, err := tx.QueryContext(ctx, `SELECT date,change_bps FROM instrument_performance WHERE isin=?`, isin)
+	rows, err := tx.QueryContext(ctx, `SELECT date, change_bps FROM instrument_performance WHERE isin = ? ORDER BY date`, isin)
 	if err != nil {
 		return err
 	}
-	history := map[string]int64{}
+	var first, conflict string
+	var overlap, matchedReturn bool
+	complete := true
 	for rows.Next() {
 		var date string
-		var value int64
-		if err := rows.Scan(&date, &value); err != nil {
+		var old int64
+		if err := rows.Scan(&date, &old); err != nil {
 			rows.Close()
 			return err
 		}
-		history[date] = value
+		if first == "" {
+			first = date
+			complete = start == first && old == 0 && incoming[first] == 0
+		}
+		value, ok := incoming[date]
+		if !ok {
+			complete = false
+			continue
+		}
+		overlap = true
+		if value != old && conflict == "" {
+			conflict = date
+		}
+		if value == old && old != 0 {
+			matchedReturn = true
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	overlap := len(history) == 0
-	seen := map[string]bool{}
-	for _, p := range points {
-		if seen[p.Date] {
-			return fmt.Errorf("duplicate performance date %s", p.Date)
-		}
-		seen[p.Date] = true
-		if old, ok := history[p.Date]; ok {
-			if old != p.ChangeBPS {
-				return fmt.Errorf("incompatible performance history on %s", p.Date)
-			}
-			overlap = true
-		}
-	}
-	if !overlap {
+	if first != "" && !overlap {
 		return errors.New("cannot verify performance baseline without overlapping dates")
 	}
+	// Only a full chart with the same zero origin and a matching nonzero return can revise saved days.
+	if conflict != "" && (!complete || !matchedReturn) {
+		return fmt.Errorf("incompatible performance history on %s", conflict)
+	}
 
-	stmt, err := tx.PrepareContext(ctx, `INSERT INTO instrument_performance (isin, date, change_bps) VALUES (?, ?, ?) ON CONFLICT(isin, date) DO NOTHING`)
+	stmt, err := tx.PrepareContext(ctx, `INSERT INTO instrument_performance (isin, date, change_bps) VALUES (?, ?, ?)
+		ON CONFLICT(isin, date) DO UPDATE SET change_bps = excluded.change_bps
+		WHERE change_bps != excluded.change_bps`)
 	if err != nil {
 		return err
 	}
