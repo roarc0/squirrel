@@ -69,8 +69,17 @@ func readActivity(ctx context.Context, tx *sql.Tx, id int64) ([]InvestmentActivi
 	return entries, rows.Err()
 }
 
+func (s *Store) AllocationTargets(ctx context.Context, user string) ([]AllocationTarget, error) {
+	return scanTargets(s.db.QueryContext(ctx, `SELECT h.id,h.instrument_id,t.weight_bps
+		FROM holdings h JOIN allocation_targets t ON t.holding_id=h.id JOIN accounts a ON a.id=h.account_id
+		WHERE a.user_id=? AND a.archived=0 ORDER BY h.id`, user))
+}
+
 func readTargets(ctx context.Context, tx *sql.Tx, id int64) ([]AllocationTarget, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT h.id,h.instrument_id,t.weight_bps FROM holdings h LEFT JOIN allocation_targets t ON t.holding_id=h.id WHERE h.account_id=? ORDER BY h.id`, id)
+	return scanTargets(tx.QueryContext(ctx, `SELECT h.id,h.instrument_id,t.weight_bps FROM holdings h LEFT JOIN allocation_targets t ON t.holding_id=h.id WHERE h.account_id=? ORDER BY h.id`, id))
+}
+
+func scanTargets(rows *sql.Rows, err error) ([]AllocationTarget, error) {
 	if err != nil {
 		return nil, err
 	}

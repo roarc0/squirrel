@@ -487,6 +487,34 @@ export declare type ListInvestmentRecordsResponse = Message<"v1.ListInvestmentRe
 export declare const ListInvestmentRecordsResponseSchema: GenMessage<ListInvestmentRecordsResponse>;
 
 /**
+ * @generated from message v1.ListAllocationTargetsRequest
+ */
+export declare type ListAllocationTargetsRequest = Message<"v1.ListAllocationTargetsRequest"> & {
+};
+
+/**
+ * Describes the message v1.ListAllocationTargetsRequest.
+ * Use `create(ListAllocationTargetsRequestSchema)` to create a new message.
+ */
+export declare const ListAllocationTargetsRequestSchema: GenMessage<ListAllocationTargetsRequest>;
+
+/**
+ * @generated from message v1.ListAllocationTargetsResponse
+ */
+export declare type ListAllocationTargetsResponse = Message<"v1.ListAllocationTargetsResponse"> & {
+  /**
+   * @generated from field: repeated v1.AllocationTarget targets = 1;
+   */
+  targets: AllocationTarget[];
+};
+
+/**
+ * Describes the message v1.ListAllocationTargetsResponse.
+ * Use `create(ListAllocationTargetsResponseSchema)` to create a new message.
+ */
+export declare const ListAllocationTargetsResponseSchema: GenMessage<ListAllocationTargetsResponse>;
+
+/**
  * @generated from message v1.SaveAllocationTargetsRequest
  */
 export declare type SaveAllocationTargetsRequest = Message<"v1.SaveAllocationTargetsRequest"> & {
@@ -630,6 +658,16 @@ export declare const HoldingService: GenService<{
     methodKind: "unary";
     input: typeof UpdateHoldingRequestSchema;
     output: typeof UpdateHoldingResponseSchema;
+  },
+  /**
+   * Saved weights for active holdings, without the activity ledger.
+   *
+   * @generated from rpc v1.HoldingService.ListAllocationTargets
+   */
+  listAllocationTargets: {
+    methodKind: "unary";
+    input: typeof ListAllocationTargetsRequestSchema;
+    output: typeof ListAllocationTargetsResponseSchema;
   },
   /**
    * Private allocation goals and reconciled investment activity for one account.

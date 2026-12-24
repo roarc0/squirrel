@@ -5,10 +5,11 @@ import type { ListInvestmentRecordsResponse } from '../../pb/v1/holding_pb.js';
 
 type Props = {
   accounts: Account[];
+  resetOnRefresh?: boolean;
   children: (account: Account, records: ListInvestmentRecordsResponse, refresh: () => void) => ReactNode;
 };
 
-export function AccountRecords({ accounts, children }: Props) {
+export function AccountRecords({ accounts, children, resetOnRefresh }: Props) {
   const [picked, setPicked] = useState('');
   const account = accounts.find(a => String(a.id) === picked) ?? accounts.find(a => a.holding_count) ?? accounts[0];
   if (!account) return <Text c="dimmed">No active account in this selection.</Text>;
@@ -18,15 +19,15 @@ export function AccountRecords({ accounts, children }: Props) {
         data={accounts.map(a => ({value:String(a.id), label:a.name + ' · ' + a.currency}))} />
       <Text size="xs" c="dimmed">One account at a time</Text>
     </Group> : <Text size="sm" fw={600}>{account.name} · {account.currency}</Text>}
-    <Records key={account.id + account.currency} account={account}>{children}</Records>
+    <Records resetOnRefresh={resetOnRefresh} key={account.id + account.currency} account={account}>{children}</Records>
   </Stack>;
 }
 
-function Records({ account, children }: Pick<Props, 'children'> & {account: Account}) {
+function Records({ account, children, resetOnRefresh }: Pick<Props, 'children' | 'resetOnRefresh'> & {account: Account}) {
   const [records, setRecords] = useState<ListInvestmentRecordsResponse>();
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
-  const refresh = () => { setError(''); setRecords(undefined); setRevision(n => n + 1); };
+  const refresh = () => { setError(''); if (resetOnRefresh) setRecords(undefined); setRevision(n => n + 1); };
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;

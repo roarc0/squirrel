@@ -42,6 +42,9 @@ const (
 	// HoldingServiceUpdateHoldingProcedure is the fully-qualified name of the HoldingService's
 	// UpdateHolding RPC.
 	HoldingServiceUpdateHoldingProcedure = "/v1.HoldingService/UpdateHolding"
+	// HoldingServiceListAllocationTargetsProcedure is the fully-qualified name of the HoldingService's
+	// ListAllocationTargets RPC.
+	HoldingServiceListAllocationTargetsProcedure = "/v1.HoldingService/ListAllocationTargets"
 	// HoldingServiceListInvestmentRecordsProcedure is the fully-qualified name of the HoldingService's
 	// ListInvestmentRecords RPC.
 	HoldingServiceListInvestmentRecordsProcedure = "/v1.HoldingService/ListInvestmentRecords"
@@ -67,6 +70,8 @@ type HoldingServiceClient interface {
 	CreateHolding(context.Context, *connect.Request[v1.CreateHoldingRequest]) (*connect.Response[v1.CreateHoldingResponse], error)
 	// Update an existing holding's allocation, PAC share, or flags. Pass id + a holding object with only the fields to change. To remove a holding from PAC: set is_pac=false and pac_bps=0.
 	UpdateHolding(context.Context, *connect.Request[v1.UpdateHoldingRequest]) (*connect.Response[v1.UpdateHoldingResponse], error)
+	// Saved weights for active holdings, without the activity ledger.
+	ListAllocationTargets(context.Context, *connect.Request[v1.ListAllocationTargetsRequest]) (*connect.Response[v1.ListAllocationTargetsResponse], error)
 	// Private allocation goals and reconciled investment activity for one account.
 	ListInvestmentRecords(context.Context, *connect.Request[v1.ListInvestmentRecordsRequest]) (*connect.Response[v1.ListInvestmentRecordsResponse], error)
 	SaveAllocationTargets(context.Context, *connect.Request[v1.SaveAllocationTargetsRequest]) (*connect.Response[v1.SaveAllocationTargetsResponse], error)
@@ -103,6 +108,12 @@ func NewHoldingServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			httpClient,
 			baseURL+HoldingServiceUpdateHoldingProcedure,
 			connect.WithSchema(holdingServiceMethods.ByName("UpdateHolding")),
+			connect.WithClientOptions(opts...),
+		),
+		listAllocationTargets: connect.NewClient[v1.ListAllocationTargetsRequest, v1.ListAllocationTargetsResponse](
+			httpClient,
+			baseURL+HoldingServiceListAllocationTargetsProcedure,
+			connect.WithSchema(holdingServiceMethods.ByName("ListAllocationTargets")),
 			connect.WithClientOptions(opts...),
 		),
 		listInvestmentRecords: connect.NewClient[v1.ListInvestmentRecordsRequest, v1.ListInvestmentRecordsResponse](
@@ -143,6 +154,7 @@ type holdingServiceClient struct {
 	listHoldings             *connect.Client[v1.ListHoldingsRequest, v1.ListHoldingsResponse]
 	createHolding            *connect.Client[v1.CreateHoldingRequest, v1.CreateHoldingResponse]
 	updateHolding            *connect.Client[v1.UpdateHoldingRequest, v1.UpdateHoldingResponse]
+	listAllocationTargets    *connect.Client[v1.ListAllocationTargetsRequest, v1.ListAllocationTargetsResponse]
 	listInvestmentRecords    *connect.Client[v1.ListInvestmentRecordsRequest, v1.ListInvestmentRecordsResponse]
 	saveAllocationTargets    *connect.Client[v1.SaveAllocationTargetsRequest, v1.SaveAllocationTargetsResponse]
 	addInvestmentActivity    *connect.Client[v1.AddInvestmentActivityRequest, v1.AddInvestmentActivityResponse]
@@ -163,6 +175,11 @@ func (c *holdingServiceClient) CreateHolding(ctx context.Context, req *connect.R
 // UpdateHolding calls v1.HoldingService.UpdateHolding.
 func (c *holdingServiceClient) UpdateHolding(ctx context.Context, req *connect.Request[v1.UpdateHoldingRequest]) (*connect.Response[v1.UpdateHoldingResponse], error) {
 	return c.updateHolding.CallUnary(ctx, req)
+}
+
+// ListAllocationTargets calls v1.HoldingService.ListAllocationTargets.
+func (c *holdingServiceClient) ListAllocationTargets(ctx context.Context, req *connect.Request[v1.ListAllocationTargetsRequest]) (*connect.Response[v1.ListAllocationTargetsResponse], error) {
+	return c.listAllocationTargets.CallUnary(ctx, req)
 }
 
 // ListInvestmentRecords calls v1.HoldingService.ListInvestmentRecords.
@@ -198,6 +215,8 @@ type HoldingServiceHandler interface {
 	CreateHolding(context.Context, *connect.Request[v1.CreateHoldingRequest]) (*connect.Response[v1.CreateHoldingResponse], error)
 	// Update an existing holding's allocation, PAC share, or flags. Pass id + a holding object with only the fields to change. To remove a holding from PAC: set is_pac=false and pac_bps=0.
 	UpdateHolding(context.Context, *connect.Request[v1.UpdateHoldingRequest]) (*connect.Response[v1.UpdateHoldingResponse], error)
+	// Saved weights for active holdings, without the activity ledger.
+	ListAllocationTargets(context.Context, *connect.Request[v1.ListAllocationTargetsRequest]) (*connect.Response[v1.ListAllocationTargetsResponse], error)
 	// Private allocation goals and reconciled investment activity for one account.
 	ListInvestmentRecords(context.Context, *connect.Request[v1.ListInvestmentRecordsRequest]) (*connect.Response[v1.ListInvestmentRecordsResponse], error)
 	SaveAllocationTargets(context.Context, *connect.Request[v1.SaveAllocationTargetsRequest]) (*connect.Response[v1.SaveAllocationTargetsResponse], error)
@@ -230,6 +249,12 @@ func NewHoldingServiceHandler(svc HoldingServiceHandler, opts ...connect.Handler
 		HoldingServiceUpdateHoldingProcedure,
 		svc.UpdateHolding,
 		connect.WithSchema(holdingServiceMethods.ByName("UpdateHolding")),
+		connect.WithHandlerOptions(opts...),
+	)
+	holdingServiceListAllocationTargetsHandler := connect.NewUnaryHandler(
+		HoldingServiceListAllocationTargetsProcedure,
+		svc.ListAllocationTargets,
+		connect.WithSchema(holdingServiceMethods.ByName("ListAllocationTargets")),
 		connect.WithHandlerOptions(opts...),
 	)
 	holdingServiceListInvestmentRecordsHandler := connect.NewUnaryHandler(
@@ -270,6 +295,8 @@ func NewHoldingServiceHandler(svc HoldingServiceHandler, opts ...connect.Handler
 			holdingServiceCreateHoldingHandler.ServeHTTP(w, r)
 		case HoldingServiceUpdateHoldingProcedure:
 			holdingServiceUpdateHoldingHandler.ServeHTTP(w, r)
+		case HoldingServiceListAllocationTargetsProcedure:
+			holdingServiceListAllocationTargetsHandler.ServeHTTP(w, r)
 		case HoldingServiceListInvestmentRecordsProcedure:
 			holdingServiceListInvestmentRecordsHandler.ServeHTTP(w, r)
 		case HoldingServiceSaveAllocationTargetsProcedure:
@@ -299,6 +326,10 @@ func (UnimplementedHoldingServiceHandler) CreateHolding(context.Context, *connec
 
 func (UnimplementedHoldingServiceHandler) UpdateHolding(context.Context, *connect.Request[v1.UpdateHoldingRequest]) (*connect.Response[v1.UpdateHoldingResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("v1.HoldingService.UpdateHolding is not implemented"))
+}
+
+func (UnimplementedHoldingServiceHandler) ListAllocationTargets(context.Context, *connect.Request[v1.ListAllocationTargetsRequest]) (*connect.Response[v1.ListAllocationTargetsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("v1.HoldingService.ListAllocationTargets is not implemented"))
 }
 
 func (UnimplementedHoldingServiceHandler) ListInvestmentRecords(context.Context, *connect.Request[v1.ListInvestmentRecordsRequest]) (*connect.Response[v1.ListInvestmentRecordsResponse], error) {

@@ -10,15 +10,28 @@ import (
 	portv1 "github.com/roarc0/squirrel/proto/gen/go/v1"
 )
 
+func targetsToProto(targets []store.AllocationTarget) []*portv1.AllocationTarget {
+	out := make([]*portv1.AllocationTarget, 0, len(targets))
+	for _, t := range targets {
+		out = append(out, &portv1.AllocationTarget{HoldingId: t.HoldingID, InstrumentId: t.InstrumentID, WeightBps: t.Weight})
+	}
+	return out
+}
+
+func (s *Server) ListAllocationTargets(ctx context.Context, _ *connect.Request[portv1.ListAllocationTargetsRequest]) (*connect.Response[portv1.ListAllocationTargetsResponse], error) {
+	targets, err := s.store.AllocationTargets(ctx, auth.UserIDOrEmpty(ctx))
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return connect.NewResponse(&portv1.ListAllocationTargetsResponse{Targets: targetsToProto(targets)}), nil
+}
+
 func (s *Server) ListInvestmentRecords(ctx context.Context, req *connect.Request[portv1.ListInvestmentRecordsRequest]) (*connect.Response[portv1.ListInvestmentRecordsResponse], error) {
 	targets, entries, err := s.store.InvestmentRecords(ctx, auth.UserIDOrEmpty(ctx), req.Msg.AccountId, req.Msg.Currency)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	out := &portv1.ListInvestmentRecordsResponse{}
-	for _, t := range targets {
-		out.Targets = append(out.Targets, &portv1.AllocationTarget{HoldingId: t.HoldingID, InstrumentId: t.InstrumentID, WeightBps: t.Weight})
-	}
+	out := &portv1.ListInvestmentRecordsResponse{Targets: targetsToProto(targets)}
 	for _, e := range entries {
 		out.Activity = append(out.Activity, &portv1.InvestmentActivity{Id: e.ID, Isin: e.ISIN, ObservedOn: e.ObservedOn, Kind: e.Kind, AmountMinor: e.Amount})
 	}

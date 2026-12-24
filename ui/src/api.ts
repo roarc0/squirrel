@@ -180,6 +180,7 @@ export type Holding = {
   actual_bps: number;
   ter_bps?: number;
   is_pac?: boolean;
+  target_bps?: number;
   pac_bps?: number;
   pac_frequency?: string;
   notes?: string;
@@ -465,8 +466,16 @@ export async function deleteAccount(id: number | bigint): Promise<void> {
 
 // Holdings
 export async function listHoldings(sort?: string): Promise<Holding[]> {
-  const res = await holdingClient.listHoldings({ sort });
-  return (res.holdings ?? []).map(protoToHolding);
+  const [{ holdings }, { targets }] = await Promise.all([
+    holdingClient.listHoldings({ sort }), holdingClient.listAllocationTargets({}),
+  ]);
+  const byHolding = new Map(targets.map(t => [t.holdingId, t]));
+  return holdings.map(h => {
+    const target = byHolding.get(h.id);
+    const row = protoToHolding(h);
+    if (target?.instrumentId === h.instrumentId && target.weightBps !== undefined) row.target_bps = Number(target.weightBps);
+    return row;
+  });
 }
 
 export async function createHolding(data: Partial<Holding>): Promise<Holding> {

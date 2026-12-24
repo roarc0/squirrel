@@ -114,6 +114,8 @@ service HoldingService {
   rpc CreateHolding(CreateHoldingRequest) returns (CreateHoldingResponse);
   // Update an existing holding's allocation, PAC share, or flags. Pass id + a holding object with only the fields to change. To remove a holding from PAC: set is_pac=false and pac_bps=0.
   rpc UpdateHolding(UpdateHoldingRequest) returns (UpdateHoldingResponse);
+  // Saved weights for active holdings, without the activity ledger.
+  rpc ListAllocationTargets(ListAllocationTargetsRequest) returns (ListAllocationTargetsResponse);
   // Private allocation goals and reconciled investment activity for one account.
   rpc ListInvestmentRecords(ListInvestmentRecordsRequest) returns (ListInvestmentRecordsResponse);
   rpc SaveAllocationTargets(SaveAllocationTargetsRequest) returns (SaveAllocationTargetsResponse);
@@ -146,6 +148,12 @@ message ListInvestmentRecordsRequest {
 message ListInvestmentRecordsResponse {
   repeated AllocationTarget targets = 1;
   repeated InvestmentActivity activity = 2;
+}
+
+message ListAllocationTargetsRequest {}
+
+message ListAllocationTargetsResponse {
+  repeated AllocationTarget targets = 1;
 }
 
 message SaveAllocationTargetsRequest {

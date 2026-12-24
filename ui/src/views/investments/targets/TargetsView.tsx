@@ -16,7 +16,7 @@ type Props = {
 };
 
 export default function TargetsView({ accounts, holdings, reload }: Props) {
-  return <AccountRecords accounts={accounts}>
+  return <AccountRecords accounts={accounts} resetOnRefresh>
     {(account, records, refresh) => <Editor key={account.id} account={account} targets={records.targets}
       holdings={holdings.filter(h => h.account_id === account.id)} refresh={refresh} reload={reload} />}
   </AccountRecords>;
@@ -58,6 +58,7 @@ function Editor({ account, holdings, targets, refresh, reload }: {
         })),
       });
       notifications.show({ color: 'teal', message: `Targets saved for ${account.name}. PAC settings are unchanged.` });
+      await reload();
       refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save targets');

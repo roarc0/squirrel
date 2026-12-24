@@ -51,6 +51,12 @@ func TestInvestmentRecords(t *testing.T) {
 	if err := save("a", old); err != nil {
 		t.Fatal(err)
 	}
+	if rows, err := db.AllocationTargets(ctx, "a"); err != nil || len(rows) != 2 || *rows[0].Weight != x || *rows[1].Weight != 0 {
+		t.Fatalf("dashboard targets: %v, %v", rows, err)
+	}
+	if rows, err := db.AllocationTargets(ctx, "b"); err != nil || len(rows) != 0 {
+		t.Fatalf("cross-user targets: %v, %v", rows, err)
+	}
 	old[0].Previous = &x
 	old[0].Weight, old[1].Weight = &y, &x
 	if save("a", old) == nil {

@@ -978,6 +978,86 @@ func (x *ListInvestmentRecordsResponse) GetActivity() []*InvestmentActivity {
 	return nil
 }
 
+type ListAllocationTargetsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAllocationTargetsRequest) Reset() {
+	*x = ListAllocationTargetsRequest{}
+	mi := &file_v1_holding_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAllocationTargetsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAllocationTargetsRequest) ProtoMessage() {}
+
+func (x *ListAllocationTargetsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_holding_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAllocationTargetsRequest.ProtoReflect.Descriptor instead.
+func (*ListAllocationTargetsRequest) Descriptor() ([]byte, []int) {
+	return file_v1_holding_proto_rawDescGZIP(), []int{14}
+}
+
+type ListAllocationTargetsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Targets       []*AllocationTarget    `protobuf:"bytes,1,rep,name=targets,proto3" json:"targets,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAllocationTargetsResponse) Reset() {
+	*x = ListAllocationTargetsResponse{}
+	mi := &file_v1_holding_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAllocationTargetsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAllocationTargetsResponse) ProtoMessage() {}
+
+func (x *ListAllocationTargetsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_holding_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAllocationTargetsResponse.ProtoReflect.Descriptor instead.
+func (*ListAllocationTargetsResponse) Descriptor() ([]byte, []int) {
+	return file_v1_holding_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ListAllocationTargetsResponse) GetTargets() []*AllocationTarget {
+	if x != nil {
+		return x.Targets
+	}
+	return nil
+}
+
 type SaveAllocationTargetsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AccountId     int64                  `protobuf:"varint,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
@@ -989,7 +1069,7 @@ type SaveAllocationTargetsRequest struct {
 
 func (x *SaveAllocationTargetsRequest) Reset() {
 	*x = SaveAllocationTargetsRequest{}
-	mi := &file_v1_holding_proto_msgTypes[14]
+	mi := &file_v1_holding_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1001,7 +1081,7 @@ func (x *SaveAllocationTargetsRequest) String() string {
 func (*SaveAllocationTargetsRequest) ProtoMessage() {}
 
 func (x *SaveAllocationTargetsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_holding_proto_msgTypes[14]
+	mi := &file_v1_holding_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1014,7 +1094,7 @@ func (x *SaveAllocationTargetsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveAllocationTargetsRequest.ProtoReflect.Descriptor instead.
 func (*SaveAllocationTargetsRequest) Descriptor() ([]byte, []int) {
-	return file_v1_holding_proto_rawDescGZIP(), []int{14}
+	return file_v1_holding_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SaveAllocationTargetsRequest) GetAccountId() int64 {
@@ -1046,7 +1126,7 @@ type SaveAllocationTargetsResponse struct {
 
 func (x *SaveAllocationTargetsResponse) Reset() {
 	*x = SaveAllocationTargetsResponse{}
-	mi := &file_v1_holding_proto_msgTypes[15]
+	mi := &file_v1_holding_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1058,7 +1138,7 @@ func (x *SaveAllocationTargetsResponse) String() string {
 func (*SaveAllocationTargetsResponse) ProtoMessage() {}
 
 func (x *SaveAllocationTargetsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_holding_proto_msgTypes[15]
+	mi := &file_v1_holding_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1071,7 +1151,7 @@ func (x *SaveAllocationTargetsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveAllocationTargetsResponse.ProtoReflect.Descriptor instead.
 func (*SaveAllocationTargetsResponse) Descriptor() ([]byte, []int) {
-	return file_v1_holding_proto_rawDescGZIP(), []int{15}
+	return file_v1_holding_proto_rawDescGZIP(), []int{17}
 }
 
 type AddInvestmentActivityRequest struct {
@@ -1085,7 +1165,7 @@ type AddInvestmentActivityRequest struct {
 
 func (x *AddInvestmentActivityRequest) Reset() {
 	*x = AddInvestmentActivityRequest{}
-	mi := &file_v1_holding_proto_msgTypes[16]
+	mi := &file_v1_holding_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1097,7 +1177,7 @@ func (x *AddInvestmentActivityRequest) String() string {
 func (*AddInvestmentActivityRequest) ProtoMessage() {}
 
 func (x *AddInvestmentActivityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_holding_proto_msgTypes[16]
+	mi := &file_v1_holding_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1110,7 +1190,7 @@ func (x *AddInvestmentActivityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddInvestmentActivityRequest.ProtoReflect.Descriptor instead.
 func (*AddInvestmentActivityRequest) Descriptor() ([]byte, []int) {
-	return file_v1_holding_proto_rawDescGZIP(), []int{16}
+	return file_v1_holding_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *AddInvestmentActivityRequest) GetAccountId() int64 {
@@ -1142,7 +1222,7 @@ type AddInvestmentActivityResponse struct {
 
 func (x *AddInvestmentActivityResponse) Reset() {
 	*x = AddInvestmentActivityResponse{}
-	mi := &file_v1_holding_proto_msgTypes[17]
+	mi := &file_v1_holding_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1154,7 +1234,7 @@ func (x *AddInvestmentActivityResponse) String() string {
 func (*AddInvestmentActivityResponse) ProtoMessage() {}
 
 func (x *AddInvestmentActivityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_holding_proto_msgTypes[17]
+	mi := &file_v1_holding_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1167,7 +1247,7 @@ func (x *AddInvestmentActivityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddInvestmentActivityResponse.ProtoReflect.Descriptor instead.
 func (*AddInvestmentActivityResponse) Descriptor() ([]byte, []int) {
-	return file_v1_holding_proto_rawDescGZIP(), []int{17}
+	return file_v1_holding_proto_rawDescGZIP(), []int{19}
 }
 
 type DeleteInvestmentActivityRequest struct {
@@ -1180,7 +1260,7 @@ type DeleteInvestmentActivityRequest struct {
 
 func (x *DeleteInvestmentActivityRequest) Reset() {
 	*x = DeleteInvestmentActivityRequest{}
-	mi := &file_v1_holding_proto_msgTypes[18]
+	mi := &file_v1_holding_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1192,7 +1272,7 @@ func (x *DeleteInvestmentActivityRequest) String() string {
 func (*DeleteInvestmentActivityRequest) ProtoMessage() {}
 
 func (x *DeleteInvestmentActivityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_holding_proto_msgTypes[18]
+	mi := &file_v1_holding_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1205,7 +1285,7 @@ func (x *DeleteInvestmentActivityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteInvestmentActivityRequest.ProtoReflect.Descriptor instead.
 func (*DeleteInvestmentActivityRequest) Descriptor() ([]byte, []int) {
-	return file_v1_holding_proto_rawDescGZIP(), []int{18}
+	return file_v1_holding_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *DeleteInvestmentActivityRequest) GetAccountId() int64 {
@@ -1230,7 +1310,7 @@ type DeleteInvestmentActivityResponse struct {
 
 func (x *DeleteInvestmentActivityResponse) Reset() {
 	*x = DeleteInvestmentActivityResponse{}
-	mi := &file_v1_holding_proto_msgTypes[19]
+	mi := &file_v1_holding_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1242,7 +1322,7 @@ func (x *DeleteInvestmentActivityResponse) String() string {
 func (*DeleteInvestmentActivityResponse) ProtoMessage() {}
 
 func (x *DeleteInvestmentActivityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_holding_proto_msgTypes[19]
+	mi := &file_v1_holding_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1255,7 +1335,7 @@ func (x *DeleteInvestmentActivityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteInvestmentActivityResponse.ProtoReflect.Descriptor instead.
 func (*DeleteInvestmentActivityResponse) Descriptor() ([]byte, []int) {
-	return file_v1_holding_proto_rawDescGZIP(), []int{19}
+	return file_v1_holding_proto_rawDescGZIP(), []int{21}
 }
 
 var File_v1_holding_proto protoreflect.FileDescriptor
@@ -1364,7 +1444,10 @@ const file_v1_holding_proto_rawDesc = "" +
 	"\bcurrency\x18\x02 \x01(\tR\bcurrency\"\x83\x01\n" +
 	"\x1dListInvestmentRecordsResponse\x12.\n" +
 	"\atargets\x18\x01 \x03(\v2\x14.v1.AllocationTargetR\atargets\x122\n" +
-	"\bactivity\x18\x02 \x03(\v2\x16.v1.InvestmentActivityR\bactivity\"\x89\x01\n" +
+	"\bactivity\x18\x02 \x03(\v2\x16.v1.InvestmentActivityR\bactivity\"\x1e\n" +
+	"\x1cListAllocationTargetsRequest\"O\n" +
+	"\x1dListAllocationTargetsResponse\x12.\n" +
+	"\atargets\x18\x01 \x03(\v2\x14.v1.AllocationTargetR\atargets\"\x89\x01\n" +
 	"\x1cSaveAllocationTargetsRequest\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\x03R\taccountId\x12\x1a\n" +
@@ -1381,11 +1464,12 @@ const file_v1_holding_proto_rawDesc = "" +
 	"\n" +
 	"account_id\x18\x01 \x01(\x03R\taccountId\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\x03R\x02id\"\"\n" +
-	" DeleteInvestmentActivityResponse2\xa6\x05\n" +
+	" DeleteInvestmentActivityResponse2\x84\x06\n" +
 	"\x0eHoldingService\x12A\n" +
 	"\fListHoldings\x12\x17.v1.ListHoldingsRequest\x1a\x18.v1.ListHoldingsResponse\x12D\n" +
 	"\rCreateHolding\x12\x18.v1.CreateHoldingRequest\x1a\x19.v1.CreateHoldingResponse\x12D\n" +
 	"\rUpdateHolding\x12\x18.v1.UpdateHoldingRequest\x1a\x19.v1.UpdateHoldingResponse\x12\\\n" +
+	"\x15ListAllocationTargets\x12 .v1.ListAllocationTargetsRequest\x1a!.v1.ListAllocationTargetsResponse\x12\\\n" +
 	"\x15ListInvestmentRecords\x12 .v1.ListInvestmentRecordsRequest\x1a!.v1.ListInvestmentRecordsResponse\x12\\\n" +
 	"\x15SaveAllocationTargets\x12 .v1.SaveAllocationTargetsRequest\x1a!.v1.SaveAllocationTargetsResponse\x12\\\n" +
 	"\x15AddInvestmentActivity\x12 .v1.AddInvestmentActivityRequest\x1a!.v1.AddInvestmentActivityResponse\x12e\n" +
@@ -1404,7 +1488,7 @@ func file_v1_holding_proto_rawDescGZIP() []byte {
 	return file_v1_holding_proto_rawDescData
 }
 
-var file_v1_holding_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_v1_holding_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_v1_holding_proto_goTypes = []any{
 	(*Holding)(nil),                          // 0: v1.Holding
 	(*ListHoldingsRequest)(nil),              // 1: v1.ListHoldingsRequest
@@ -1420,12 +1504,14 @@ var file_v1_holding_proto_goTypes = []any{
 	(*InvestmentActivity)(nil),               // 11: v1.InvestmentActivity
 	(*ListInvestmentRecordsRequest)(nil),     // 12: v1.ListInvestmentRecordsRequest
 	(*ListInvestmentRecordsResponse)(nil),    // 13: v1.ListInvestmentRecordsResponse
-	(*SaveAllocationTargetsRequest)(nil),     // 14: v1.SaveAllocationTargetsRequest
-	(*SaveAllocationTargetsResponse)(nil),    // 15: v1.SaveAllocationTargetsResponse
-	(*AddInvestmentActivityRequest)(nil),     // 16: v1.AddInvestmentActivityRequest
-	(*AddInvestmentActivityResponse)(nil),    // 17: v1.AddInvestmentActivityResponse
-	(*DeleteInvestmentActivityRequest)(nil),  // 18: v1.DeleteInvestmentActivityRequest
-	(*DeleteInvestmentActivityResponse)(nil), // 19: v1.DeleteInvestmentActivityResponse
+	(*ListAllocationTargetsRequest)(nil),     // 14: v1.ListAllocationTargetsRequest
+	(*ListAllocationTargetsResponse)(nil),    // 15: v1.ListAllocationTargetsResponse
+	(*SaveAllocationTargetsRequest)(nil),     // 16: v1.SaveAllocationTargetsRequest
+	(*SaveAllocationTargetsResponse)(nil),    // 17: v1.SaveAllocationTargetsResponse
+	(*AddInvestmentActivityRequest)(nil),     // 18: v1.AddInvestmentActivityRequest
+	(*AddInvestmentActivityResponse)(nil),    // 19: v1.AddInvestmentActivityResponse
+	(*DeleteInvestmentActivityRequest)(nil),  // 20: v1.DeleteInvestmentActivityRequest
+	(*DeleteInvestmentActivityResponse)(nil), // 21: v1.DeleteInvestmentActivityResponse
 }
 var file_v1_holding_proto_depIdxs = []int32{
 	0,  // 0: v1.ListHoldingsResponse.holdings:type_name -> v1.Holding
@@ -1435,29 +1521,32 @@ var file_v1_holding_proto_depIdxs = []int32{
 	0,  // 4: v1.UpdateHoldingResponse.holding:type_name -> v1.Holding
 	10, // 5: v1.ListInvestmentRecordsResponse.targets:type_name -> v1.AllocationTarget
 	11, // 6: v1.ListInvestmentRecordsResponse.activity:type_name -> v1.InvestmentActivity
-	10, // 7: v1.SaveAllocationTargetsRequest.targets:type_name -> v1.AllocationTarget
-	11, // 8: v1.AddInvestmentActivityRequest.entry:type_name -> v1.InvestmentActivity
-	1,  // 9: v1.HoldingService.ListHoldings:input_type -> v1.ListHoldingsRequest
-	3,  // 10: v1.HoldingService.CreateHolding:input_type -> v1.CreateHoldingRequest
-	6,  // 11: v1.HoldingService.UpdateHolding:input_type -> v1.UpdateHoldingRequest
-	12, // 12: v1.HoldingService.ListInvestmentRecords:input_type -> v1.ListInvestmentRecordsRequest
-	14, // 13: v1.HoldingService.SaveAllocationTargets:input_type -> v1.SaveAllocationTargetsRequest
-	16, // 14: v1.HoldingService.AddInvestmentActivity:input_type -> v1.AddInvestmentActivityRequest
-	18, // 15: v1.HoldingService.DeleteInvestmentActivity:input_type -> v1.DeleteInvestmentActivityRequest
-	8,  // 16: v1.HoldingService.DeleteHolding:input_type -> v1.DeleteHoldingRequest
-	2,  // 17: v1.HoldingService.ListHoldings:output_type -> v1.ListHoldingsResponse
-	4,  // 18: v1.HoldingService.CreateHolding:output_type -> v1.CreateHoldingResponse
-	7,  // 19: v1.HoldingService.UpdateHolding:output_type -> v1.UpdateHoldingResponse
-	13, // 20: v1.HoldingService.ListInvestmentRecords:output_type -> v1.ListInvestmentRecordsResponse
-	15, // 21: v1.HoldingService.SaveAllocationTargets:output_type -> v1.SaveAllocationTargetsResponse
-	17, // 22: v1.HoldingService.AddInvestmentActivity:output_type -> v1.AddInvestmentActivityResponse
-	19, // 23: v1.HoldingService.DeleteInvestmentActivity:output_type -> v1.DeleteInvestmentActivityResponse
-	9,  // 24: v1.HoldingService.DeleteHolding:output_type -> v1.DeleteHoldingResponse
-	17, // [17:25] is the sub-list for method output_type
-	9,  // [9:17] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	10, // 7: v1.ListAllocationTargetsResponse.targets:type_name -> v1.AllocationTarget
+	10, // 8: v1.SaveAllocationTargetsRequest.targets:type_name -> v1.AllocationTarget
+	11, // 9: v1.AddInvestmentActivityRequest.entry:type_name -> v1.InvestmentActivity
+	1,  // 10: v1.HoldingService.ListHoldings:input_type -> v1.ListHoldingsRequest
+	3,  // 11: v1.HoldingService.CreateHolding:input_type -> v1.CreateHoldingRequest
+	6,  // 12: v1.HoldingService.UpdateHolding:input_type -> v1.UpdateHoldingRequest
+	14, // 13: v1.HoldingService.ListAllocationTargets:input_type -> v1.ListAllocationTargetsRequest
+	12, // 14: v1.HoldingService.ListInvestmentRecords:input_type -> v1.ListInvestmentRecordsRequest
+	16, // 15: v1.HoldingService.SaveAllocationTargets:input_type -> v1.SaveAllocationTargetsRequest
+	18, // 16: v1.HoldingService.AddInvestmentActivity:input_type -> v1.AddInvestmentActivityRequest
+	20, // 17: v1.HoldingService.DeleteInvestmentActivity:input_type -> v1.DeleteInvestmentActivityRequest
+	8,  // 18: v1.HoldingService.DeleteHolding:input_type -> v1.DeleteHoldingRequest
+	2,  // 19: v1.HoldingService.ListHoldings:output_type -> v1.ListHoldingsResponse
+	4,  // 20: v1.HoldingService.CreateHolding:output_type -> v1.CreateHoldingResponse
+	7,  // 21: v1.HoldingService.UpdateHolding:output_type -> v1.UpdateHoldingResponse
+	15, // 22: v1.HoldingService.ListAllocationTargets:output_type -> v1.ListAllocationTargetsResponse
+	13, // 23: v1.HoldingService.ListInvestmentRecords:output_type -> v1.ListInvestmentRecordsResponse
+	17, // 24: v1.HoldingService.SaveAllocationTargets:output_type -> v1.SaveAllocationTargetsResponse
+	19, // 25: v1.HoldingService.AddInvestmentActivity:output_type -> v1.AddInvestmentActivityResponse
+	21, // 26: v1.HoldingService.DeleteInvestmentActivity:output_type -> v1.DeleteInvestmentActivityResponse
+	9,  // 27: v1.HoldingService.DeleteHolding:output_type -> v1.DeleteHoldingResponse
+	19, // [19:28] is the sub-list for method output_type
+	10, // [10:19] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_v1_holding_proto_init() }
@@ -1476,7 +1565,7 @@ func file_v1_holding_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_v1_holding_proto_rawDesc), len(file_v1_holding_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   20,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
