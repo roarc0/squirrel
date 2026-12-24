@@ -259,3 +259,40 @@ func TestPartialProfilePreservesKnownMetadata(t *testing.T) {
 		t.Fatalf("partial refresh: %+v %v", next, err)
 	}
 }
+
+func TestCatalogHedgeStatus(t *testing.T) {
+	client := &Client{}
+	for label, hedged := range map[string]bool{"USD Hedged": true, "USD (Hedged)": true, "USD Unhedged": false, "USD": false} {
+		rows := client.catalogInstruments([]searchRow{{ISIN: "IE00BK5BQT80", Name: "Example", FundCurrency: label}})
+		if len(rows) != 1 || rows[0].FundCurrency != "USD" || rows[0].CurrencyHedged != hedged {
+			t.Errorf("%s: %+v", label, rows)
+		}
+	}
+}
+
+func TestRefreshCurrencyMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		currency, hedge string
+		wantCode        string
+		wantHedged      bool
+	}{
+		{"N/A", "-", "EUR", true},
+		{"Unknown", "N/A", "EUR", true},
+		{"USD", "Currency unhedged", "USD", false},
+	} {
+		t.Run(tc.currency, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				fmt.Fprintf(w, `<h1 data-testid="etf-profile-header_etf-name">Example</h1>
+					<div data-testid="tl_etf-basics_value_fund-currency">%s</div>
+					<div data-testid="tl_etf-basics_value_currency-hedge">%s</div>`, tc.currency, tc.hedge)
+			}))
+			defer server.Close()
+			client := &Client{baseURL: server.URL, timeout: time.Second}
+			previous := portfolio.Instrument{ISIN: "IE00BK5BQT80", FundCurrency: "EUR", CurrencyHedged: true}
+			next, err := client.RefreshProfile(t.Context(), previous.ISIN, previous)
+			if err != nil || next.FundCurrency != tc.wantCode || next.CurrencyHedged != tc.wantHedged {
+				t.Fatalf("got currency=%q hedged=%t err=%v", next.FundCurrency, next.CurrencyHedged, err)
+			}
+		})
+	}
+}

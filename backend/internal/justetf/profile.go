@@ -20,6 +20,7 @@ import (
 	"github.com/roarc0/squirrel/backend/internal/portfolio"
 )
 
+var currencyPattern = regexp.MustCompile(`^[A-Z]{3}\b`)
 var numberPattern = regexp.MustCompile(`[0-9]+(?:[,.][0-9]+)*`)
 var compositionCallbackPattern = regexp.MustCompile(`"u"\s*:\s*"([^"\n]*holdingsSection-(?:countries|sectors)-loadMore[^"\n]+)"`)
 
@@ -131,7 +132,7 @@ func (c *Client) fetchProfile(ctx context.Context, client *http.Client, isin str
 		Provider:        value("tl_etf-basics_value_fund-provider"),
 		IndexName:       value("tl_etf-basics_value_index-name"),
 		InvestmentFocus: value("tl_etf-basics_value_investment-focus"),
-		CurrencyHedged:  strings.EqualFold(value("tl_etf-basics_value_currency-hedge"), "Currency hedged"),
+		CurrencyHedged:  currencyHedged(value("tl_etf-basics_value_currency-hedge"), previous.CurrencyHedged),
 		DataStatus:      portfolio.InstrumentStatusEnriched,
 		Distribution:    dist,
 		Replication:     rep,
@@ -149,9 +150,6 @@ func (c *Client) fetchProfile(ctx context.Context, client *http.Client, isin str
 	}
 	if etf.InvestmentFocus == "" {
 		etf.InvestmentFocus = previous.InvestmentFocus
-	}
-	if value("tl_etf-basics_value_currency-hedge") == "" {
-		etf.CurrencyHedged = previous.CurrencyHedged
 	}
 	if tableValue(doc, "UCITS compliance") == "" && previous.UCITS {
 		etf.UCITS = true
@@ -422,11 +420,18 @@ func countryCode(value string) string {
 }
 
 func currencyCode(value string) string {
-	value = strings.ToUpper(strings.TrimSpace(value))
-	if len(value) >= 3 {
-		return value[:3]
+	return currencyPattern.FindString(strings.ToUpper(strings.TrimSpace(value)))
+}
+
+func currencyHedged(label string, previous bool) bool {
+	switch strings.ToLower(strings.Trim(label, " ()")) {
+	case "hedged", "currency hedged":
+		return true
+	case "unhedged", "currency unhedged":
+		return false
+	default:
+		return previous
 	}
-	return value
 }
 
 func detectCurrencyFromName(name string) string {

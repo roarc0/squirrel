@@ -53,7 +53,8 @@ func (c *Client) catalogInstruments(rows []searchRow) []portfolio.Instrument {
 		if !portfolio.ValidISIN(row.ISIN) || strings.TrimSpace(row.Name) == "" {
 			continue
 		}
-		currency := currencyCode(row.FundCurrency)
+		label := strings.TrimSpace(row.FundCurrency)
+		currency := currencyCode(label)
 		if len(currency) != 3 {
 			continue
 		}
@@ -67,7 +68,7 @@ func (c *Client) catalogInstruments(rows []searchRow) []portfolio.Instrument {
 			Ticker:          strings.ToUpper(row.Ticker),
 			InstrumentType:  portfolio.InferInstrumentType(row.Name),
 			DataStatus:      portfolio.InstrumentStatusCatalog,
-			CurrencyHedged:  strings.Contains(strings.ToLower(row.FundCurrency), "hedged"),
+			CurrencyHedged:  currencyHedged(label[len(currency):], false),
 			Distribution:    distribution(row.DistributionPolicy),
 			Replication:     replication(row.ReplicationMethod),
 			Domicile:        countryCode(row.DomicileCountry),
