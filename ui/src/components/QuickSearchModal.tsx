@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useContext, useState, useEffect, useMemo, useRef } from 'react';
 import {
   Badge,
   Box,
@@ -13,6 +13,7 @@ import {
   UnstyledButton,
 } from '@mantine/core';
 import {
+  IconBook,
   IconSearch,
   IconChartPie,
   IconBuildingBank,
@@ -30,12 +31,13 @@ import {
   IconMoon,
   IconPalette,
 } from '@tabler/icons-react';
+import { findTopics, OpenResource } from './resources/Resources';
 import { visibleTools } from './tools';
 import type { Instrument, BtpBond } from '../api';
 import type { ThemeAccent, ThemeScheme } from './Sidebar';
 import { copyToClipboard } from '../utils/copyToClipboard';
 
-export type QuickSearchCategory = 'Navigation' | 'Quick Actions' | 'Theme & Appearance' | 'Instruments' | 'BTP Bonds';
+export type QuickSearchCategory = 'Navigation' | 'Quick Actions' | 'Theme & Appearance' | 'Instruments' | 'BTP Bonds' | 'Resources';
 
 export type QuickSearchAction = {
   id: string;
@@ -102,6 +104,7 @@ export function QuickSearchModal({
   onApplyTheme?: (scheme: ThemeScheme, accent: ThemeAccent) => void;
   onOpenDetail?: (isin: string) => void;
 }) {
+  const openResource = useContext(OpenResource);
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -227,6 +230,11 @@ export function QuickSearchModal({
           onSwitchTab('instruments');
           onClose();
         },
+      },
+      {
+        id: 'nav-resources', category: 'Navigation', title: 'Resources', subtitle: 'Search the investing guide',
+        keywords: ['help', 'definitions', 'glossary'], icon: <IconBook size={18} />,
+        onSelect: () => { onClose(); openResource('index'); },
       },
       {
         id: 'nav-agent',
@@ -387,7 +395,7 @@ export function QuickSearchModal({
     }
 
     return actions;
-  }, [enableBtp, scheme, accent, hideBalances, onSwitchTab, onClose, onOpenUpdateModal, onToggleHideBalances, onApplyTheme]);
+  }, [enableBtp, scheme, accent, hideBalances, onSwitchTab, onClose, onOpenUpdateModal, onToggleHideBalances, onApplyTheme, openResource]);
 
   // High-performance search filter:
   // When query is empty: show core actions (Navigation, Quick Actions, Theme) with ZERO instrument overhead.
@@ -412,6 +420,14 @@ export function QuickSearchModal({
       if (matchTitle || matchSubtitle || matchCategory || matchKeywords) {
         results.push(a);
       }
+    }
+
+    for (const topic of findTopics(q)) {
+      results.push({
+        id: 'resource-' + topic.id, category: 'Resources', title: topic.title, subtitle: topic.group,
+        icon: <IconBook size={18} />,
+        onSelect: () => { onClose(); openResource(topic.id); },
+      });
     }
 
     // 2. Search Instruments with early termination (capped at MAX_INSTRUMENT_RESULTS)
@@ -467,7 +483,7 @@ export function QuickSearchModal({
     }
 
     return results.slice(0, MAX_TOTAL_RESULTS);
-  }, [coreActions, query, indexedInstruments, indexedBtps, onSwitchTab, onClose, onOpenDetail]);
+  }, [coreActions, query, indexedInstruments, indexedBtps, onSwitchTab, onClose, onOpenDetail, openResource]);
 
   // Handle Keyboard Arrow Navigation & Enter
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -534,7 +550,7 @@ export function QuickSearchModal({
         <TextInput
           ref={inputRef}
           leftSection={<IconSearch size={20} color="var(--mantine-color-teal-6)" />}
-          placeholder="Search actions, navigation, theme (dark/light), or instruments..."
+          placeholder="Search actions, resources or instruments…"
           variant="unstyled"
           size="md"
           value={query}

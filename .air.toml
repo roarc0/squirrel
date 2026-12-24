@@ -11,7 +11,8 @@ bin = "tmp/main"
 args_bin = ["-config", "tmp/air.yaml"]
 include_ext = ["go", "ts", "tsx", "css", "html"]
 exclude_dir = ["tmp", "bin", "ui/dist", "ui/node_modules", "data", ".git", ".gemini"]
-include_dir = ["backend", "ui/src", "proto"]
+include_dir = ["backend", "ui/src", "proto", "docs"]
+include_file = ["docs/investing-guide.md"]
 delay = 500
 stop_on_error = true
 

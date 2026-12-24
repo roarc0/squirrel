@@ -23,6 +23,7 @@ import {
 import {
   IconActivity,
   IconBell,
+  IconBook,
   IconBellRinging,
   IconBriefcase,
   IconBuildingBank,
@@ -113,6 +114,7 @@ export interface SidebarProps {
   onToggleHideBalances: () => void;
   onOpenUpdate: () => void;
   onOpenSearch: () => void;
+  onOpenResources: () => void;
   onAddAccount: () => void;
   onSwitchAccount: (googleID: string) => void;
   onSignOut: () => void;
@@ -187,6 +189,7 @@ export function Sidebar({
   onToggleHideBalances,
   onOpenUpdate,
   onOpenSearch,
+  onOpenResources,
   onAddAccount,
   onSwitchAccount,
   onSignOut,
@@ -494,6 +497,11 @@ export function Sidebar({
 
         {/* Collapsed Bottom actions: Search, Avatar */}
         <Stack gap="xs" align="center" w="100%">
+          <Tooltip label="Resources" position="right" withArrow offset={14}>
+            <ActionIcon variant="subtle" color="gray" size="lg" radius="md" onClick={onOpenResources} aria-label="Resources">
+              <IconBook size={18} />
+            </ActionIcon>
+          </Tooltip>
           <Tooltip label="Search (⌘K)" position="right" withArrow offset={14}>
             <ActionIcon variant="subtle" color="gray" size="lg" radius="md" onClick={onOpenSearch} aria-label="Search">
               <IconSearch size={18} />
@@ -746,6 +754,10 @@ export function Sidebar({
       {/* Bottom section: Quick Search, User card, version */}
       <Stack gap="xs" px={2} pt={4}>
 
+        <button type="button" className="sidebar-nav-item" onClick={onOpenResources}>
+          <IconBook size={18} />
+          <Text size="xs" fw={500}>Resources</Text>
+        </button>
         <button type="button" className="sidebar-search-btn" onClick={onOpenSearch}>
           <IconSearch size={14} style={{ opacity: 0.7 }} />
           <span style={{ flex: 1, textAlign: 'left', fontSize: 12 }}>Search or jump to...</span>

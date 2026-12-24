@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Anchor, Button, Group, Modal, SimpleGrid, Stack, Text } from '@mantine/core';
+import { ResourceLink } from '../../../components/resources/Resources';
 import { money } from '../../../utils/format';
 import { breakdown, labels, type Entry, type Result } from './performance';
 
@@ -17,9 +18,10 @@ export function Statement({ period: p, currency, names, reviewed }: {
       onClick={() => setDetail({ label, entries })}>{money(value, currency)}</Anchor>
   );
   return <Stack gap="xs">
-    {reviewed && <Text fw={700} size="xl">
-      Net investment {p.gain < 0 ? 'loss' : 'gain'} {amount('Net investment result', p.gain, all)}
-    </Text>}
+    {reviewed && <Group gap="xs">
+      <Text fw={700} size="xl">Net investment {p.gain < 0 ? 'loss' : 'gain'} {amount('Net investment result', p.gain, all)}</Text>
+      <ResourceLink topic="gain-and-cash-flows" label="Explain net gain" />
+    </Group>}
     <Text size="sm">
       Investments went from {amount('Opening value', p.initial, p.opening)} to {amount('Closing value', p.final, p.closing)}.
       {' '}Value change {amount('Value change', p.change, valuations)}.

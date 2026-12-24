@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -602,6 +602,20 @@ test('investment workspace and local calculations', {timeout: 45000}, async t =>
   await tab('Targets');
   const target = page.getByLabel('Target for Fund One');
   await target.fill('70');
+  const help = page.getByRole('dialog',{name:'Resources'});
+  const openHelp = async (label, text) => {
+    const trigger = button(label);
+    const original = page.url();
+    await trigger.press('Enter');
+    await help.getByText(text).first().waitFor();
+    await page.keyboard.press('Escape');
+    await help.waitFor({state:'hidden'});
+    assert.equal(page.url(), original);
+    assert.ok(await trigger.evaluate(el => document.activeElement === el), 'return focus to ' + label);
+  };
+  await openHelp('Explain drift', '+5 percentage points');
+  assert.equal(await target.inputValue(), '70%');
+  assert.equal(await page.getByLabel('Filter by currency').inputValue(), 'EUR');
   await page.getByLabel('Target for Fund Two').fill('30');
   await page.getByText('100.00% allocated').waitFor();
   await button('Save targets').click();
@@ -635,6 +649,15 @@ test('investment workspace and local calculations', {timeout: 45000}, async t =>
   await page.getByText('Monthly',{exact:true}).click();
   await page.getByLabel(/I checked the cash flows/).check();
   const gain = button('Net investment result · Show entries');
+  const date = page.getByLabel('Date in period');
+  const selectedDate = await date.inputValue();
+  await page.keyboard.press('Control+h');
+  await openHelp('Explain net gain', '€65');
+  assert.equal(await date.inputValue(), selectedDate);
+  assert.equal(await page.getByLabel('Performance position').inputValue(), first);
+  assert.equal(await gain.innerText(), '••••••');
+  await page.keyboard.press('Control+h');
+  await gain.filter({hasText:'€5.00'}).waitFor();
   assert.equal(await gain.innerText(), '€5.00');
   await gain.click();
   await page.getByRole('dialog').getByText('2024-02-14 · Contribution / purchase').waitFor();
@@ -704,6 +727,8 @@ test('investment workspace and local calculations', {timeout: 45000}, async t =>
   await page.getByText(/1 of 1 refreshed/).waitFor();
   assert.equal(requests.length, 3);
   assert.equal(requests[2], second);
+  await openHelp('Explain overlap', /3 percentage points.*€80/);
+  assert.equal(requests.length, 3);
   await page.getByText('Sectors', {exact:true}).click();
   const sectorTotal = page.getByText('€84.00 · 40.0%', {exact:true});
   await sectorTotal.waitFor();
@@ -1049,5 +1074,50 @@ test('backtest heatmap explains balance changes and links the same dates on both
   await page.getByText('May 2024 · Partial month').waitFor();
   await run.click();
   await page.getByText('May 2024 · Partial month').waitFor({state:'hidden'});
+  assert.deepEqual(errors,[]);
+});
+
+test('Resources opens every guide link locally, by search and from the sidebar', {timeout: 45000}, async t => {
+  const {page, origin, errors, open} = await portfolioOnPhone(t);
+  const external = [];
+  await page.route('**/*', route => {
+    if (new URL(route.request().url()).origin === origin) return route.continue();
+    external.push(route.request().url());
+    return route.abort();
+  });
+  const reader = page.getByRole('dialog',{name:'Resources'});
+  const search = reader.getByLabel('Search resources');
+  await open('/overview?resource=missing', 'Overview');
+  await search.fill('drift');
+  await reader.getByRole('button',{name:'Allocation',exact:true}).click();
+  await reader.getByText('+5 percentage points').waitFor();
+  await reader.getByRole('button',{name:'All topics'}).click();
+  assert.equal(await search.inputValue(), 'drift');
+  await search.clear();
+  const guide = await readFile(new URL('../docs/investing-guide.md', import.meta.url), 'utf8');
+  const topics = [...guide.matchAll(/\[([^\]]+)\]\(#([a-z0-9-]+)\)/g)];
+  assert.equal(topics.length, 15);
+  assert.deepEqual(await reader.locator('.resource-item').allTextContents(), topics.map(m => m[1]));
+  for (const [, title, id] of topics) {
+    await page.goto(origin + '/overview?resource=' + id);
+    await reader.getByRole('heading',{name:title,exact:true}).waitFor();
+    await reader.getByRole('link').first().waitFor();
+  }
+  await reader.getByRole('button',{name:'Close resources'}).click();
+  await reader.waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'Open navigation'}).click();
+  await page.getByRole('button',{name:'Resources',exact:true}).click();
+  await search.waitFor();
+  await page.keyboard.press('Escape');
+  await reader.waitFor({state:'hidden'});
+  await page.setViewportSize({width:1400,height:910});
+  await page.keyboard.press('Control+k');
+  const palette = page.getByPlaceholder(/Search actions/);
+  await palette.fill('XIRR');
+  await palette.press('Enter');
+  await reader.getByRole('heading',{name:'Return measures'}).waitFor();
+  await reader.getByText(/annualized investor return/).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('resource'), 'return-measures');
+  assert.deepEqual(external,[]);
   assert.deepEqual(errors,[]);
 });

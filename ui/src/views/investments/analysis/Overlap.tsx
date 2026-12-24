@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Box, Button, Card, Group, Table, Text, Title } from '@mantine/core';
+import { ResourceLink } from '../../../components/resources/Resources';
 import { percent } from '../../../utils/format';
 import { overlap, type Fund } from './analysis';
 
@@ -16,7 +17,10 @@ export function Overlap({ funds }: { funds: Fund[] }) {
 
   return (
     <Card withBorder radius="md" className="section-card">
-      <Title order={3}>Security overlap</Title>
+      <Group gap="xs">
+        <Title order={3}>Security overlap</Title>
+        <ResourceLink topic="overlap" label="Explain overlap" />
+      </Group>
       <Text size="sm" c="dimmed" mt={4}>
         {b ? 'Select a pair to compare. Each match adds the smaller of the two weights for the same ISIN. Partial lists give a lower bound at the reported dates.'
           : 'Two positions with identified securities are needed to compare overlap. Refresh ETF profiles to load available top holdings.'}

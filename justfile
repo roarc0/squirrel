@@ -22,7 +22,7 @@ alias run := air
 
 air config="squirrel.yaml":
 	@test -f {{quote(config)}} || { echo "Missing config. Use just dev for a disposable database." >&2; exit 1; }
-	CGO_ENABLED=0 go run github.com/air-verse/air@v1.67.4 -build.include_file {{quote(config)}} -- -config {{quote(config)}}
+	CGO_ENABLED=0 go run github.com/air-verse/air@v1.67.4 -build.include_file {{quote(config)}} -build.include_file docs/investing-guide.md -- -config {{quote(config)}}
 
 # Verify the running app was built from this checkout.
 check-ui port="7340":

@@ -1,0 +1,5 @@
+.resource-item:hover,
+.resource-item:focus-visible {
+  background: var(--mantine-color-default-hover);
+  outline-offset: -2px;
+}

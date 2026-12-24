@@ -3,6 +3,7 @@ import { Alert, Box, Button, Card, Divider, Group, NumberInput, Progress, Simple
 import { notifications } from '@mantine/notifications';
 import { holdingClient, type Account, type Holding } from '../../../api';
 import type { AllocationTarget } from '../../../pb/v1/holding_pb.js';
+import { ResourceLink } from '../../../components/resources/Resources';
 import { Empty } from '../../../components/Empty';
 import { minor, money, percent } from '../../../utils/format';
 import { AccountRecords } from '../AccountRecords';
@@ -83,7 +84,7 @@ function Editor({ account, holdings, targets, refresh, reload }: {
       <Progress value={Math.min(plan.allocated / 100, 100)} size="sm" color={plan.allocated > 10000 ? 'red' : 'teal'}
         aria-label="Target allocation" />
       <Text size="xs" c="dimmed">
-        Set a percentage for every position, including 0% where intended. Drift is current weight minus target in percentage points.
+        Set a percentage for every position, including 0% where intended. Drift is current weight minus target in percentage points. <ResourceLink topic="allocation" label="Explain drift" />
         {plan.missing > 0 && ` ${plan.missing} ${plan.missing === 1 ? 'target needs' : 'targets need'} an entry.`}
         {plan.allocated < 10000 && ` ${percent(10000 - plan.allocated)} left to assign.`}
         {plan.allocated > 10000 && ` Reduce targets by ${percent(plan.allocated - 10000)}.`}

@@ -2,6 +2,10 @@
 
 Local portfolio and cash-yield dashboard. The React/TypeScript UI is embedded in a single CGo-free Go binary.
 
+Open **Resources** in the sidebar or search for a term such as “XIRR” with ⌘K or Ctrl+K. Targets, Portfolio Analysis and Performance also open the relevant [guide topic](docs/investing-guide.md) beside your work. The app bundles the guide, so reading and searching need no external connection or Agent. Examples use invented amounts. Source links open in a new tab when selected.
+
+To link to a topic, use its published ID, for example `/investments/targets?resource=allocation`. Keep the group table and second-level headings in sync when editing the guide. Preserve the IDs in the table so existing links continue to work.
+
 ## Overview
 
 The currency selector switches current balances, wealth history, allocation and annual cash income together. Net worth shows the change from the latest saved snapshot in that currency. This difference can include deposits, withdrawals and corrections. Cash income shows estimated annual interest after tax and account fees. The reserve and optional financial independence calculator use the base currency.

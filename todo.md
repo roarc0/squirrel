@@ -2,6 +2,11 @@
 
 Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.md) for the development loop. The September [finance review](docs/finance-review-plan.md) is historical. The [product plan](docs/financial-product-plan.md) contains longer-term ideas.
 
+## Resources
+
+- [x] Bundle the [investing guide](docs/investing-guide.md) for offline topic search and contextual help. All 15 topics open directly. Drift, overlap, net gain and XIRR work by touch and keyboard without discarding changes.
+- [ ] Let the Agent explain a single reviewed topic on explicit request. Verify the model receives only the question and topic, without chat history, account data or tools.
+
 ## Next investment workflow
 
 - [x] Show every position in active accounts, including zero market value, zero invested amount and no PAC. Keep separate rows when the same ISIN is held in two accounts. Only the owner decides which positions to remove. A price, PAC change, snapshot or provider refresh must never remove a holding.

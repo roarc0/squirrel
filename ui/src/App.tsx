@@ -30,6 +30,8 @@ import {
   type TaxRate,
 } from './api';
 import { AppSkeleton, InitialSkeleton } from './components/AppSkeleton';
+import { OpenResource, Resources } from './components/resources/Resources';
+import { useQueryParam } from './hooks/useQueryParam';
 import { parseRoute } from './utils/routes';
 import { setHideBalancesState } from './utils/format';
 import { activateSession, captureTokenFromURL, clearToken, fetchMe, isUnauthenticatedError, listSignedInUsers, rememberSession, removeSession, type AuthUser } from './auth';
@@ -162,6 +164,7 @@ export default function App() {
   };
 
   const [updateMode, setUpdateMode] = useState<'values' | 'snapshot' | ReviewScope | null>(null);
+  const [resource, setResource] = useQueryParam('resource');
   const [quickSearchOpened, setQuickSearchOpened] = useState(false);
   const [mobileNavOpened, setMobileNavOpened] = useState(false);
   const { tick: refreshTick, toggle: handleToggleRefresh } = useContinuousRefresh(currentUser?.google_id);
@@ -219,6 +222,7 @@ export default function App() {
   useEffect(() => {
     const handlePopState = () => {
       setRoute(locationRoute());
+      setResource(new URLSearchParams(window.location.search).get('resource') ?? '');
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -299,13 +303,13 @@ export default function App() {
         else handleToggleSidebar();
       } else if (!isEditable && (e.key === '/' || (isCmdOrCtrl && e.key.toLowerCase() === 'k'))) {
         e.preventDefault();
-        setQuickSearchOpened(true);
+        if (!resource) setQuickSearchOpened(true);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [profile.hide_balances, isMobile]);
+  }, [profile.hide_balances, isMobile, resource]);
 
   if (needsLogin) {
     return (
@@ -357,6 +361,7 @@ export default function App() {
       hideBalances={hideBalances}
       onToggleHideBalances={() => setHideBalances(v => !v)}
       onOpenUpdate={() => { setMobileNavOpened(false); setUpdateMode('snapshot'); }}
+      onOpenResources={() => { setMobileNavOpened(false); setResource('index'); }}
       onOpenSearch={() => { setMobileNavOpened(false); setQuickSearchOpened(true); }}
       onAddAccount={() => void addAccount()}
       onSwitchAccount={googleID => void switchAccount(googleID)}
@@ -376,6 +381,8 @@ export default function App() {
   return (
     <MantineProvider theme={theme} forceColorScheme={scheme} cssVariablesResolver={themeCssResolver}>
       <Notifications position="top-right" />
+      <OpenResource value={setResource}>
+      <Resources resource={resource} mobile={isMobile} />
       <div className="app-layout">
       {isMobile ? (
         <>
@@ -524,6 +531,7 @@ export default function App() {
         </footer>
       </div>
     </div>
+    </OpenResource>
     </MantineProvider>
   );
 }
