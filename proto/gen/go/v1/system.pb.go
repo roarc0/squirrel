@@ -1526,10 +1526,12 @@ func (x *GetChatSessionResponse) GetSession() *ChatSessionData {
 }
 
 type SaveChatSessionRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Title         string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
-	Messages      []*ChatMessageData     `protobuf:"bytes,3,rep,name=messages,proto3" json:"messages,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Id       string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Title    string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	Messages []*ChatMessageData     `protobuf:"bytes,3,rep,name=messages,proto3" json:"messages,omitempty"`
+	// Update only the title of an existing session. Messages must be omitted.
+	RenameOnly    bool `protobuf:"varint,4,opt,name=rename_only,json=renameOnly,proto3" json:"rename_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1583,6 +1585,13 @@ func (x *SaveChatSessionRequest) GetMessages() []*ChatMessageData {
 		return x.Messages
 	}
 	return nil
+}
+
+func (x *SaveChatSessionRequest) GetRenameOnly() bool {
+	if x != nil {
+		return x.RenameOnly
+	}
+	return false
 }
 
 type SaveChatSessionResponse struct {
@@ -2034,11 +2043,13 @@ const file_v1_system_proto_rawDesc = "" +
 	"\x15GetChatSessionRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"G\n" +
 	"\x16GetChatSessionResponse\x12-\n" +
-	"\asession\x18\x01 \x01(\v2\x13.v1.ChatSessionDataR\asession\"o\n" +
+	"\asession\x18\x01 \x01(\v2\x13.v1.ChatSessionDataR\asession\"\x90\x01\n" +
 	"\x16SaveChatSessionRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12/\n" +
-	"\bmessages\x18\x03 \x03(\v2\x13.v1.ChatMessageDataR\bmessages\"b\n" +
+	"\bmessages\x18\x03 \x03(\v2\x13.v1.ChatMessageDataR\bmessages\x12\x1f\n" +
+	"\vrename_only\x18\x04 \x01(\bR\n" +
+	"renameOnly\"b\n" +
 	"\x17SaveChatSessionResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12-\n" +
 	"\asession\x18\x02 \x01(\v2\x13.v1.ChatSessionDataR\asession\"*\n" +

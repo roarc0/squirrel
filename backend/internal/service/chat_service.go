@@ -855,7 +855,18 @@ func (s *Server) SaveChatSession(ctx context.Context, req *connect.Request[portv
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("chat history exceeds 2 MiB"))
 	}
 
-	if err := s.store.SaveChatSession(ctx, &rec); err != nil {
+	if req.Msg.RenameOnly {
+		if len(req.Msg.Messages) != 0 {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("rename cannot include messages"))
+		}
+		ok, err := s.store.RenameChatSession(ctx, rec.ID, userID, title)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
+		if !ok {
+			return nil, connect.NewError(connect.CodeNotFound, errors.New("chat session not found"))
+		}
+	} else if err := s.store.SaveChatSession(ctx, &rec); err != nil {
 		if errors.Is(err, store.ErrChatSessionOwnerMismatch) {
 			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("chat session belongs to another user"))
 		}

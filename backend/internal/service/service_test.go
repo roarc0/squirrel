@@ -612,3 +612,47 @@ func TestBudgetEditOnlyChangesOwnedActiveAccountBudget(t *testing.T) {
 		t.Fatalf("budget sort failed: %v, %v", sorted, err)
 	}
 }
+
+func TestChatRenamePreservesMessages(t *testing.T) {
+	data, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer data.Close()
+	srv := &Server{store: data}
+	ctx := auth.WithUser(t.Context(), auth.User{GoogleID: "one"})
+	const id = "test-rename"
+	msg := &portv1.ChatMessageData{Role: "assistant", Content: "Saved answer", ToolCallsJson: `[{"name":"test"}]`}
+	if _, err := srv.SaveChatSession(ctx, connect.NewRequest(&portv1.SaveChatSessionRequest{
+		Id: id, Title: "Original", Messages: []*portv1.ChatMessageData{msg},
+	})); err != nil {
+		t.Fatal(err)
+	}
+	for _, explicit := range []bool{false, true} {
+		title := "Legacy rename"
+		if explicit {
+			title = "New name"
+		}
+		if _, err := srv.SaveChatSession(ctx, connect.NewRequest(&portv1.SaveChatSessionRequest{
+			Id: id, Title: title, RenameOnly: explicit,
+		})); err != nil {
+			t.Fatal(err)
+		}
+		session, err := data.GetChatSession(ctx, id, "one")
+		if err != nil || session == nil || session.Title != title || len(session.Messages) != 1 ||
+			session.Messages[0].Content != msg.Content || session.Messages[0].ToolCallsJSON != msg.ToolCallsJson {
+			t.Fatalf("rename lost history: %+v, %v", session, err)
+		}
+	}
+	other := auth.WithUser(t.Context(), auth.User{GoogleID: "two"})
+	for _, sessionID := range []string{id, "missing"} {
+		_, err := srv.SaveChatSession(other, connect.NewRequest(&portv1.SaveChatSessionRequest{Id: sessionID, Title: "Another name", RenameOnly: true}))
+		if connect.CodeOf(err) != connect.CodeNotFound {
+			t.Fatalf("rename should require an existing owned session: %v", err)
+		}
+	}
+	_, err = srv.SaveChatSession(ctx, connect.NewRequest(&portv1.SaveChatSessionRequest{Id: id, RenameOnly: true, Messages: []*portv1.ChatMessageData{msg}}))
+	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("ambiguous request accepted: %v", err)
+	}
+}

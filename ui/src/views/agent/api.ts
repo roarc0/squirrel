@@ -120,8 +120,8 @@ export async function stopChatSession(sessionId: string): Promise<boolean> {
   return Boolean(res.success);
 }
 
-export async function getChatStatus(sessionId: string): Promise<{ isGenerating: boolean; sessionId: string; actualNCtx: number }> {
-  const res = await systemClient.getChatStatus({ sessionId });
+export async function getChatStatus(sessionId: string, signal?: AbortSignal): Promise<{ isGenerating: boolean; sessionId: string; actualNCtx: number }> {
+  const res = await systemClient.getChatStatus({ sessionId }, { signal });
   return {
     isGenerating: Boolean(res.isGenerating),
     sessionId: res.sessionId ?? '',
@@ -168,8 +168,8 @@ export async function listChatSessions(): Promise<ChatSessionData[]> {
   return res.sessions.map(toChatSession);
 }
 
-export async function getChatSession(id: string): Promise<ChatSessionData | null> {
-  const res = await systemClient.getChatSession({ id });
+export async function getChatSession(id: string, signal?: AbortSignal): Promise<ChatSessionData | null> {
+  const res = await systemClient.getChatSession({ id }, { signal });
   return res.session ? toChatSession(res.session) : null;
 }
 
@@ -186,6 +186,11 @@ export async function saveChatSession(id: string, title: string, messages: ChatM
     })),
   });
   return res.session ? toChatSession(res.session) : null;
+}
+
+export async function renameChatSession(id: string, title: string) {
+  const res = await systemClient.saveChatSession({ id, title, renameOnly: true });
+  if (!res.success) throw new Error('Could not rename this conversation.');
 }
 
 export async function deleteChatSession(id: string): Promise<boolean> {

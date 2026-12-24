@@ -103,6 +103,15 @@ func getChatSession(ctx context.Context, db chatReader, id, userID string) (*Cha
 	return &sRec, rows.Err()
 }
 
+func (s *Store) RenameChatSession(ctx context.Context, id, userID, title string) (bool, error) {
+	result, err := s.db.ExecContext(ctx, `UPDATE chat_sessions SET title=?, updated_at=? WHERE id=? AND user_id=?`, title, time.Now().UTC(), id, userID)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
+}
+
 func (s *Store) SaveChatSession(ctx context.Context, session *ChatSessionRecord) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -126,6 +135,11 @@ func (s *Store) SaveChatSession(ctx context.Context, session *ChatSessionRecord)
 		if _, err := tx.ExecContext(ctx, `UPDATE chat_sessions SET title=?, updated_at=? WHERE id=? AND user_id=?`, session.Title, now, session.ID, session.UserID); err != nil {
 			return fmt.Errorf("update chat session: %w", err)
 		}
+	}
+
+	// Older clients rename from the session list, which omits message history.
+	if len(session.Messages) == 0 {
+		return tx.Commit()
 	}
 
 	// Delete old messages to replace with current message history

@@ -711,6 +711,13 @@ export declare type SaveChatSessionRequest = Message<"v1.SaveChatSessionRequest"
    * @generated from field: repeated v1.ChatMessageData messages = 3;
    */
   messages: ChatMessageData[];
+
+  /**
+   * Update only the title of an existing session. Messages must be omitted.
+   *
+   * @generated from field: bool rename_only = 4;
+   */
+  renameOnly: boolean;
 };
 
 /**

@@ -44,6 +44,7 @@ import {
   listChatSessions,
   getChatSession,
   saveChatSession,
+  renameChatSession,
   deleteChatSession,
   stopChatSession,
   getChatStatus,
@@ -140,16 +141,14 @@ export function AgentView({
     }
   };
 
+  const abortControllerRef = useRef<AbortController | null>(null);
   const [sessions, setSessions] = useState<ChatSessionData[]>([]);
-  const [activeSessionId, setActiveSessionId] = useState<string>(() => {
-    return getURLSessionId() || `chat-${Date.now()}`;
-  });
-  const [isDraftSession, setIsDraftSession] = useState<boolean>(() => {
-    return !getURLSessionId();
-  });
+  const [activeSessionId, setActiveSessionId] = useState(getURLSessionId);
+  const [opening, setOpening] = useState<'loading' | 'failed' | null>(activeSessionId ? 'loading' : null);
   const [activeSessionTitle, setActiveSessionTitle] = useState<string>('New Conversation');
   const [historyOpened, setHistoryOpened] = useState(false);
   const [editingTitleId, setEditingTitleId] = useState<string | null>(null);
+  const [titleError, setTitleError] = useState('');
   const [editTitleValue, setEditTitleValue] = useState<string>('');
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -184,24 +183,53 @@ export function AgentView({
     }
   };
 
-  const reconnectToActiveStream = async (sessionId: string, existingMsgs: ChatMessage[]) => {
-    setLoading(true);
+  const loadSession = async (sessionId: string | null, syncURL = true) => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setLoading(false);
     setError('');
+    setMessages([]);
+    setActiveSessionTitle('New Conversation');
+    setActiveSessionId(sessionId);
+    setOpening(sessionId ? 'loading' : null);
+    if (syncURL) updateSessionURL(sessionId, Boolean(sessionId));
+    if (!sessionId) return;
 
-    const lastMsg = existingMsgs.length > 0 ? existingMsgs[existingMsgs.length - 1] : null;
-    const assistantMsgId = lastMsg?.role === 'assistant' ? lastMsg.id : `assistant-${Date.now()}`;
-    const previous = lastMsg?.role === 'assistant' ? existingMsgs.slice(0, -1) : existingMsgs;
     const controller = new AbortController();
     abortControllerRef.current = controller;
-
     try {
-      await consumeReply({ sessionId, resumeOnly: true }, controller, previous, assistantMsgId);
-      void refreshSessions();
-    } catch (cause) {
-      if (cause instanceof Error && (cause.name === 'AbortError' || cause.message.toLowerCase().includes('abort'))) {
-        return;
+      // Read history last so a reply completed during the status check is included.
+      const status = await getChatStatus(sessionId, controller.signal);
+      const data = await getChatSession(sessionId, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!data || data.id !== sessionId) throw new Error('Conversation unavailable.');
+      const loadedMsgs: ChatMessage[] = data.messages.map(m => {
+        let toolCalls: MCPToolCallRecord[] | undefined;
+        if (m.tool_calls_json) {
+          try {
+            toolCalls = JSON.parse(m.tool_calls_json);
+          } catch {
+            /* ignore */
+          }
+        }
+        return { id: m.id, role: m.role as ChatMessage['role'], content: m.content, timestamp: m.timestamp, toolCalls };
+      });
+      setMessages(loadedMsgs);
+      setActiveSessionTitle(data.title || 'New Conversation');
+      setOpening(null);
+      if (status.isGenerating) {
+        setLoading(true);
+        if (status.actualNCtx > 0) setDetectedNCtx(status.actualNCtx);
+        const last = loadedMsgs.at(-1);
+        const previous = last?.role === 'assistant' ? loadedMsgs.slice(0, -1) : loadedMsgs;
+        const id = last?.role === 'assistant' ? last.id : `assistant-${Date.now()}`;
+        await consumeReply({ sessionId, resumeOnly: true }, controller, previous, id);
+        void refreshSessions();
       }
-      setError(cause instanceof Error ? cause.message : 'Failed to reconnect to the AI response stream.');
+    } catch (cause) {
+      if (controller.signal.aborted) return;
+      setOpening('failed');
+      setError(cause instanceof Error ? cause.message : 'Failed to open the saved conversation.');
     } finally {
       if (abortControllerRef.current === controller) {
         setLoading(false);
@@ -210,76 +238,22 @@ export function AgentView({
     }
   };
 
-  const loadSession = async (sessionId: string, syncURL = true) => {
-    abortControllerRef.current?.abort();
-    try {
-      const data = await getChatSession(sessionId);
-      if (data && data.messages) {
-        const loadedMsgs: ChatMessage[] = data.messages.map(m => {
-          let toolCalls: MCPToolCallRecord[] | undefined;
-          if (m.tool_calls_json) {
-            try {
-              toolCalls = JSON.parse(m.tool_calls_json);
-            } catch {
-              /* ignore */
-            }
-          }
-          return {
-            id: m.id,
-            role: m.role as any,
-            content: m.content,
-            timestamp: m.timestamp,
-            toolCalls,
-          };
-        });
-        setMessages(loadedMsgs);
-        setActiveSessionTitle(data.title || 'New Conversation');
-        setActiveSessionId(data.id);
-        setIsDraftSession(false);
-        if (syncURL) {
-          updateSessionURL(data.id, true);
-        }
-
-        const status = await getChatStatus(data.id);
-        if (status.isGenerating) {
-          setLoading(true);
-          if (status.actualNCtx > 0) setDetectedNCtx(status.actualNCtx);
-          void reconnectToActiveStream(data.id, loadedMsgs);
-        }
-      }
-    } catch {
-      /* ignore */
-    }
-  };
-
   useEffect(() => {
-    const handleUrlState = async () => {
-      await refreshSessions();
-      const urlSession = getURLSessionId();
-      if (urlSession) {
-        await loadSession(urlSession, false);
-      } else {
-        const freshId = `chat-${Date.now()}`;
-        setActiveSessionId(freshId);
-        setActiveSessionTitle('New Conversation');
-        setMessages([]);
-        setIsDraftSession(true);
-      }
+    const handleUrlState = () => {
+      void refreshSessions();
+      void loadSession(getURLSessionId(), false);
     };
-
-    void handleUrlState();
-
-    const onPopState = () => {
-      void handleUrlState();
+    handleUrlState();
+    window.addEventListener('popstate', handleUrlState);
+    return () => {
+      window.removeEventListener('popstate', handleUrlState);
+      abortControllerRef.current?.abort();
     };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const saveMessages = async (nextMessages: ChatMessage[], overrideTitle?: string, targetSessionId?: string) => {
+  const saveMessages = async (nextMessages: ChatMessage[], sessionId: string) => {
     setMessages(nextMessages);
-    const sessionIdToSave = targetSessionId || activeSessionId;
-    let titleToSave = overrideTitle || activeSessionTitle;
+    let titleToSave = activeSessionTitle;
 
     // Derive title from first user message if current title is default
     if ((!titleToSave || titleToSave === 'New Conversation') && nextMessages.length > 0) {
@@ -308,20 +282,11 @@ export function AgentView({
         tool_calls_json: m.toolCalls ? JSON.stringify(m.toolCalls) : '',
       }));
 
-    await saveChatSession(sessionIdToSave, titleToSave || 'New Conversation', payloadMessages);
+    await saveChatSession(sessionId, titleToSave || 'New Conversation', payloadMessages);
     void refreshSessions();
   };
 
-  const createNewChat = () => {
-    abortControllerRef.current?.abort();
-    const newId = `chat-${Date.now()}`;
-    setActiveSessionId(newId);
-    setActiveSessionTitle('New Conversation');
-    setMessages([]);
-    setIsDraftSession(true);
-    setError('');
-    updateSessionURL(null);
-  };
+  const createNewChat = () => void loadSession(null);
 
   const removeSession = async (id: string, e?: React.MouseEvent) => {
     e?.stopPropagation();
@@ -341,17 +306,14 @@ export function AgentView({
   };
 
   const saveEditedTitle = async (id: string) => {
-    const target = sessions.find(s => s.id === id);
-    if (!target) return;
+    const title = editTitleValue.trim() || 'Conversation';
     try {
-      await saveChatSession(id, editTitleValue || 'Conversation', target.messages || []);
-      if (id === activeSessionId) {
-        setActiveSessionTitle(editTitleValue || 'Conversation');
-      }
+      await renameChatSession(id, title);
+      if (id === getURLSessionId()) setActiveSessionTitle(title);
       setEditingTitleId(null);
       void refreshSessions();
-    } catch {
-      /* optional */
+    } catch (cause) {
+      setTitleError(cause instanceof Error ? cause.message : 'Could not rename this conversation.');
     }
   };
 
@@ -424,8 +386,6 @@ export function AgentView({
 
   const contextJSON = JSON.stringify(portfolioContext, null, 2);
 
-  const abortControllerRef = useRef<AbortController | null>(null);
-  useEffect(() => () => abortControllerRef.current?.abort(), []);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   const scrollToBottom = () => {
@@ -437,7 +397,7 @@ export function AgentView({
   }, [messages, loading]);
 
   const stopAI = () => {
-    void stopChatSession(activeSessionId);
+    if (activeSessionId) void stopChatSession(activeSessionId);
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
@@ -447,13 +407,12 @@ export function AgentView({
 
   const askAI = async (queryText = prompt) => {
     const textToSend = queryText.trim();
-    if (!textToSend || loading) return;
+    if (!textToSend || loading || opening) return;
 
     let currentSessionId = activeSessionId;
-    if (isDraftSession) {
+    if (!currentSessionId) {
       currentSessionId = `chat-${Date.now()}`;
       setActiveSessionId(currentSessionId);
-      setIsDraftSession(false);
       updateSessionURL(currentSessionId, true);
     }
 
@@ -474,7 +433,8 @@ export function AgentView({
     abortControllerRef.current = controller;
 
     try {
-      await saveMessages(updatedMessages, undefined, currentSessionId);
+      await saveMessages(updatedMessages, currentSessionId);
+      if (controller.signal.aborted) return;
       await consumeReply({
           allowWebSearch,
           provider: settings.provider,
@@ -488,9 +448,7 @@ export function AgentView({
         }, controller, updatedMessages, assistantMsgId);
       void refreshSessions();
     } catch (cause) {
-      if (cause instanceof Error && (cause.name === 'AbortError' || cause.message.toLowerCase().includes('abort'))) {
-        return;
-      }
+      if (controller.signal.aborted) return;
 
       const errMsg =
         cause instanceof Error
@@ -588,14 +546,18 @@ export function AgentView({
             <Text size="xs" c="dimmed">
               Your investor profile is currently empty. Add details to help the agent tailor its answers.
             </Text>
-            <Button size="compact-xs" variant="light" color="teal" component="a" href="?tab=settings">
+            <Button size="compact-xs" variant="light" color="teal" component="a" href="/settings">
               Fill Profile in Settings →
             </Button>
           </Group>
         </Paper>
       )}
 
-      {messages.length === 0 ? (
+      {opening === 'loading' && <Text role="status">Opening conversation…</Text>}
+      {opening === 'failed' && (
+        <Button variant="light" onClick={() => void loadSession(activeSessionId, false)}>Retry opening chat</Button>
+      )}
+      {messages.length === 0 ? !opening && (
         <Paper
           withBorder
           p="xl"
@@ -782,6 +744,7 @@ export function AgentView({
             autosize
             minRows={2}
             maxRows={6}
+            disabled={Boolean(opening)}
             value={prompt}
             onChange={e => setPrompt(e.currentTarget.value)}
             onKeyDown={handleKeyDown}
@@ -810,7 +773,7 @@ export function AgentView({
             ) : (
               <Button
                 color="teal"
-                disabled={!prompt.trim()}
+                disabled={Boolean(opening) || !prompt.trim()}
                 onClick={() => void askAI()}
               >
                 Send Message
@@ -913,6 +876,8 @@ export function AgentView({
                           <Group gap="xs" style={{ flex: 1 }} onClick={e => e.stopPropagation()}>
                             <TextInput
                               size="xs"
+                              aria-label="Chat title"
+                              error={titleError}
                               value={editTitleValue}
                               onChange={e => setEditTitleValue(e.currentTarget.value)}
                               style={{ flex: 1 }}
@@ -947,6 +912,7 @@ export function AgentView({
                               color="gray"
                               aria-label="Rename chat"
                                 onClick={() => {
+                                  setTitleError('');
                                   setEditingTitleId(s.id);
                                   setEditTitleValue(s.title);
                                 }}

@@ -173,6 +173,8 @@ message SaveChatSessionRequest {
   string id = 1;
   string title = 2;
   repeated ChatMessageData messages = 3;
+  // Update only the title of an existing session. Messages must be omitted.
+  bool rename_only = 4;
 }
 
 message SaveChatSessionResponse {
