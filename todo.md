@@ -11,7 +11,7 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] Compare dated investment values with invested capital per currency. Distinguish the all-account snapshot series from the filtered live balances. Do not infer net contributions or investment performance from changes in value alone.
 - [x] Group cash and investment values by account, keep the controls on screen on phones and preview changes and totals per currency.
 - [ ] Extend the review to direct cost basis edits, additions and removals. Distinguish stopping a PAC, closing a position and deleting an erroneous entry. Show a before/after review by account and currency. Cancel must leave the database unchanged.
-- [ ] Save the reviewed changes and optional dated snapshot together. Confirm replacements explicitly. Keep historical entries and shared instrument metadata unchanged when a position is removed. Test a failed write, a zero-value position with no PAC and the same ISIN in multiple accounts.
+- [ ] Extend the atomic amount and snapshot update to changes in the set of positions. Keep historical entries and shared instrument metadata unchanged when a position is removed. Test a failed write, a zero-value position with no PAC and the same ISIN in multiple accounts.
 - [x] Show which positions the account, search, asset class and review filters exclude.
 - [ ] Make archived positions inspectable separately from active totals.
 
@@ -51,7 +51,7 @@ Use the [cleanup review](docs/cleanup-plan.md) for scope and [AGENTS.md](AGENTS.
 - [x] **Make the default test suite hermetic.** ECB and MCP defaults use local fixtures/`httptest`, live probes require `SQUIRREL_INTEGRATION=1`, and `just test` builds the required embedded assets first.
 - [x] **Add financial golden cases.** Locked down tiered interest/tax rounding, boundary transitions, BTP zero-coupon closed form, matured/invalid bond boundaries, and multi-currency separation.
 - [x] [Phone journey](ui/browser.test.mjs) covers profile save failure and retry, backup preview/cancel/restore, snapshot confirmation and legacy navigation.
-- [ ] Extend the browser journey with partial catalog imports. Failed agent session loads and title-only renames are covered. The service tests cover provider failures separately.
+- [ ] Extend the browser journey with partial catalog imports. Interrupted replies, failed session loads and title-only renames are covered. The service tests cover provider failures separately.
 
 ## P2 — Doable features
 

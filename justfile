@@ -24,6 +24,21 @@ air config="squirrel.yaml":
 	@test -f {{quote(config)}} || { echo "Missing config. Use just dev for a disposable database." >&2; exit 1; }
 	CGO_ENABLED=0 go run github.com/air-verse/air@v1.67.4 -- -config {{quote(config)}}
 
+# Verify the running app was built from this checkout.
+check-ui port="7340":
+	#!/usr/bin/env bash
+	set -euo pipefail
+	port={{quote(port)}}
+	[[ "$port" =~ ^[0-9]+$ ]]
+	cd ui/dist
+	for file in index.html assets/*.js assets/*.css; do
+		curl -fsS --noproxy '*' --max-time 5 "http://127.0.0.1:$port/${file/index.html/investments}" | cmp -s "$file" - || {
+			echo "Build mismatch for $file. Check Air's folder and last build." >&2
+			exit 1
+		}
+	done
+	echo "Served Investments page and UI assets match ui/dist."
+
 dev: assets
 	#!/usr/bin/env bash
 	set -eu

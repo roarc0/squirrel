@@ -432,9 +432,11 @@ export function AgentView({
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
+    let saved = false;
     try {
       await saveMessages(updatedMessages, currentSessionId);
       if (controller.signal.aborted) return;
+      saved = true;
       await consumeReply({
           allowWebSearch,
           provider: settings.provider,
@@ -450,11 +452,14 @@ export function AgentView({
     } catch (cause) {
       if (controller.signal.aborted) return;
 
-      const errMsg =
-        cause instanceof Error
-          ? cause.message
-          : 'Failed to stream from AI provider. Please check your AI settings endpoint (e.g. Local OpenAI http://localhost:8080/v1 or Ollama http://localhost:11434/v1).';
-      setError(errMsg);
+      if (saved) {
+        // The server can finish after a disconnect. Never save a partial reply on the next send.
+        setOpening('failed');
+      } else {
+        setMessages(messages);
+        setPrompt(current => current || textToSend);
+      }
+      setError(cause instanceof Error ? cause.message : 'Could not send this message.');
 
     } finally {
       if (abortControllerRef.current === controller) {
@@ -475,8 +480,8 @@ export function AgentView({
     <ViewShell error={error} onCloseError={() => setError('')}>
       <SectionHeader
         title="Agent"
-        subtitle="Interactive portfolio intelligence and strategic financial analysis."
-        badge={<Badge color="teal" variant="light">MCP Proto API Enabled</Badge>}
+        subtitle="Ask about your holdings, cash and recurring investments."
+        badge={<Badge color="teal" variant="light">Read-only tools</Badge>}
         actions={
           <Group gap="xs">
             <Button

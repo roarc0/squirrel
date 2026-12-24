@@ -4,7 +4,7 @@ Read [the current work list](todo.md) and check git status before editing. The [
 
 ## Protect the portfolio
 
-- Work in the main project folder unless explicitly asked for another checkout. Check the running Air process and its working directory before editing. Let it rebuild and verify the served assets against `ui/dist`. Never kill an occupied port or use the personal instance for test writes.
+- Work in the main project folder unless explicitly asked for another checkout. Check the running Air process and its working directory before editing. Let it finish rebuilding before starting another build. Run `just check-ui` to compare the live app with `ui/dist`. Never kill an occupied port or use the personal instance for test writes.
 - Use `just dev` for a disposable database on loopback. Use temporary directories or in-memory SQLite in tests. Opening a store applies migrations. Never start the app against an existing database to inspect it.
 - Treat migration files already shipped as immutable. For a storage change, add a forward migration and test both fresh and historical layouts. Rehearse a full backup to a new private path using [the recovery procedure](README.md#recovery). Stop on unexplained differences.
 - Keep local config, tokens, backups, user records, prompts and provider responses out of Git, logs, trackers and fixtures. Use invented examples. Never infer bank purchases from market data.

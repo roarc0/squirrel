@@ -93,6 +93,17 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   const {session} = await saved.json();
   assert.equal(session.title, 'Renamed');
   assert.equal(session.messages[0].content, chat.messages[0].content);
+  await page.goto(origin + '/agent?session=chat-test');
+  await page.getByText('Sample question', {exact:true}).waitFor();
+  await page.route('**/v1.SystemService/StreamChat', route => route.abort());
+  const promptBox = page.getByPlaceholder(/Type any question/);
+  await promptBox.fill('Follow-up question');
+  await page.getByRole('button', {name:'Send Message'}).click();
+  await retry.waitFor();
+  assert.ok(await promptBox.isDisabled());
+  await retry.click();
+  await page.getByText('Follow-up question', {exact:true}).waitFor();
+  assert.ok(await promptBox.isEnabled());
   await open('/settings', 'Restore Database');
   const description = page.getByLabel('Investor Description & Profile');
   await page.route('**/v1.ProfileService/UpdateProfile', route => route.abort(), {times: 1});
