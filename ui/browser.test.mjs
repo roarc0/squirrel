@@ -902,7 +902,16 @@ test('ETF Explorer shares Finder actions and keeps the category through detail n
   await page.route('**/v1.InstrumentService/GetInstrumentPerformance', route => route.fulfill({ json:{
     series:[{date:'2024-01-31'},{date:'2024-02-14',changeBps:'1000'},{date:'2024-02-29',changeBps:'2100'}],
   }}));
+  await page.route('**/v1.InstrumentService/GetInstrumentRiskMetrics',route=>route.fulfill({json:{
+    metrics:{volatility:0.1234,sharpe:0,sortino:-0.125},pointCount:3,currency:'EUR',
+  }}));
   await page.getByRole('button', {name: 'Details for Atlas Bonds'}).click();
+  const metric = label => page.locator('.metric-card').filter({has:page.getByText(label,{exact:true})});
+  await metric('Volatility').getByText('12.34%').waitFor();
+  await metric('Sharpe ratio').getByText('0.00',{exact:true}).waitFor();
+  await metric('Sortino ratio').getByText('-0.13',{exact:true}).waitFor();
+  await metric('CAGR').getByText('Needs at least one year of history').waitFor();
+  await metric('CAGR').getByText('—',{exact:true}).waitFor();
   const chartDate = page.getByLabel('Chart start date', {exact:true});
   await chartDate.fill('2024-02-15');
   await page.getByText('+10.0%', {exact:true}).first().waitFor();
@@ -1205,12 +1214,19 @@ test('backtest heatmap explains balance changes and links the same dates on both
   await page.route('**/v1.BacktestService/RunBacktest', route => route.fulfill({json:{
     startDate:series[0].date, endDate:series.at(-1).date, currency:'EUR',
     portfolios:[{id:'one',name:'First plan',series},{id:'two',name:'Second plan',series}],
-    combined:{id:'combined', name:'Simulation', series, years:[{year:2024, partial:true, returnValue:-1/105}],
+    combined:{id:'combined', name:'Simulation', series, metrics:{volatility:0.1234,sharpe:0}, maxDrawdown:0.05, years:[{year:2024, partial:true, returnValue:-1/105}],
       months:[{year:2024,month:3,partial:true},{year:2024,month:4,returnValue:-1/105},{year:2024,month:5,partial:true}]},
   }}));
   await open('/backtest', 'Portfolio backtest');
   const run = page.getByRole('button',{name:'Run backtest'});
   await run.click();
+  const volatility = page.locator('.metric-card').filter({hasText:'Volatility'});
+  await volatility.getByText('12.34%').waitFor();
+  await page.mouse.move(1,1);
+  await page.locator('.metric-card').filter({hasText:'CAGR'}).press('Tab');
+  await page.getByRole('tooltip').filter({hasText:/Sample standard deviation/}).waitFor();
+  await page.locator('.metric-card').filter({hasText:'Max drawdown'}).getByText('5.00%').waitFor();
+  await page.keyboard.press('Escape');
   const april = page.getByRole('button',{name:/Apr 2024 · -0.95% · Complete/});
   await april.click();
   const panel = page.getByRole('region',{name:'Breakdown for Apr 2024'});

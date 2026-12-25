@@ -1,6 +1,8 @@
 import { useCallback } from 'react';
-import { Alert, Badge, Group, Paper, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core';
+import { Alert, Badge, Group, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core';
 import { instrumentClient } from '../api';
+import { MetricCard } from './MetricCard';
+import { riskMetrics } from '../utils/riskMetrics';
 import { LoadError } from './LoadError';
 import { useRead } from '../hooks/useRead';
 
@@ -16,16 +18,7 @@ export function InstrumentRiskMetrics({ isin, startDate, endDate }: {
   const { data: result, error, retry } = useRead(read);
 
   const m = result?.metrics;
-  const cards = [
-    { title: 'Volatility', value: m?.volatility, percent: true, detail: 'Annualized variation in daily returns' },
-    { title: 'Sharpe ratio', value: m?.sharpe, detail: 'Excess return per unit of volatility', missing: 'Undefined when volatility is zero' },
-    { title: 'Sortino ratio', value: m?.sortino, detail: 'Return above target per unit of downside risk', missing: 'Undefined when downside deviation is zero' },
-    { title: 'Calmar ratio', value: m?.calmar, detail: 'CAGR divided by maximum drawdown', missing: 'Needs ≥1 year and a nonzero drawdown' },
-    { title: 'Max drawdown', value: m?.maxDrawdown, percent: true, detail: 'Largest peak-to-trough loss in this window' },
-    { title: 'Ulcer index', value: m?.ulcerIndex, percent: true, detail: 'Root mean square of drawdowns' },
-    { title: 'Downside deviation', value: m?.downsideDeviation, percent: true, detail: 'Annualized shortfall below the target' },
-    { title: 'Annualized return', value: m?.cagr, percent: true, detail: 'Compounded annual growth rate (CAGR)', missing: 'Needs at least one year of history' },
-  ];
+  const cards = Object.values(riskMetrics(m));
 
   return (
     <Stack gap="sm" mt="sm" pt="md" style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
@@ -37,7 +30,7 @@ export function InstrumentRiskMetrics({ isin, startDate, endDate }: {
         <LoadError title="Could not calculate risk metrics" message={error} retry={retry} />
       ) : !result ? (
         <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm" aria-label="Loading risk metrics" aria-busy="true">
-          {cards.map(card => <Skeleton key={card.title} height={112} radius="sm" />)}
+          {cards.map(card => <Skeleton key={card.label} height={112} radius="sm" />)}
         </SimpleGrid>
       ) : (
         <>
@@ -48,18 +41,8 @@ export function InstrumentRiskMetrics({ isin, startDate, endDate }: {
           {result.note && <Alert color="gray" variant="light">{result.note}</Alert>}
           {m && (
             <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm">
-              {cards.map(card => (
-                <Paper key={card.title} withBorder radius="sm" p="sm">
-                  <Text size="xs" c="dimmed" fw={600}>{card.title}</Text>
-                  <Text size="xl" fw={700} my={4} style={{ fontVariantNumeric: 'tabular-nums' }}>
-                    {card.value === undefined || !Number.isFinite(card.value)
-                      ? '—'
-                      : `${(card.value * (card.percent ? 100 : 1)).toFixed(2)}${card.percent ? '%' : ''}`}
-                  </Text>
-                  <Text size="xs" c="dimmed" lh={1.4}>
-                    {card.value === undefined ? card.missing : card.detail}
-                  </Text>
-                </Paper>
+              {cards.map(({ label, value, detail }) => (
+                <MetricCard key={label} label={label} value={value} detail={detail} />
               ))}
             </SimpleGrid>
           )}

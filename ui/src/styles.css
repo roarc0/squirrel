@@ -44,6 +44,13 @@ html[data-mantine-color-scheme] .mantine-Paper-root {
 }
 
 .mantine-Card-root { background-color: var(--surface); }
+.metric-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.metric-card[tabindex] { cursor: help; }
+.mantine-Card-root.metric-card,
 .mantine-Paper-root[data-with-border] .mantine-Card-root { background-color: var(--quiet); }
 
 .mantine-Input-input:not([data-variant="unstyled"]) {

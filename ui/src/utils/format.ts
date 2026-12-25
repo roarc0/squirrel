@@ -12,6 +12,13 @@ export const localDateISO = (date = new Date()) =>
 export const percent = (value: number | undefined) =>
   value === undefined || !Number.isFinite(value) ? '—' : `${(value / 100).toFixed(2)}%`;
 
+export const fractionPercent = (value?: number) =>
+  value === undefined || !Number.isFinite(value)
+    ? '—'
+    : `${(Math.abs(value) < 0.00005 ? 0 : value * 100).toFixed(2)}%`;
+export const ratio = (value?: number) =>
+  value === undefined || !Number.isFinite(value) ? '—' : value.toFixed(2);
+
 let hideBalancesGlobal = typeof localStorage !== 'undefined' && localStorage.getItem('squirrel.hideBalances') === 'true';
 
 export const setHideBalancesState = (hidden: boolean) => {

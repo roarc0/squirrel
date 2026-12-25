@@ -1,5 +1,6 @@
+import { MetricCard } from '../../components/MetricCard';
 import type { MarketMetric } from './api';
-import { Anchor, Badge, Card, Group, Paper, Progress, SimpleGrid, Stack, Text } from '@mantine/core';
+import { Anchor, Badge, Group, Paper, Progress, SimpleGrid, Stack, Text } from '@mantine/core';
 import { IconExternalLink, IconShieldCheck } from '@tabler/icons-react';
 
 export function RiskSentimentDashboard({ metrics }: { metrics: MarketMetric[] }) {
@@ -29,31 +30,15 @@ export function RiskSentimentDashboard({ metrics }: { metrics: MarketMetric[] })
         </Group>
 
         <SimpleGrid cols={{ base: 2, sm: 4 }}>
-          <Card withBorder radius="md" p="xs">
-            <Text size="xs" fw={700} c="dimmed" tt="uppercase">Risk Index</Text>
-            <Text fz="1.4rem" fw={800} c={sentimentColor}>{score.toFixed(0)} <Text span fz="xs" fw={500} c="dimmed">/ 100</Text></Text>
-            <Progress value={score} color={sentimentColor} size="xs" mt="xs" radius="xl" />
-          </Card>
-
-          <Card withBorder radius="md" p="xs">
-            <Text size="xs" fw={700} c="dimmed" tt="uppercase">VIX</Text>
-            <Text fz="1.4rem" fw={800}>{vixMetric ? vixMetric.value.toFixed(1) : 'N/A'}</Text>
-            <Text size="xs" c="dimmed">{vixMetric && (vixMetric.value > 20 ? 'Elevated' : 'Calm')}</Text>
-          </Card>
-
-          <Card withBorder radius="md" p="xs">
-            <Text size="xs" fw={700} c="dimmed" tt="uppercase">US HY Spread</Text>
-            <Text fz="1.4rem" fw={800}>{hySpreadMetric ? `${hySpreadMetric.value.toFixed(2)}%` : 'N/A'}</Text>
-            <Text size="xs" c="dimmed">OAS Spread</Text>
-          </Card>
-
-          <Card withBorder radius="md" p="xs">
-            <Text size="xs" fw={700} c="dimmed" tt="uppercase">S&P 500 52W</Text>
-            <Text fz="1.4rem" fw={800} c={sp500Metric?.distance_52w_high && sp500Metric.distance_52w_high < -10 ? 'red' : 'dimmed'}>
-              {sp500Metric?.distance_52w_high !== undefined ? `${sp500Metric.distance_52w_high.toFixed(1)}%` : 'Unavailable'}
-            </Text>
-            <Text size="xs" c="dimmed">Drawdown</Text>
-          </Card>
+          <MetricCard label="Risk Index" value={score.toFixed(0) + ' / 100'} color={sentimentColor}
+            detail={<Progress aria-label="Risk index" value={score} color={sentimentColor} size="xs" mt="xs" radius="xl" />} />
+          <MetricCard label="VIX" value={vixMetric?.value.toFixed(1) ?? '—'}
+            detail={vixMetric && (vixMetric.value > 20 ? 'Elevated' : 'Calm')} />
+          <MetricCard label="US HY Spread" value={hySpreadMetric ? `${hySpreadMetric.value.toFixed(2)}%` : '—'}
+            detail="OAS spread" />
+          <MetricCard label="S&P 500 52W" detail="Drawdown"
+            color={(sp500Metric?.distance_52w_high ?? 0) < -10 ? 'red' : 'dimmed'}
+            value={sp500Metric?.distance_52w_high !== undefined ? `${sp500Metric.distance_52w_high.toFixed(1)}%` : '—'} />
         </SimpleGrid>
 
         <Stack gap={4}>
@@ -133,21 +118,11 @@ export function RecessionGaugeCard({ metrics }: { metrics: MarketMetric[] }) {
         </Group>
 
         <SimpleGrid cols={2}>
-          <Card withBorder radius="md" p="xs">
-            <Text size="xs" fw={700} c="dimmed">Sahm Rule</Text>
-            <Group justify="space-between" align="baseline">
-              <Text fw={800} fz="sm">{sahmMetric ? `${sahmMetric.value.toFixed(2)}%` : 'Unavailable'}</Text>
-              {sahmMetric && <Badge color={sahmMetric.value >= 0.5 ? 'red' : 'teal'} size="xs" variant="dot">
-                {sahmMetric.value >= 0.5 ? 'Triggered' : 'Normal'}
-              </Badge>}
-            </Group>
-          </Card>
-          <Card withBorder radius="md" p="xs">
-            <Text size="xs" fw={700} c="dimmed">Recession Prob.</Text>
-            <Group justify="space-between" align="baseline">
-              <Text fw={800} fz="sm">{probMetric ? `${probMetric.value.toFixed(2)}%` : 'Unavailable'}</Text>
-            </Group>
-          </Card>
+          <MetricCard label="Sahm Rule" value={sahmMetric ? `${sahmMetric.value.toFixed(2)}%` : '—'}
+            detail={sahmMetric && <Badge color={sahmMetric.value >= 0.5 ? 'red' : 'teal'} size="xs" variant="dot">
+              {sahmMetric.value >= 0.5 ? 'Triggered' : 'Normal'}
+            </Badge>} />
+          <MetricCard label="Recession Prob." value={probMetric ? `${probMetric.value.toFixed(2)}%` : '—'} />
         </SimpleGrid>
       </Stack>
     </Paper>
