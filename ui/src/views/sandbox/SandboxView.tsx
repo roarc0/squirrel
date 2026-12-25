@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import {
-  ActionIcon,
   Alert,
   Badge,
   Box,
@@ -10,23 +9,21 @@ import {
   Divider,
   Group,
   InputBase,
-  Modal,
   NumberInput,
-  Paper,
   ScrollArea,
   SimpleGrid,
   Stack,
-  Table,
   Text,
-  TextInput,
-  Textarea,
   useCombobox,
 } from '@mantine/core';
 import { IconPencil, IconTrash, IconCopy, IconPlus } from '@tabler/icons-react';
 import { AllocationBar } from '../../components/AllocationBar';
+import { DraftEditor } from './DraftEditor';
+import { DataTable } from '../../components/DataTable';
+import { MetricCard } from '../../components/MetricCard';
 import { Chip } from '../../components/Chip';
 import { Empty } from '../../components/Empty';
-import { money, percent } from '../../utils/format';
+import { label, minor, money, percent } from '../../utils/format';
 import { useConfirmDelete } from '../../components/ConfirmDeleteModal';
 import { ViewShell } from '../../components/ViewShell';
 import { SectionHeader } from '../../components/SectionHeader';
@@ -68,7 +65,6 @@ export function SandboxView({onCompare}: {onCompare: (id: string) => void}) {
   const [profile] = useProfile();
   const drafts = useMemo(() => modelPortfolios(profile.draft_portfolios_json), [profile.draft_portfolios_json]);
   const [selectedId, setSelectedId] = useState<string>(DEFAULT_PRESETS[0].id);
-  const [editModalOpened, setEditModalOpened] = useState(false);
   const [editingDraft, setEditingDraft] = useState<DraftPortfolio | null>(null);
   const [simulatedPacMonthly, setSimulatedPacMonthly] = useState<number>(300);
   const [success, setSuccess] = useState('');
@@ -89,17 +85,11 @@ export function SandboxView({onCompare}: {onCompare: (id: string) => void}) {
       ],
     };
     setEditingDraft(newDraft);
-    setEditModalOpened(true);
-  };
-
-  const handleEdit = (draft: DraftPortfolio) => {
-    setEditingDraft(JSON.parse(JSON.stringify(draft)));
-    setEditModalOpened(true);
   };
 
   const handleClone = (draft: DraftPortfolio) => {
     const cloned: DraftPortfolio = {
-      ...JSON.parse(JSON.stringify(draft)),
+      ...draft,
       id: `draft-${Date.now()}`,
       name: `${draft.name} (Copy)`,
       updatedAt: new Date().toISOString().slice(0, 10),
@@ -122,43 +112,45 @@ export function SandboxView({onCompare}: {onCompare: (id: string) => void}) {
     });
   };
 
-  const handleSaveDraftModal = () => {
-    if (!editingDraft) return;
-    const exists = drafts.some(d => d.id === editingDraft.id);
+  const saveDraft = (draft: DraftPortfolio) => {
+    const exists = drafts.some(d => d.id === draft.id);
     const next = exists
-      ? drafts.map(d => (d.id === editingDraft.id ? editingDraft : d))
-      : [...drafts, editingDraft];
+      ? drafts.map(d => (d.id === draft.id ? draft : d))
+      : [...drafts, draft];
     saveCustomDrafts(next);
-    setSelectedId(editingDraft.id);
-    setEditModalOpened(false);
+    setSelectedId(draft.id);
     setEditingDraft(null);
-    setSuccess('Draft model portfolio saved!');
+    setSuccess('Draft updated.');
     setTimeout(() => setSuccess(''), 3000);
   };
 
-  const totalTargetPct = (activeDraft?.allocations ?? []).reduce((a, b) => a + (b.target_pct || 0), 0);
-  const totalPacSharePct = (activeDraft?.allocations ?? []).reduce((a, b) => a + (b.pac_share_pct || 0), 0);
-  const weightedTerNum = (activeDraft?.allocations ?? []).reduce((acc, a) => acc + (a.target_pct || 0) * (a.ter_bps || 0), 0);
-  const weightedTerPct = totalTargetPct > 0 ? weightedTerNum / totalTargetPct / 100 : 0;
-
+  let totalTargetPct = 0, totalPacSharePct = 0;
+  const monthlyMinor = minor(simulatedPacMonthly);
+  let weightedTer = 0;
+  let missingTer = false;
   const classMap = new Map<string, number>();
   for (const alloc of activeDraft?.allocations ?? []) {
-    const ac = alloc.asset_class || 'other';
-    classMap.set(ac, (classMap.get(ac) ?? 0) + alloc.target_pct);
+    totalTargetPct += alloc.target_pct ?? 0;
+    totalPacSharePct += alloc.pac_share_pct ?? 0;
+    const ac = label(alloc.asset_class || 'other');
+    classMap.set(ac, (classMap.get(ac) ?? 0) + (alloc.target_pct ?? 0));
+    if (alloc.target_pct > 0 && alloc.ter_bps === undefined) missingTer = true;
+    weightedTer += (alloc.target_pct ?? 0) * (alloc.ter_bps ?? 0);
   }
+  const terBps = totalTargetPct > 0 && !missingTer ? weightedTer / totalTargetPct : undefined;
+  const annualFee = terBps === undefined ? undefined : Math.round(monthlyMinor * 12 * terBps / 10000);
 
   return (
     <ViewShell>
       <SectionHeader
         title="Sandbox"
         subtitle="Select a classic model portfolio or experiment with custom target allocations."
-        badge={<Badge color="violet" variant="light">Sandbox</Badge>}
         actions={
           <Group gap="xs" align="center">
             <Combobox
               store={combobox}
               onOptionSubmit={val => { setSelectedId(val); combobox.closeDropdown(); }}
-              width={360}
+              width="min(360px, calc(100vw - 24px))"
               position="bottom-end"
             >
               <Combobox.Target>
@@ -169,7 +161,7 @@ export function SandboxView({onCompare}: {onCompare: (id: string) => void}) {
                   rightSection={<Combobox.Chevron />}
                   rightSectionPointerEvents="none"
                   onClick={() => combobox.toggleDropdown()}
-                  w={280}
+                  size="xs" w={280} maw="100%"
                 >
                   <Text size="sm" truncate>
                     {activeDraft?.name ?? 'Pick a portfolio...'}
@@ -199,8 +191,8 @@ export function SandboxView({onCompare}: {onCompare: (id: string) => void}) {
                 </ScrollArea.Autosize>
               </Combobox.Dropdown>
             </Combobox>
-            <Button color="violet" leftSection={<IconPlus size={14} />} onClick={handleCreateNew}>
-              Save Portfolio
+            <Button size="xs" leftSection={<IconPlus size={14} />} onClick={handleCreateNew}>
+              New draft
             </Button>
           </Group>
         }
@@ -218,9 +210,9 @@ export function SandboxView({onCompare}: {onCompare: (id: string) => void}) {
                     {activeDraft.name}
                   </Text>
                   {activeDraft.id.startsWith('preset-') ? (
-                    <Badge color="gray">Preset Model</Badge>
+                    <Badge color="gray">Preset</Badge>
                   ) : (
-                    <Badge color="violet">Custom Model</Badge>
+                    <Badge color="violet">Custom model</Badge>
                   )}
                 </Group>
                 <Text size="sm" c="dimmed">
@@ -244,7 +236,7 @@ export function SandboxView({onCompare}: {onCompare: (id: string) => void}) {
                       size="xs"
                       variant="default"
                       leftSection={<IconPencil size={14} />}
-                      onClick={() => handleEdit(activeDraft)}
+                      onClick={() => setEditingDraft(activeDraft)}
                     >
                       Edit
                     </Button>
@@ -265,86 +257,51 @@ export function SandboxView({onCompare}: {onCompare: (id: string) => void}) {
             <Divider my="sm" />
 
             <SimpleGrid cols={{ base: 2, sm: 4 }} mb="md">
-              <Box>
-                <Text size="xs" c="dimmed">Target Allocation</Text>
-                <Text size="lg" fw={750} c={Math.abs(totalTargetPct - 100) < 0.1 ? 'teal' : 'orange'}>
-                  {totalTargetPct}%
-                </Text>
-              </Box>
-              <Box>
-                <Text size="xs" c="dimmed">PAC Share Total</Text>
-                <Text size="lg" fw={750} c="teal">{totalPacSharePct}%</Text>
-              </Box>
-              <Box>
-                <Text size="xs" c="dimmed">Weighted TER</Text>
-                <Text size="lg" fw={750}>{weightedTerPct.toFixed(2)}%</Text>
-              </Box>
-              <Box>
-                <Text size="xs" c="dimmed">Annual Fee Drag</Text>
-                <Text size="lg" fw={750} c="orange">
-                  -{money(Math.round(simulatedPacMonthly * 12 * (weightedTerPct / 100)), 'EUR')}/yr
-                </Text>
-              </Box>
+              <MetricCard label="Target allocation" color={Math.abs(totalTargetPct - 100) < 0.1 ? 'teal' : 'orange'}
+                value={totalTargetPct + '%'} />
+              <MetricCard label="PAC share total" color="teal" value={totalPacSharePct + '%'} />
+              <MetricCard label="Weighted TER" value={percent(terBps)} detail={missingTer ? 'Missing fund fees' : undefined} />
+              <MetricCard label="Annual fees" color="orange" value={annualFee === undefined ? '—' : money(-annualFee, 'EUR')}
+                detail="On one year of deposits at target weights" />
             </SimpleGrid>
 
-            <Text size="xs" fw={700} c="dimmed" mb={4}>Asset Allocation Mix</Text>
+            <Text size="xs" fw={700} c="dimmed" mb={4}>Asset allocation</Text>
             <AllocationBar
               total={totalTargetPct}
               segments={[...classMap].map(([ac, val]) => ({ label: ac, value: val }))}
             />
           </Card>
 
-          <Paper className="metric" p="md" radius="lg">
-            <Group justify="space-between" mb="xs">
-              <Text fw={700} size="sm">Model Holdings & Target Percentage Shares</Text>
-              <Text size="xs" c="dimmed">{activeDraft.allocations.length} Allocation Targets</Text>
-            </Group>
-
-            <Table.ScrollContainer minWidth={560}>
-            <Table verticalSpacing="xs">
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>Instrument / Index</Table.Th>
-                  <Table.Th>Asset Class</Table.Th>
-                  <Table.Th>TER Fee</Table.Th>
-                  <Table.Th>Target Weight (%)</Table.Th>
-                  <Table.Th>PAC Share (%)</Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {activeDraft.allocations.map((item, idx) => (
-                  <Table.Tr key={idx}>
-                    <Table.Td>
-                      <Text size="sm" fw={600}>{item.name}</Text>
-                      {item.isin && <Text size="xs" c="dimmed">ISIN: {item.isin}</Text>}
-                    </Table.Td>
-                    <Table.Td><Chip>{item.asset_class || 'equity'}</Chip></Table.Td>
-                    <Table.Td>{item.ter_bps ? percent(item.ter_bps) : '—'}</Table.Td>
-                    <Table.Td>
-                      <Badge color="blue" variant="filled">{item.target_pct}%</Badge>
-                    </Table.Td>
-                    <Table.Td>
-                      {item.pac_share_pct !== undefined ? (
-                        <Badge color="teal" variant="filled">🔄 {item.pac_share_pct}%</Badge>
-                      ) : '—'}
-                    </Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-            </Table.ScrollContainer>
-          </Paper>
+          <DataTable rows={activeDraft.allocations} rowKey={(_, index) => index} minWidth={495} compact
+            toolbar={<Group justify="space-between" gap="xs">
+              <Text fw={700} size="sm">Model holdings and allocation</Text>
+              <Text size="xs" c="dimmed">{activeDraft.allocations.length} allocation targets</Text>
+            </Group>}
+            columns={[
+              { key: 'name', label: 'Instrument / Index', pinned: true, wrap: true, width: '40%', minWidth: 145, maxWidth: 240,
+                render: item => <>
+                  <Text size="sm" fw={600}>{item.name}</Text>
+                  {item.isin && <Text size="xs" c="dimmed">ISIN: {item.isin}</Text>}
+                </> },
+              { key: 'target', label: 'Target', align: 'right', render: item => item.target_pct + '%' },
+              { key: 'pac', label: 'PAC share', align: 'right',
+                render: item => item.pac_share_pct === undefined ? '—' : item.pac_share_pct + '%' },
+              { key: 'asset_class', label: 'Asset class', render: item => <Chip>{label(item.asset_class || 'other')}</Chip> },
+              { key: 'ter', label: 'TER', align: 'right', render: item => percent(item.ter_bps) },
+            ]} />
 
           <Card className="metric" p="lg" radius="lg">
             <Group justify="space-between" align="center" mb="xs">
-              <Text fw={750} size="md">📈 DCA PAC Projection Simulator</Text>
+              <Text fw={750} size="md">PAC projections</Text>
               <Group gap="xs">
-                <Text size="xs" c="dimmed">Simulated Monthly Deposit:</Text>
+                <Text size="xs" c="dimmed">Simulated monthly deposit</Text>
                 <NumberInput
                   w={120}
                   size="xs"
+                  aria-label="Simulated monthly deposit"
                   prefix="€"
                   min={0}
+                  decimalScale={2}
                   value={simulatedPacMonthly}
                   onChange={v => setSimulatedPacMonthly(Number(v || 0))}
                 />
@@ -352,22 +309,10 @@ export function SandboxView({onCompare}: {onCompare: (id: string) => void}) {
             </Group>
 
             <SimpleGrid cols={{ base: 1, sm: 4 }} mt="xs">
-              <Paper p="xs" radius="md" withBorder>
-                <Text size="xs" c="dimmed">Monthly Deposit</Text>
-                <Text size="md" fw={800} color="teal">{money(simulatedPacMonthly * 100, 'EUR')}/mo</Text>
-              </Paper>
-              <Paper p="xs" radius="md" withBorder>
-                <Text size="xs" c="dimmed">Yearly PAC Capital</Text>
-                <Text size="md" fw={800} color="teal">{money(simulatedPacMonthly * 12 * 100, 'EUR')}/yr</Text>
-              </Paper>
-              <Paper p="xs" radius="md" withBorder>
-                <Text size="xs" c="dimmed">5-Year Total PAC</Text>
-                <Text size="md" fw={800}>{money(simulatedPacMonthly * 60 * 100, 'EUR')}</Text>
-              </Paper>
-              <Paper p="xs" radius="md" withBorder>
-                <Text size="xs" c="dimmed">10-Year Total PAC</Text>
-                <Text size="md" fw={800}>{money(simulatedPacMonthly * 120 * 100, 'EUR')}</Text>
-              </Paper>
+              <MetricCard label="Monthly deposit" color="teal" value={money(monthlyMinor, 'EUR') + '/mo'} />
+              <MetricCard label="Yearly PAC capital" color="teal" value={money(monthlyMinor * 12, 'EUR') + '/yr'} />
+              <MetricCard label="5-year total PAC" value={money(monthlyMinor * 60, 'EUR')} />
+              <MetricCard label="10-year total PAC" value={money(monthlyMinor * 120, 'EUR')} />
             </SimpleGrid>
           </Card>
         </Stack>
@@ -375,108 +320,7 @@ export function SandboxView({onCompare}: {onCompare: (id: string) => void}) {
         <Empty title="No Draft Selected" text="Choose a portfolio from the selector above or create a new one." />
       )}
 
-      {editModalOpened && editingDraft && (
-        <Modal
-          opened={editModalOpened}
-          onClose={() => setEditModalOpened(false)}
-          title="✏️ Edit Draft Portfolio Model"
-          size="lg"
-        >
-          <Stack gap="sm">
-            <TextInput
-              label="Draft Name"
-              required
-              value={editingDraft.name}
-              onChange={e => setEditingDraft(curr => curr ? { ...curr, name: e.currentTarget.value } : null)}
-            />
-            <Textarea
-              label="Description"
-              rows={2}
-              value={editingDraft.description}
-              onChange={e => setEditingDraft(curr => curr ? { ...curr, description: e.currentTarget.value } : null)}
-            />
-
-            <Divider label="Allocations & Target Percentage Shares" my="xs" />
-
-            {editingDraft.allocations.map((alloc, idx) => (
-              <Card key={idx} p="xs" withBorder>
-                <Group align="end" gap="xs">
-                  <TextInput
-                    label="Instrument / Ticker"
-                    style={{ flex: 1 }}
-                    value={alloc.name}
-                    onChange={e => {
-                      const val = e.currentTarget.value;
-                      setEditingDraft(curr =>
-                        curr ? { ...curr, allocations: curr.allocations.map((a, i) => i === idx ? { ...a, name: val, isin: undefined, instrument_id: undefined } : a) } : null
-                      );
-                    }}
-                  />
-                  <NumberInput
-                    label="Target (%)"
-                    w={110}
-                    min={0}
-                    max={100}
-                    decimalScale={2}
-                    value={alloc.target_pct}
-                    onChange={val => {
-                      const numVal = Number(val || 0);
-                      setEditingDraft(curr =>
-                        curr ? { ...curr, allocations: curr.allocations.map((a, i) => i === idx ? { ...a, target_pct: numVal } : a) } : null
-                      );
-                    }}
-                  />
-                  <NumberInput
-                    label="PAC (%)"
-                    w={100}
-                    min={0}
-                    max={100}
-                    decimalScale={2}
-                    value={alloc.pac_share_pct ?? 0}
-                    onChange={val => {
-                      const numVal = Number(val || 0);
-                      setEditingDraft(curr =>
-                        curr ? { ...curr, allocations: curr.allocations.map((a, i) => i === idx ? { ...a, pac_share_pct: numVal } : a) } : null
-                      );
-                    }}
-                  />
-                  <ActionIcon
-                    color="red"
-                    variant="subtle"
-                    mb={2}
-                    aria-label="Remove allocation"
-                    onClick={() =>
-                      setEditingDraft(curr =>
-                        curr ? { ...curr, allocations: curr.allocations.filter((_, i) => i !== idx) } : null
-                      )
-                    }
-                  >
-                    ×
-                  </ActionIcon>
-                </Group>
-              </Card>
-            ))}
-
-            <Group justify="space-between" mt="md">
-              <Button
-                variant="light"
-                size="xs"
-                onClick={() =>
-                  setEditingDraft(curr =>
-                    curr ? { ...curr, allocations: [...curr.allocations, { name: 'New Asset', target_pct: 10, pac_share_pct: 10 }] } : null
-                  )
-                }
-              >
-                + Add Asset Row
-              </Button>
-              <Group gap="xs">
-                <Button variant="default" size="xs" onClick={() => setEditModalOpened(false)}>Cancel</Button>
-                <Button color="violet" size="xs" onClick={handleSaveDraftModal}>Save Draft</Button>
-              </Group>
-            </Group>
-          </Stack>
-        </Modal>
-      )}
+      {editingDraft && <DraftEditor initial={editingDraft} close={() => setEditingDraft(null)} save={saveDraft} />}
       {confirmDeleteModal}
     </ViewShell>
   );

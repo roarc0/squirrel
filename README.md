@@ -231,6 +231,10 @@ Set `ai_enabled: true` in `squirrel.yaml` and use `just run` to start the local 
 
 The bank projection applies each account's marginal interest tiers, then subtracts its configured flat tax estimate and annual fee. Different currencies remain separate until FX conversion is implemented.
 
+### Sandbox drafts
+
+Open **Tools → Sandbox → New draft** to try target weights and PAC shares without changing holdings. **Annual fees** estimates the annual cost of holding twelve monthly deposits at the target weights for a full year. It uses the unrounded weighted TER. For example, €300 per month at 0.194% gives €3,600 × 0.00194, displayed as −€6.98. Actual first-year costs depend on when the money is invested. A missing TER on any positive target leaves both estimates unavailable.
+
 ### Backtesting a PAC
 
 Open **Tools → Backtest**. **My portfolio** replays one or more EUR monthly PACs together or runs a custom allocation. Initial capital is split across accounts according to their monthly budgets, or equally if all budgets are zero.

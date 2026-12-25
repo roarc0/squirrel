@@ -92,7 +92,7 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await page.getByRole('tab', {name:'Portfolio Analysis'}).click();
   await page.getByRole('heading', {name:'Portfolio Analysis'}).waitFor();
   assert.equal(new URL(page.url()).pathname, '/investments/analysis');
-  await open('/drafts', 'Model Holdings & Target Percentage Shares');
+  await open('/drafts', 'Model holdings and allocation');
   await open('/?tab=diagnostics', 'Portfolio Diagnostics');
   await page.route('**/v1.RateService/GetMarketContext', route => route.fulfill({ json: {
     metrics: [
@@ -466,7 +466,7 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await page.getByRole('button', {name:'Collapse sidebar'}).click();
   await page.getByRole('button', {name:'Tools', exact:true}).click();
   await page.getByRole('menuitem', {name:'Sandbox'}).click();
-  await page.getByText('Model Holdings & Target Percentage Shares').waitFor();
+  await page.getByText('Model holdings and allocation').waitFor();
   assert.equal(new URL(page.url()).pathname, '/sandbox');
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder(/Search actions/).fill('allocation strategy');
@@ -1831,6 +1831,44 @@ test('Accounts updates cash across currencies, with explicit zeros and checks on
   assert.deepEqual(errors,[]);
 });
 
+test('Sandbox uses the shared editor and reports annual fees in euros', async t => {
+  const { page, open, errors } = await portfolioOnPhone(t);
+  await open('/sandbox','Model holdings and allocation');
+  // €300/month × 12 × (70% × 0.20% + 30% × 0.18%) = €6.984.
+  assert.match(await page.getByRole('main').innerText(), /-€6.98/);
+  const button = name => page.getByRole('button',{name,exact:true});
+  const editor = page.getByRole('dialog');
+  await button('New draft').click();
+  const name = editor.getByLabel(/^Draft name/);
+  await name.fill('Sample draft');
+  await name.press('Enter');
+  await button('+ Add asset').click();
+  await editor.getByLabel('Instrument / ticker').last().fill('Unclassified');
+  await editor.getByLabel('Target (%)',{exact:true}).last().fill('0');
+  await editor.getByLabel('PAC (%)',{exact:true}).last().fill('0');
+  assert.ok(await editor.evaluate(el=>el.clientWidth===el.scrollWidth));
+  await button('Save draft').click();
+  await editor.waitFor({state:'hidden'});
+  const row = page.getByRole('row').filter({hasText:'Unclassified'});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+  await row.getByText('Other',{exact:true}).waitFor();
+  assert.equal(await row.getByText('0%',{exact:true}).count(),2);
+  await button('Edit').click();
+  await name.fill('Discard me');
+  await button('Remove allocation').last().click();
+  await button('Cancel').click();
+  await editor.waitFor({state:'hidden'});
+  await row.waitFor();
+  await page.setViewportSize({width:1366,height:900});
+  await button('Edit').click();
+  assert.equal(await name.inputValue(),'Sample draft');
+  await editor.getByLabel('Target (%)',{exact:true}).last().fill('5');
+  await button('Save draft').click();
+  await page.getByText('Missing fund fees').waitFor();
+  await page.locator('.metric-card').filter({hasText:'Annual fees'}).getByText('—').waitFor();
+  assert.deepEqual(errors,[]);
+});
+
 test('strategy comparison replays a PAC, Sandbox and one ETF on the same budget and history', {timeout:45000}, async t => {
   const {page,origin,errors,open,database} = await portfolioOnPhone(t,true);
   const post = async (method,data={}) => {
@@ -1865,7 +1903,7 @@ test('strategy comparison replays a PAC, Sandbox and one ETF on the same budget 
     db.exec('COMMIT');
   } finally { db.close(); }
   const button = name => page.getByRole('button',{name,exact:true});
-  await open('/sandbox','Model Holdings & Target Percentage Shares');
+  await open('/sandbox','Model holdings and allocation');
   const catalog = Promise.withResolvers();
   await page.route('**/v1.InstrumentService/ListInstruments', async route => {
     await catalog.promise;

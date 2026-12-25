@@ -6,7 +6,7 @@ type Props = {
   title: string;
   size?: string;
   close: () => void;
-  save: () => Promise<void>;
+  save: () => void | Promise<void>;
   submit: string;
   children: ReactNode;
 };

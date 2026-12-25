@@ -146,6 +146,9 @@ See [the full plan and worked examples](docs/ui-refresh.md) for behavior and acc
 
 ## P2 — Refactoring and performance
 
+- [x] Share [metric cards](ui/src/components/MetricCard.tsx) and [risk definitions](ui/src/utils/riskMetrics.ts) across instrument research and Backtest. Use the same cards for market signals and Sandbox. Keep chart month ends consistent, including February in leap years.
+- [x] Reuse [loading states](ui/src/components/LoadingStatus.tsx) across panels and move [Sandbox drafts](README.md#sandbox-drafts) onto the shared editor and table. Cover cancellation, missing costs, zero weights and euro-to-cent conversion.
+
 - [x] **Retire the legacy `api(path, init)` facade.** Use the generated Connect clients. Market, agent and exposure mappings now use generated field names and types.
 - [x] **Modernize Mantine theming & CSS cleanup.** Replaced manual DOM mutations with native `CSSVariablesResolver` and consolidated CSS accent rules.
 - [x] **Extract UI modals & route-based code splitting.** Load routes and the update and search dialogs on demand. The current entry chunk still triggers the Vite warning.

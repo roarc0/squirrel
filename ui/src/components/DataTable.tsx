@@ -36,7 +36,7 @@ export function DataTable<T>({
 }: {
   rows: T[];
   columns: DataColumn<T>[];
-  rowKey: (row: T) => string | number;
+  rowKey: (row: T, index: number) => string | number;
   minWidth?: number;
   toolbar?: ReactNode;
   sort?: string;
@@ -49,6 +49,13 @@ export function DataTable<T>({
   stickyHeader?: boolean;
   stickyHeaderOffset?: number | string;
 }) {
+  const columnStyle = (column: DataColumn<T>): CSSProperties => ({
+    textAlign: column.align ?? 'left',
+    width: column.width ?? (column.key === 'actions' ? '1%' : undefined),
+    minWidth: column.minWidth,
+    maxWidth: column.maxWidth,
+  });
+
   return (
     <Paper className="data-table-card" radius="md" withBorder style={{ padding: 0 }}>
       {toolbar && <div className="table-toolbar">{toolbar}</div>}
@@ -72,10 +79,7 @@ export function DataTable<T>({
                   scope="col"
                   aria-sort={sort === column.key ? (direction === 'asc' ? 'ascending' : 'descending') : undefined}
                   style={{
-                    textAlign: column.align ?? 'left',
-                    width: column.width ?? (column.key === 'actions' ? '1%' : undefined),
-                    minWidth: column.minWidth,
-                    maxWidth: column.maxWidth,
+                    ...columnStyle(column),
                     whiteSpace: 'nowrap',
                   }}
                 >
@@ -111,12 +115,12 @@ export function DataTable<T>({
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {rows.map(row => {
+            {rows.map((row, index) => {
               const rStyle = rowStyle?.(row);
               const rClass = rowClassName?.(row);
               const expanded = expandedRow?.(row);
               return (
-                <Fragment key={rowKey(row)}>
+                <Fragment key={rowKey(row, index)}>
                   <Table.Tr style={rStyle} className={rClass}>
                     {columns.map((column, colIdx) => (
                       <Table.Td
@@ -124,10 +128,7 @@ export function DataTable<T>({
                         data-column={column.key}
                         data-pinned={column.pinned || undefined}
                         style={{
-                          textAlign: column.align ?? 'left',
-                          width: column.width ?? (column.key === 'actions' ? '1%' : undefined),
-                          minWidth: column.minWidth,
-                          maxWidth: column.maxWidth,
+                          ...columnStyle(column),
                           whiteSpace: column.wrap ? 'normal' : (column.width || column.minWidth || column.key === 'actions' || column.align === 'right' ? 'nowrap' : undefined),
                           ...(column.wrap ? { wordBreak: 'break-word' } : {}),
                           ...(rStyle?.backgroundColor ? { backgroundColor: rStyle.backgroundColor } : {}),
