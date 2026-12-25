@@ -64,7 +64,7 @@ General education · Invented examples · Reviewed 24 December 2026. Each topic 
 
 **Does buying in EUR remove currency risk?** A fund traded in euros can still own foreign assets. Separate the trading currency, the fund’s reporting currency and the exposures underneath. Check which currency a hedge actually targets.
 
-**Check in Geo & FX Radar.** Look for estimates, missing weights and the exchange-rate date. A country-based estimate cannot establish the exact currency exposure. [justETF on currency risk](https://www.justetf.com/en-be/news/etf/the-effect-of-currencies-on-etfs.html).
+**Check Geography & FX in Portfolio Analysis.** Look for estimates, missing weights and the exchange-rate date. A country-based estimate cannot establish the exact currency exposure. [justETF on currency risk](https://www.justetf.com/en-be/news/etf/the-effect-of-currencies-on-etfs.html).
 
 ## Bonds and BTPs
 

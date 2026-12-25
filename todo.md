@@ -19,6 +19,8 @@ See the [product brainstorm](docs/brainstorms/squirrel-next.md) for priorities a
 
 ## Next investment workflow
 
+- [x] [Unify portfolio structure and geography](README.md#reading-portfolio-analysis). Show color-coded asset weights and account totals beside regional and FX estimates. Scope all three to the selected accounts, currency and PAC scenario. Keep estimates separate from published weights and test account focus, resetting, masked amounts, zero-value positions, rounding and the Ocean accent.
+
 - [x] Connect Overview and Investments chart selections to snapshot comparisons and open current balances from allocation segments. Cover closely spaced date labels, keyboard, touch and masked balances in the [browser suite](ui/browser.test.mjs).
 
 - [x] [Resume reviews and undo recent saves](README.md#review-drafts-and-undo) with separate users, stale-state checks, snapshot recovery and atomic rollback. Migration 19 adds a journal and was rehearsed on both database layouts.
@@ -30,7 +32,7 @@ See the [product brainstorm](docs/brainstorms/squirrel-next.md) for priorities a
 - [x] Refine one [daily history point](backend/internal/store/snapshot_store.go) across cash and investment reviews. Test separate saves, protected corrections, prior dates, rollback and the previous-day comparison. Retire the separate Overview and sidebar capture actions.
 - [x] Recover a [stale review](ui/src/views/investments/review/recovery.ts) in memory. In brainstorm #7, a cash balance changes twice in another tab. The owner keeps the latest amount and the unrelated savings edit. Recheck a combined daily purchase against the updated ledger.
 - [x] Track confirmed cash, position value and invested capital separately. Add a **Confirm unchanged** action and an optional review queue. Show the older input date for gain/loss, and flag missing inputs. Test a note edit, a PAC change, a price-only edit, a justETF refresh and a backdated snapshot. None should advance an unrelated confirmation. Start existing confirmations as unknown and preserve them in backup round trips.
-- [x] Combine holdings and PACs in one account view. Keep Geo & FX Radar with Investments. Group Market Context, optional BTP Rank, Backtest and Sandbox under Tools.
+- [x] Combine holdings and PACs in one account view. Keep geography and FX in Portfolio Analysis. Group Market Context, optional BTP Rank, Backtest and Sandbox under Tools.
 - [x] Compare dated investment values with invested capital per currency. Distinguish the all-account snapshot series from the filtered live balances. Do not infer net contributions or investment performance from changes in value alone.
 - [x] Group cash and investment values by account, keep the controls on screen on phones and preview changes and totals per currency.
 - [x] Extend the [review](ui/src/views/investments/review/) to direct cost basis edits, additions and removals. Distinguish stopping a PAC, closing a position and deleting an erroneous entry. Show a before/after review by account and currency. Cancel must leave the database unchanged.
@@ -39,7 +41,7 @@ See the [product brainstorm](docs/brainstorms/squirrel-next.md) for priorities a
 - [x] Open a filtered set of investments or just overdue cash and positions in the [review](ui/src/views/investments/review/review.test.ts). Preserve pending edits and full snapshot totals across filters.
 - [x] Flag incomplete cost basis across Investments, Overview and historical gains. Link the warning to the affected rows.
 - [x] Add [ETF Explorer](ui/src/views/explorer/) under Instruments → Discover. Show up to three distinct exposures per category using Finder scores. Cover duplicate benchmarks, missing fees, excluded regions, comparison, starring and returning from details.
-- [x] Add [Portfolio Analysis](ui/src/views/investments/analysis/) with dated justETF weights, direct stocks, overlap by security ISIN, per-currency PAC previews and an optional EUR Radar report. Keep shared-index diagnostics separate from measured overlap.
+- [x] Add [Portfolio Analysis](ui/src/views/investments/analysis/) with dated justETF weights, direct stocks, overlap by security ISIN, per-currency PAC previews and an optional combined EUR valuation. Keep shared-index diagnostics separate from measured overlap.
 - [x] Split exposure by fund in Portfolio Analysis. The direct holding and two funds in brainstorm #3 identify €360 today and €383 after the PAC. With the second fund’s incomplete list, only €300 is identified today.
 - [x] Explain missing exposure in [Portfolio Analysis](README.md#reading-portfolio-analysis) and expanded ETF positions. In brainstorm #11, a 40% gap on €10,000 leaves €4,000 unknown. The [browser test](ui/browser.test.mjs) covers missing profiles, partial reports, retry, hidden amounts and a zero-value fund receiving its first PAC.
 - [x] Compare [research changes](ui/src/views/investments/analysis/changes.test.ts) after a single or batch ETF refresh. Brainstorm #10 identifies €800 more on an unchanged €10,000 position. Check both dates, missed lookups, hidden amounts, unchanged coverage with different weights and concurrent edits.
