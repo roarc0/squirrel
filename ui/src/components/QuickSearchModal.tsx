@@ -189,7 +189,7 @@ export function QuickSearchModal({
         id: 'nav-analysis',
         category: 'Navigation',
         title: 'Portfolio Analysis',
-        subtitle: 'Exposure, overlap and Geo & FX Radar',
+        subtitle: 'Asset allocation, geography, FX and overlap',
         icon: <IconRadar2 size={18} />,
         keywords: ['investments', 'overlap', 'radar', 'sectors', 'geo', 'fx', 'currency', 'geography', 'exposure', 'usd', 'eur'],
         href: '/investments/analysis',

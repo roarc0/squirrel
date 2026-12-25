@@ -49,14 +49,11 @@ export function ProfileRefresh({ queue, disabled, onBusyChange, onRefreshed }: {
   const retry = queue.filter(isin => result?.remaining.includes(isin));
   return <Box>
     <Group justify="space-between" gap="xs">
-      <Box flex="1 1 240px">
-        <Text size="sm" fw={600}>justETF · {queue.length} {queue.length === 1 ? 'ETF' : 'ETFs'} across all active accounts</Text>
-        <Text size="xs" c="dimmed">All currencies. Missing breakdowns and oldest profiles first. Your balances stay unchanged.</Text>
-      </Box>
       {progress ? <Button size="xs" variant="default" onClick={() => request.current?.abort()}>Cancel</Button> : <>
         {retry.length > 0 && <Button size="xs" disabled={disabled} onClick={() => void run(retry)}>Retry remaining ({retry.length})</Button>}
-        <Button size="xs" variant="light" leftSection={<IconRefresh size={14} />} disabled={disabled}
-          onClick={() => void run(queue)}>Refresh ETF profiles</Button>
+        <Button size="compact-xs" variant="light" aria-label="Refresh ETF profiles"
+          title="Refresh all active accounts and currencies, missing or oldest profiles first. Balances stay unchanged." leftSection={<IconRefresh size={14} />} disabled={disabled}
+          onClick={() => void run(queue)}>Refresh all ETFs · {queue.length}</Button>
       </>}
     </Group>
     <Box role="status">

@@ -11,7 +11,7 @@ test('financial labels use semantic colors and unknown labels stay stable', () =
   assert.equal(instrumentLabels.etn, 'ETN');
   assert.equal(chipColor('ETP'), 'grape');
   assert.equal(chipColor('Cash'), 'teal');
-  assert.equal(chipColor('Bond'), 'indigo');
+  assert.equal(chipColor('Bond'), 'green');
   assert.equal(chipColor('Custom label'), chipColor('custom label'));
 });
 

@@ -5,9 +5,12 @@ import { IconChevronDown, IconChevronRight, IconRefresh } from '@tabler/icons-re
 import type { Account, Holding, Instrument } from '../../../api';
 import { SectionHeader } from '../../../components/SectionHeader';
 import { useQueryParam } from '../../../hooks/useQueryParam';
-import { money, relativeDate } from '../../../utils/format';
+import { money, relativeDate, label, signedMoney } from '../../../utils/format';
 import { shareLabel, sourceURL } from './geoRadar';
-import { RadarView } from './RadarView';
+import { AssetMix } from './AssetMix';
+import { GeoExposure } from './GeoExposure';
+import { Chip, chipColor } from '../../../components/Chip';
+import './analysis.css';
 import { coverageReason, exposure, positions, reportDate, type Dimension } from './analysis';
 import { ExposureBar, fundColor } from './ExposureBar';
 import { CoverageNote, ExposureCoverage } from './ExposureCoverage';
@@ -18,22 +21,23 @@ import { ProfileRefresh } from './ProfileRefresh';
 import { profileQueue } from './refresh';
 import { SecurityBreakdown } from './SecurityBreakdown';
 
-export default function PortfolioAnalysis({ accounts, holdings, allAccounts, allHoldings, instruments, canRefresh, reload, onOpenDetail }: {
+export default function PortfolioAnalysis({ accounts, holdings, allAccounts, allHoldings, instruments, canRefresh, reload, onOpenDetail, onClearScope, onFocusAccount, onFocusCurrency }: {
   accounts: Account[];
   holdings: Holding[];
   allAccounts: Account[];
   allHoldings: Holding[];
   instruments: Instrument[];
   canRefresh: boolean;
+  onClearScope?: () => void;
+  onFocusAccount: (id: number) => void;
+  onFocusCurrency: (code: string) => void;
   reload: ReloadPortfolio;
   onOpenDetail: (isin: string) => void;
 }) {
-  const [selected, setSelected] = useState('');
   const [selectedDimension, setDimension] = useState<Dimension>();
   const [mode, setMode] = useState('Total');
   const [highlight, setHighlight] = useState<number>();
   const [scenario, setScenario] = useState('Now');
-  const [radar, setRadar] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useQueryParam('isin');
   const isin = /^[A-Z]{2}[A-Z0-9]{9}\d$/i.test(query) ? query.toUpperCase() : '';
@@ -51,12 +55,18 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
   const queue = profileQueue(allHoldings, owned, profiles ?? []);
   const refreshDisabled = batchBusy || !!refreshingISIN || (!profiles && !error);
 
-  const held = new Set(holdings.map(h => h.account_id));
-  const currencies = [...new Set(accounts.filter(a => !a.archived && (held.has(a.id) || a.pac_amount_minor)).map(a => a.currency))].sort();
-  const currency = currencies.includes(selected) ? selected : currencies[0] ?? '';
+  const currencies = [...new Set(accounts.map(a => a.currency))].sort();
+  const byAccount = new Map(accounts.map(a => [a.id, a.currency]));
+  const balances = new Map<string, number>();
+  for (const h of holdings) {
+    const code = byAccount.get(h.account_id);
+    if (code) balances.set(code, (balances.get(code) ?? 0) + h.value_minor);
+  }
+  const firstInvested = currencies.find(code => balances.has(code));
+  const currency = firstInvested ?? currencies[0] ?? '';
   const format = (amount: number) => money(Math.round(amount), currency);
   const portfolio = positions(accounts, holdings, currency, profiles ?? []);
-  const { funds, monthly, remaining, now, pac } = portfolio;
+  const { funds, monthly, now, pac } = portfolio;
   const projected = !!pac && scenario === 'After next PAC';
   const securities = exposure(funds, 'holdings', projected, true);
   const dimension = selectedDimension ?? (isin || securities.rows.length || !funds.some(f => f.countries.size) ? 'holdings' : 'countries');
@@ -66,7 +76,9 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
   const highlighted = split ? funds.find(f => f.id === highlight) : undefined;
   const bar = { total, dimension, format, funds, highlighted, onHighlight: split ? setHighlight : undefined };
   const share = (amount: number) => shareLabel(100 * amount / total);
-  const largest = Math.max(0, ...funds.map(f => f.now + (projected ? f.pac : 0)));
+  const scopeName = accounts.length === 1 ? accounts[0].name : onClearScope
+    ? accounts.length + ' selected accounts' : 'All active accounts';
+  const scopeKey = accounts.map(a => a.id).join(',') + '/' + currency;
   const traced = dimension === 'holdings' ? isin : '';
   const preview = rows.filter((r, i) => i < 8 || r.key === traced);
   const breakdown = traced && <SecurityBreakdown portfolio={portfolio} currency={currency} isin={traced} />;
@@ -78,51 +90,36 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
   }, [profiles, error, traced]);
 
   return (
-    <Stack gap="md" style={{ fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>
-      <SectionHeader title="Portfolio Analysis" subtitle="Selected accounts, grouped by ISIN and shown one currency at a time."
+    <Stack gap="md" className="portfolio-analysis">
+      <SectionHeader title="Portfolio Analysis" subtitle={scopeName + (currency ? ' · ' + currency : '')}
         actions={<>
-          {currencies.length > 1 && <SegmentedControl aria-label="Account currency" size="xs" data={currencies}
-            value={currency} onChange={value => { setSelected(value); setScenario('Now'); }} />}
-          <Button size="xs" variant="light" aria-expanded={radar} onClick={() => setRadar(!radar)}>Geo &amp; FX Radar</Button>
+          {onClearScope && <Button variant="subtle" size="xs" onClick={onClearScope}>Full portfolio</Button>}
+          {pac > 0 && <SegmentedControl size="xs" aria-label="PAC scenario" data={['Now', 'After next PAC']} value={scenario} onChange={setScenario} />}
         </>} />
-      {canRefresh && queue.length > 0 && <ProfileRefresh queue={queue}
-        disabled={refreshDisabled} onBusyChange={setBatchBusy} onRefreshed={onRefreshed} />}
-      {radar && <Card withBorder radius="md" className="section-card">
-        <Title order={3} mb="sm">Geo &amp; FX Radar · All accounts in EUR</Title>
-        <Text size="xs" c="dimmed" mb="sm">Current values only. The currency and PAC controls below do not affect this report.</Text>
-        <RadarView key={revision} accounts={allAccounts} />
-      </Card>}
-      {!funds.length ? <Text c="dimmed">No positions in {currency || 'active accounts'}. Add a position in Holdings &amp; PAC to see its exposure.</Text> : <>
-        <Card withBorder radius="md" className="section-card">
-          <Group justify="space-between">
-            <Text size="sm" fw={600}>{currency} · Cash excluded</Text>
-            {pac > 0 && <SegmentedControl size="xs" aria-label="PAC scenario" data={['Now', 'After next PAC']} value={scenario} onChange={setScenario} />}
-          </Group>
-          <SimpleGrid cols={{base: 2, sm: 4}} my="sm">
-            {[
-              [projected ? 'Projected value' : 'Market value', format(total)],
-              ['Largest position', share(largest)],
-              ['Assigned PAC', monthly ? format(pac) : '—'],
-              ['Positions', String(funds.length)],
-            ].map(([label, value]) => <Box key={label}>
-              <Text c="dimmed" size="xs">{label}</Text>
-              <Text size="xl" fw={700}>{value}</Text>
-            </Box>)}
-          </SimpleGrid>
-          <Text size="xs" c="dimmed">
-            {monthly ? <>{pac > 0 && 'The preview adds assigned monthly contributions at unchanged prices. '} {remaining > 0 && `${format(remaining)} unassigned.`}</>
-              : 'Preview unavailable. Check for non-monthly schedules or allocations over 100%.'}
-          </Text>
-          <ExposureCoverage dimension={dimension} total={total} unknown={profiles ? unknown : undefined} format={format}
-            onChange={value => { setDimension(value); setExpanded(false); setQuery(''); }} />
-          {comparison && <RefreshChanges before={comparison} funds={funds} dimension={dimension} projected={projected}
-            format={format} onDismiss={dismiss} />}
-        </Card>
+      {currencies.length > 1 && <Group className="analysis-currencies" gap="xs" role="group" aria-label="Account currency">
+        <Text size="xs" c="dimmed">Current value by currency</Text>
+        {currencies.map(code => <Button key={code} size="compact-sm"
+          variant={currency === code ? 'light' : 'default'} onClick={() => onFocusCurrency(code)}>
+          {code} · {money(balances.get(code) ?? 0, code)}
+        </Button>)}
+      </Group>}
+      {!accounts.length ? <Text c="dimmed">No active accounts match these filters.</Text> : (
+        <div className="analysis-overview">
+          <AssetMix portfolio={portfolio} projected={projected} currency={currency} onFocusAccount={onFocusAccount} />
+          <GeoExposure key={scopeKey} revision={revision} accounts={accounts} currency={currency} projected={projected} />
+        </div>
+      )}
+      {!!accounts.length && !funds.length && <Text c="dimmed">No positions in {currency}. Add a position in Holdings &amp; PAC to see its exposure.</Text>}
+      {!!funds.length && <>
         {error && <LoadError warning title="Could not load fund breakdowns" message={error} retry={retry} />}
-        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md" style={{ alignItems: 'start' }}>
+        <SimpleGrid className="analysis-detail" cols={{ base: 1, md: 2 }} spacing="md" style={{ alignItems: 'start' }}>
           <Card withBorder radius="md" className="section-card">
-            <Title order={3}>Allocation</Title>
-            <Text size="xs" c="dimmed" mt={4}>Refresh can retrieve a missing ETF profile. If the fund reports only its largest holdings, the rest stays unknown.</Text>
+            <Group justify="space-between" gap="xs">
+              <Title className="section-card-title" order={3}>Positions</Title>
+              {canRefresh && queue.length > 0 && <ProfileRefresh queue={queue}
+                disabled={refreshDisabled} onBusyChange={setBatchBusy} onRefreshed={onRefreshed} />}
+            </Group>
+            <Text size="xs" c="dimmed" mt={4}>Grouped by ISIN · {currency} investments only</Text>
             <Stack gap="md" mt="md">
               {funds.map((f, index) => {
                 const value = f.now + (projected ? f.pac : 0);
@@ -136,20 +133,23 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
                   : !f.profile?.[dimension].length ? ''
                   : date ? `Reported ${date} · ${relativeDate(date)}` : 'Report date unknown';
                 const details = [status, refreshed ? 'Fetched ' + refreshed.slice(0, 10) : !f.stock && f.profile && 'Fetch date unknown',
-                  monthly && f.pac > 0 && '+' + format(f.pac) + ' PAC'].filter(Boolean).join(' · ');
-                return <Box key={f.id}>
+                  monthly && f.pac > 0 && signedMoney(f.pac, currency) + ' PAC'].filter(Boolean).join(' · ');
+                return <Box className="position-row" key={f.id}>
                   <Group gap={6} align="start" wrap="nowrap">
                     <Text size="xs" c="dimmed" mt={2}>#{index + 1}</Text>
                     <Box flex={1}>
                       <Anchor component="button" ta="left" size="sm" fw={600} onClick={() => onOpenDetail(f.isin)}>{f.name}</Anchor>
-                      <Text size="xs" c="dimmed">{f.isin} · {f.accounts.map(a => a.name).join(', ')}</Text>
+                      <Group gap={5} mt={3}>
+                        <Chip size="xs">{label(f.assetClass)}</Chip>
+                        <Text size="xs" c="dimmed">{f.isin} · {f.accounts.map(a => a.name).join(', ')}</Text>
+                      </Group>
                     </Box>
                     <Box ta="right">
                       <Text size="sm" fw={650}>{format(value)}</Text>
                       <Text size="xs">{projected && now > 0 && `${shareLabel(100 * f.now / now)} → `}{share(value)}</Text>
                     </Box>
                   </Group>
-                  <Progress color={split ? fundColor(index) : undefined} value={total ? value * 100 / total : 0} size={5} my={6} aria-label={f.name} />
+                  <Progress color={split ? fundColor(index) : chipColor(label(f.assetClass)) + '.5'} value={total ? value * 100 / total : 0} size={5} my={6} aria-label={f.name} />
                   <Group justify="space-between" gap="xs" wrap="nowrap">
                     <Box flex={1}>
                       {profiles && gap && <CoverageNote bps={gap.bps} amount={format(gap.value)}
@@ -170,10 +170,14 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
           </Card>
           <Card withBorder radius="md" className="section-card">
             <Group justify="space-between" gap="xs">
-              <Title order={3}>Exposure</Title>
+              <Title className="section-card-title" order={3}>Published exposure</Title>
               <SegmentedControl size="xs" aria-label="Exposure display" data={['Total', 'By fund']} value={mode}
                 onChange={value => { setMode(value); setHighlight(undefined); }} />
             </Group>
+            <ExposureCoverage dimension={dimension} total={total} unknown={profiles ? unknown : undefined} format={format}
+              onChange={value => { setDimension(value); setExpanded(false); setQuery(''); }} />
+            {comparison && <RefreshChanges before={comparison} funds={funds} dimension={dimension} projected={projected}
+              format={format} onDismiss={dismiss} />}
             <Text size="xs" c="dimmed" mt="sm">
               {dimension === 'holdings' ? 'Select a security to see direct holdings and fund contributions matched by ISIN. Unreported holdings stay unknown.'
                 : 'Published weights only. Unspecified and “Other” weights stay unknown.'} Row totals use all selected {currency} investments.
@@ -195,7 +199,7 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
                 </Group>
                 <ExposureBar {...bar} name="Unknown" value={unknown} sources={unknownSources} />
               </Box>}
-              {!error && !rows.length && !traced && total > 0 && <Text mt="sm" c="dimmed" size="sm">No identified weights. See Allocation for each position’s coverage.</Text>}
+              {!error && !rows.length && !traced && total > 0 && <Text mt="sm" c="dimmed" size="sm">No identified weights. See Positions for coverage by fund.</Text>}
               <Stack gap="sm" mt="sm">
                 {traced && !preview.some(r => r.key === traced) && <Box ref={target} style={{ scrollMarginTop: 80 }}>
                   <Group justify="space-between" mb={4}>

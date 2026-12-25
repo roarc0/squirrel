@@ -78,6 +78,7 @@ export function positions(accounts: Account[], holdings: Holding[], currency: st
     const securities: Weights = stock ? new Map() : weights(profile, 'holdings');
     if (stock && isinPattern.test(isin)) securities.set(isin, { name, bps: 10000 });
     return { ...row, name, isin, id: h.instrument_id, stock, profile, holdings: securities,
+      assetClass: h.asset_class || (stock ? 'equity' : 'other'),
       countries: weights(profile, 'countries'), sectors: weights(profile, 'sectors') };
   }).sort((a, b) => b.now - a.now || b.pac - a.pac || a.id - b.id);
   const now = funds.reduce((sum, f) => sum + f.now, 0);

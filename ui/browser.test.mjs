@@ -617,12 +617,12 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await coverage.getByText('Identified · 24.7%', {exact:true}).waitFor();
   await coverage.getByText('Securities',{exact:true}).click();
   await coverage.getByText('Identified · 16.2%', {exact:true}).waitFor();
-  assert.equal(radarLoads, 0);
-  await page.getByRole('button', {name:'Geo & FX Radar'}).click();
-  await page.getByText('Currency estimates').waitFor();
-  await page.getByText('Include cash', {exact:true}).click();
-  await page.getByText('Currency estimates').waitFor();
-  assert.equal(radarLoads, 2);
+  const geo = page.getByRole('region',{name:'Geography and currencies'});
+  await geo.getByText('USD',{exact:true}).waitFor();
+  const previousLoads = radarLoads;
+  await geo.getByLabel('Include cash').check();
+  await geo.getByText('EUR',{exact:true}).waitFor();
+  assert.equal(radarLoads, previousLoads + 1);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   assert.deepEqual(errors, []);
 });
@@ -2742,5 +2742,85 @@ test('Agent requests chat history on demand and keeps failed deletions recoverab
   await remove.click();
   await history.getByText('No saved conversations yet').waitFor();
   assert.equal(new URL(page.url()).searchParams.has('session'),false);
+  assert.deepEqual(errors,[]);
+});
+
+test('Portfolio structure, geography and FX follow accounts and PAC without mixing currencies', async t => {
+  const {page, origin, errors} = await portfolioOnPhone(t);
+  await page.route('**/v1.ProfileService/GetProfile',route=>route.fulfill({json:{profile:{theme:'dark:ocean'}}}));
+  const ids = ['IE00BK5BQT80','IE00B4L5Y983','IE00BKM4GZ66','IE00B3XXRP09'];
+  const position = (i, name, value, pac = 0) => ({
+    instrument_isin:ids[i-1], instrument_name:name, instrument_type:'etf',
+    value_minor:value, invested_minor:value, pac_frequency:'monthly',is_pac:!!pac,pac_bps:pac,
+  });
+  const seed = {app:'squirrel',version:1,snapshots:[],accounts:[
+    {name:'North Broker',account_type:'broker',currency:'EUR',balance_minor:25000,pac_amount_minor:50000,holdings:[
+      position(1,'World equities',3600000,6000),position(2,'Global bonds',1200000,4000),position(3,'Physical gold',480000),position(4,'Small cap',0)]},
+    {name:'South Broker',account_type:'broker',currency:'EUR',holdings:[position(1,'World equities',720000)]},
+    {name:'USD Broker',account_type:'broker',currency:'USD',holdings:[position(1,'World equities',20000)]},
+  ]};
+  const restore = await page.request.post(origin+'/v1.SystemService/RestoreBackup',
+    {data:{backupData:Buffer.from(JSON.stringify(seed)).toString('base64')}});
+  assert.ok(restore.ok(), await restore.text());
+  await page.route('**/v1.HoldingService/ListHoldings',async route=>{
+    const response = await route.fetch();
+    const json = await response.json();
+    for (const row of json.holdings) row.assetClass = ['equity','bond','commodity','equity'][ids.indexOf(row.instrumentIsin)];
+    await route.fulfill({response,json});
+  });
+  const calls = [];
+  await page.route('**/v1.SummaryService/GetGeoRadar',async route => {
+    const body = route.request().postDataJSON();
+    calls.push(body);
+    if (body.accountIds?.length === 3) return route.fulfill({status:503,json:{code:'unavailable',message:'Rate unavailable'}});
+    return route.continue();
+  });
+  await page.setViewportSize({width:1366,height:900});
+  await page.goto(origin+'/investments/analysis');
+  const mix = page.getByRole('region',{name:'Asset allocation'});
+  const geo = page.getByRole('region',{name:'Geography and currencies'});
+  await mix.getByText('€60,000.00',{exact:true}).waitFor();
+  await geo.getByText('€60,000.00',{exact:true}).first().waitFor();
+  assert.equal(calls.at(-1).accountIds.length,2);
+  assert.equal(calls.at(-1).valuationCurrency,'EUR');
+  for (const name of ['Equity','Bond','Commodity']) await mix.getByText(name,{exact:true}).waitFor();
+  const colors = await mix.locator('svg circle:not(:first-child)').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).stroke));
+  assert.equal(new Set(colors).size, 3, 'all classes must stay distinct with a blue accent');
+  await mix.getByRole('button',{name:'Focus South Broker'}).press('Enter');
+  await geo.getByText('€7,200.00',{exact:true}).first().waitFor();
+  assert.ok(new URL(page.url()).searchParams.has('accounts'));
+  await page.getByRole('button',{name:'Full portfolio',exact:true}).click();
+  await geo.getByText('€60,000.00',{exact:true}).first().waitFor();
+  const filter = page.getByRole('combobox',{name:'Filter by account',exact:true});
+  await filter.fill('North');
+  await page.getByRole('option',{name:'North Broker'}).click();
+  await page.keyboard.press('Escape');
+  await mix.getByText('€52,800.00',{exact:true}).waitFor();
+  await geo.getByText('€52,800.00',{exact:true}).first().waitFor();
+  assert.equal(calls.at(-1).accountIds.length,1);
+  await page.getByText('Small cap',{exact:true}).first().waitFor();
+  await page.getByText('After next PAC',{exact:true}).click();
+  await mix.getByText('€53,300.00',{exact:true}).waitFor();
+  await geo.getByText('€53,300.00',{exact:true}).first().waitFor();
+  assert.equal(calls.at(-1).afterPac,true);
+  await page.keyboard.press('Control+h');
+  for (const area of [mix,geo]) assert.doesNotMatch(await area.innerText(), /[$€]/);
+  await page.keyboard.press('Control+h');
+  await page.getByRole('button',{name:'Full portfolio',exact:true}).click();
+  await page.getByText('Now',{exact:true}).click();
+  await geo.getByText('€60,000.00',{exact:true}).first().waitFor();
+  await geo.getByLabel('Combine currencies in EUR').check();
+  await geo.getByText('Rate unavailable').waitFor();
+  assert.equal(calls.at(-1).accountIds.length,3);
+  await page.getByRole('button',{name:/USD · \$200/}).click();
+  assert.equal(await page.getByLabel('Filter by currency').inputValue(), 'USD');
+  await geo.getByText('$200.00',{exact:true}).first().waitFor();
+  assert.equal(calls.at(-1).valuationCurrency,'USD');
+  assert.equal(calls.at(-1).accountIds.length,1);
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+  await page.getByLabel('Filter by currency').selectOption('EUR');
+  await geo.getByText('€60,000.00',{exact:true}).first().waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
   assert.deepEqual(errors,[]);
 });

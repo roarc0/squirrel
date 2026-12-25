@@ -1,0 +1,57 @@
+.portfolio-analysis {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.analysis-overview {
+  display: grid;
+  gap: var(--mantine-spacing-md);
+  grid-template-columns: minmax(0, 1fr);
+}
+.analysis-overview > *, .analysis-detail > * { min-width: 0; }
+.mix-card { container-type: inline-size; }
+.mix-value { font-size: clamp(1.6rem, 3vw, 2rem); letter-spacing: -.035em; line-height: 1.25; }
+.mix-body {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 1rem;
+  margin-block: 12px;
+}
+.mix-footer, .geo-footer, .position-row + .position-row {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.geo-footer { margin-top: auto; }
+.geo-footer summary { cursor: pointer; color: var(--secondary); font-size: .75rem; }
+.exposure-columns { display: grid; gap: 1rem; margin-block: 12px; }
+@container (min-width: 49rem) {
+  .analysis-overview { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); }
+}
+@container (min-width: 31rem) {
+  .exposure-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4rem; }
+}
+@container (max-width: 24rem) {
+  .mix-body { gap: 10px; }
+  .mix-body .asset-ring { --rp-size: 120px !important; --rp-label-offset: 20px !important; }
+  .mix-body .mix-count { font-size: 10px; }
+  .mix-body .mix-line {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 1px 5px;
+  }
+  .mix-line > :nth-child(3) { grid-row: 2; grid-column: 2 / -1; }
+  .analysis-currencies > :first-child { width: 100%; }
+}
+
+.mix-account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  border-radius: 6px;
+  padding-inline: 5px;
+  color: var(--ink);
+}
+.mix-account:hover, .mix-account:focus-visible { background: var(--quiet); }
+.mix-account > :first-child, .mix-account svg { color: var(--accent-ink); }

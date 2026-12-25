@@ -1,6 +1,6 @@
 const knownColors: Record<string, string> = {
-  cash: 'teal', equity: 'blue', bond: 'indigo', mixed: 'violet', other: 'gray',
-  commodity: 'yellow', monetary: 'teal', 'real estate': 'pink', crypto: 'orange',
+  cash: 'teal', equity: 'blue', bond: 'green', mixed: 'violet', other: 'gray',
+  commodity: 'yellow', monetary: 'cyan', 'real estate': 'pink', crypto: 'orange',
   etp: 'grape', 'non-ucits etp': 'grape', etf: 'gray', 'ucits etf': 'gray', 'non-ucits etf': 'gray', etc: 'yellow', 'non-ucits etc': 'yellow', etn: 'orange', 'non-ucits etn': 'orange',
   fund: 'grape', stock: 'blue', bank: 'cyan', broker: 'violet',
   acc: 'violet', accumulating: 'violet', dist: 'orange', distributing: 'orange',

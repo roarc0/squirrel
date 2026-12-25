@@ -26,6 +26,7 @@ export default function InvestmentWorkspace({
   const [ids, setIDs] = useQueryParamArray('accounts');
   const [currency, setCurrency] = useQueryParam('currency');
   const scope = useMemo(() => investmentScope(accounts, holdings, ids, currency), [accounts, holdings, ids, currency]);
+  const clearScope = () => { setIDs([]); setCurrency(''); };
   const shared = { accounts: scope.accounts, holdings: scope.holdings, instruments: props.instruments, reload: props.reload };
 
   return <>
@@ -48,10 +49,11 @@ export default function InvestmentWorkspace({
     </div>
     <Suspense fallback={<AppSkeleton />}>
     {subtab === 'analysis' ? <PortfolioAnalysis {...shared} canRefresh={canRefresh} onOpenDetail={props.onOpenDetail}
-      allAccounts={scope.allAccounts} allHoldings={scope.allHoldings} /> :
+      onFocusAccount={id => setIDs([String(id)])} onFocusCurrency={setCurrency}
+      allAccounts={scope.allAccounts} allHoldings={scope.allHoldings} onClearScope={scope.scoped ? clearScope : undefined} /> :
       subtab === 'performance' ? <PerformanceView snapshots={props.snapshots} accounts={scope.accounts} holdings={scope.holdings} instruments={props.instruments} /> :
       subtab === 'targets' ? <TargetsView accounts={scope.accounts} holdings={scope.holdings} reload={props.reload} /> :
-      <InvestmentsView {...props} scope={scope} onClearScope={() => { setIDs([]); setCurrency(''); }} />}
+      <InvestmentsView {...props} scope={scope} onClearScope={clearScope} />}
     </Suspense>
   </>;
 }
