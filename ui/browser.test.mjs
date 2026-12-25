@@ -2359,7 +2359,8 @@ test('review drafts survive a refresh and undo restores amounts and the daily sn
 
 test('clustered snapshot dates stay readable on phone and desktop',async t=>{
   const {page,origin,open,errors} = await portfolioOnPhone(t,true);
-  const seed = {app:'squirrel',version:1,snapshots:[],accounts:[{name:'Bank',account_type:'bank',currency:'EUR',balance_minor:80000}]};
+  const seed = {app:'squirrel',version:1,snapshots:[],accounts:[{name:'Bank',account_type:'broker',currency:'EUR',balance_minor:80000,
+    holdings:[{instrument_isin:'IE00BK5BQT80',instrument_name:'River',instrument_type:'etf',value_minor:0,invested_minor:0,pac_frequency:'monthly'}]}]};
   const reply=await page.request.post(origin+'/v1.SystemService/RestoreBackup',{data:{backupData:Buffer.from(JSON.stringify(seed)).toString('base64')}});
   assert.ok(reply.ok());
   const dates=['2025-08-25','2025-08-26','2025-08-27','2025-09-07','2025-09-19','2025-10-12'];
@@ -2378,8 +2379,48 @@ test('clustered snapshot dates stay readable on phone and desktop',async t=>{
     for(let i=1;i<boxes.length;i++) assert.ok(boxes[i].left>=boxes[i-1].right+4,'date labels overlap');
   };
   await checkTicks();
+  await chart.tap({position:{x:76,y:80}});
+  await page.getByRole('tooltip').getByText('€110.00',{exact:true}).waitFor();
+  await chart.press('Escape');
   await page.setViewportSize({width:1366,height:820});
   await page.waitForFunction(()=>document.querySelector('.wealth-chart')?.viewBox.baseVal.width>500);
   await checkTicks();
+  const box = await chart.boundingBox();
+  await page.mouse.move(box.x+74+(box.width-94)*13/48,box.y+80);
+  await page.mouse.down();
+  await page.mouse.move(box.x+box.width-21,box.y+80,{steps:10});
+  await page.mouse.up();
+  const from = page.getByLabel('From',{exact:true});
+  const to = page.getByLabel('To',{exact:true});
+  assert.equal(await from.inputValue(),dates[3]);
+  assert.equal(await to.inputValue(),dates[5]);
+  const compare = page.getByRole('button',{name:/Compare snapshots/});
+  assert.match(await compare.innerText(),/\+€12\.00/);
+  const panel = compare.locator('..');
+  await panel.getByText('River',{exact:true}).waitFor();
+  await panel.getByText('+€2.00',{exact:true}).waitFor();
+  await panel.getByText('+€10.00',{exact:true}).first().waitFor();
+  await page.keyboard.press('Control+h');
+  await compare.getByText(/••••••/).waitFor();
+  assert.doesNotMatch(await panel.innerText(),/€/);
+  await page.keyboard.press('Control+h');
+  await from.selectOption(dates[2]);
+  await page.getByText(dates[2]+' → '+dates[5],{exact:true}).waitFor();
+  await chart.press('Escape');
+  await from.waitFor({state:'hidden'});
+  const allocation = page.getByRole('heading',{name:'Asset allocation'}).locator('..');
+  await allocation.getByTitle('Cash',{exact:true}).click();
+  await allocation.getByText('Bank',{exact:true}).waitFor();
+  await allocation.getByRole('button',{name:/Explore (?!Cash)/}).click();
+  await allocation.getByText('River · Bank',{exact:true}).waitFor();
+  await page.goto(origin+'/investments');
+  await compare.click();
+  assert.equal(await from.inputValue(),dates[4]);
+  await from.selectOption(dates[1]);
+  await to.selectOption(dates[3]);
+  await page.getByText(dates[1]+' → '+dates[3],{exact:true}).waitFor();
+  assert.match(await compare.innerText(),/\+€10\.00/);
+  await page.getByRole('button',{name:'Reset zoom'}).click();
+  await from.waitFor({state:'hidden'});
   assert.deepEqual(errors,[]);
 });

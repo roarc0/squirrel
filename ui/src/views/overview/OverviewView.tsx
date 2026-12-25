@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActionIcon, Badge, Box, Button, Card, Group, NativeSelect, SimpleGrid, Stack, Text } from '@mantine/core';
+import { Accordion, ActionIcon, Badge, Box, Button, Card, Group, NativeSelect, SimpleGrid, Stack, Text } from '@mantine/core';
 import { IconAlertTriangle, IconChartPie, IconPencil } from '@tabler/icons-react';
 import type { Account, CurrencySummary, Holding, Snapshot, Summary } from '../../api';
 import { Empty } from '../../components/Empty';
@@ -89,7 +89,7 @@ export function OverviewView({ data, reload, onSwitchTab, onUpdateValues, active
           {current && <>
             <FreshnessCard accounts={accounts} holdings={holdings} currency={currency} onReview={onUpdateValues} />
             <SimpleGrid cols={{ base: 1, sm: 2, lg: base ? 3 : 2 }} spacing="md">
-              <Allocation item={current} holdings={positions} />
+              <Allocation key={currency} item={current} holdings={positions} accounts={active.filter(a => a.currency === currency)} />
               <CashIncome item={current} />
               {base && <EmergencyReserve cashMinor={current.balance_minor} summary={summary} />}
             </SimpleGrid>
@@ -145,30 +145,50 @@ function CurrentWealth({ item, accountCount, holdings, latest }: {
   );
 }
 
-function Allocation({ item, holdings }: { item: CurrencySummary; holdings: Holding[] }) {
+function Allocation({ item, holdings, accounts }: { item: CurrencySummary; holdings: Holding[]; accounts: Account[] }) {
+  const [selected, setSelected] = useState<string | null>(null);
   const slices = [
-    { name: 'Cash', key: 'balance', value: item.balance_minor, count: 0 },
+    { name: 'Cash', key: 'balance', value: item.balance_minor,
+      entries: accounts.map(a => ({ id: a.id, name: a.name, value: a.balance_minor })) },
     ...(item.allocations ?? []).map(a => ({
       name: label(a.asset_class), key: a.asset_class, value: a.value_minor,
-      count: holdings.filter(h => (h.asset_class || 'other') === a.asset_class).length,
+      entries: holdings.filter(h => (h.asset_class || 'other') === a.asset_class).map(h => ({
+        id: h.id, name: [h.instrument_name || h.instrument_isin, h.account_name].filter(Boolean).join(' · '), value: h.value_minor,
+      })),
     })),
   ];
   return (
     <Card withBorder className="section-card" radius="md">
       <h2 className="section-card-title">Asset allocation</h2>
-      <Group gap={0} wrap="nowrap" my="sm" h={10} style={{ borderRadius: 10, overflow: 'hidden' }} aria-hidden>
-        {item.total_minor > 0 && slices.map(s => (
-          <Box key={s.key} h="100%" bg={chipColor(s.name) + '.5'} w={`${100 * s.value / item.total_minor}%`} />
+      <Group gap={0} wrap="nowrap" my="sm" h={12} style={{ borderRadius: 10, overflow: 'hidden' }} aria-hidden>
+        {item.total_minor > 0 && slices.filter(s => s.value > 0).map(s => (
+          <Box key={s.key} h="100%" bg={chipColor(s.name) + '.5'} flex={s.value} title={s.name}
+            style={{ cursor: 'pointer', opacity: selected && selected !== s.key ? 0.35 : 1 }}
+            onClick={() => setSelected(selected === s.key ? null : s.key)} />
         ))}
       </Group>
-      {slices.map(s => (
-        <Group key={s.key} gap={6} py={3}>
-          <Box bg={chipColor(s.name) + '.5'} w={8} h={8} style={{ borderRadius: '50%' }} />
-          <Text size="sm" flex={1}>{s.name}{s.count > 0 && <Text span size="xs" c="dimmed"> · {s.count} {s.count === 1 ? 'position' : 'positions'}</Text>}</Text>
-          <Text size="sm" fw={600}>{money(s.value, item.currency)}</Text>
-          <Text size="xs" c="dimmed" ta="right" w={52}>{item.total_minor ? (100 * s.value / item.total_minor).toFixed(1) + '%' : '—'}</Text>
-        </Group>
-      ))}
+      <Accordion value={selected} onChange={setSelected} chevronSize={14} styles={{ label: { paddingBlock: 8 } }}>
+        {slices.map(s => (
+          <Accordion.Item key={s.key} value={s.key}>
+            <Accordion.Control px={0} aria-label={`Explore ${s.name} allocation`}>
+              <Group gap={6} wrap="nowrap" pr={4}>
+                <Box bg={chipColor(s.name) + '.5'} w={8} h={8} style={{ borderRadius: '50%' }} />
+                <Text size="sm" flex={1}>{s.name} <Text span size="xs" c="dimmed">· {s.entries.length}</Text></Text>
+                <Text size="sm" fw={600}>{money(s.value, item.currency)}</Text>
+                <Text size="xs" c="dimmed" ta="right" w={48}>{item.total_minor ? (100 * s.value / item.total_minor).toFixed(1) + '%' : '—'}</Text>
+              </Group>
+            </Accordion.Control>
+            <Accordion.Panel>
+              {s.entries.map(entry => (
+                <Group key={entry.id} gap={6} py={3} wrap="nowrap">
+                  <Text size="xs" flex={1} style={{ overflowWrap: 'anywhere' }}>{entry.name}</Text>
+                  <Text size="xs" fw={600}>{money(entry.value, item.currency)}</Text>
+                </Group>
+              ))}
+            </Accordion.Panel>
+          </Accordion.Item>
+        ))}
+      </Accordion>
     </Card>
   );
 }

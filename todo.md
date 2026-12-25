@@ -19,6 +19,8 @@ See the [product brainstorm](docs/brainstorms/squirrel-next.md) for priorities a
 
 ## Next investment workflow
 
+- [x] Connect Overview and Investments chart selections to snapshot comparisons and open current balances from allocation segments. Cover closely spaced date labels, keyboard, touch and masked balances in the [browser suite](ui/browser.test.mjs).
+
 - [x] [Resume reviews and undo recent saves](README.md#review-drafts-and-undo) with separate users, stale-state checks, snapshot recovery and atomic rollback. Migration 19 adds a journal and was rehearsed on both database layouts.
 
 - [x] Add currency-specific portfolio freshness and field-specific reviews for cash, market values and cost basis.

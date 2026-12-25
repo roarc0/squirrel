@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Snapshot } from '../../api';
-import { allocationHistory, historyPoint, positionChanges, positionHistory } from './history.ts';
+import { historyPoint, positionChanges } from '../../utils/snapshot.ts';
+import { allocationHistory, positionHistory } from './history.ts';
 
 const first: Snapshot = {
   id: 1, currency: 'EUR', observed_on: '2026-01-01', cash_minor: 900, total_minor: 1000,

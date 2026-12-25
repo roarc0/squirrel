@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Box, Button, Card, Group, NativeSelect, SegmentedControl, Text } from '@mantine/core';
-import { LineChart } from './LineChart';
+import { LineChart, type ChartZoom } from './LineChart';
+import { SnapshotComparison } from './SnapshotComparison';
 import type { Snapshot } from '../api';
 import { compactMoney, currencySymbol, money } from '../utils/format';
 import { filterChartRange, type ChartRange } from '../utils/visual';
@@ -82,6 +83,7 @@ export function SnapshotChart({
           rows={shown}
           relative={relative}
           emphasizeTotal
+          compare="wealth"
           lines={(Object.keys(metrics) as (keyof typeof metrics)[]).map((key) => ({
             ...metrics[key],
             values: shown.map((s) => (key === 'invested_minor' && s.missing_basis ? undefined : s[key])),
@@ -109,16 +111,21 @@ type PlotProps = {
   height?: number;
 };
 
-export function SnapshotPlot({ rows, ...plot }: PlotProps & { rows: Snapshot[] }) {
-  return (
-    <SeriesPlot
-      {...plot}
-      currency={rows[0].currency}
-      caption="Snapshot"
-      labels={rows.map((s) => s.observed_on)}
-      dates={rows.map((s) => Date.parse(s.observed_on))}
-    />
-  );
+export function SnapshotPlot({ rows, compare, isin, ...plot }: PlotProps & {
+  rows: Snapshot[]; compare?:'wealth'|'investments'; isin?:string;
+}) {
+  const chart = (zoomControl?:ChartZoom) => <SeriesPlot
+    {...plot}
+    zoomControl={zoomControl}
+    currency={rows[0].currency}
+    caption="Snapshot"
+    labels={rows.map(s => s.observed_on)}
+    dates={rows.map(s => Date.parse(s.observed_on))}
+  />;
+  if (!compare) return chart();
+  return <SnapshotComparison rows={rows} wealth={compare === 'wealth'} isin={isin}>
+    {chart}
+  </SnapshotComparison>;
 }
 
 export function SeriesPlot({
@@ -133,18 +140,20 @@ export function SeriesPlot({
   emphasizeTotal = false,
   height: fixedHeight,
   onInspect,
+  zoomControl,
   selected,
 }: PlotProps & {
   labels: string[];
   dates?: number[];
   currency: string;
   caption: string;
+  zoomControl?: ChartZoom;
   selected?: number;
   onInspect?: (index: number) => void;
 }) {
   const [hidden, setHidden] = useState<string[]>([]);
   const legend = lines.map((line) => {
-    const base = line.values[0];
+    const base = line.values[zoomControl?.range?.[0] ?? 0];
     const values = relative
       ? line.values.map((n) => (base && n !== undefined ? ((n - base) * 100) / base : undefined))
       : line.values;
@@ -174,6 +183,7 @@ export function SeriesPlot({
       floor={!relative}
       height={fixedHeight}
       max={percentage ? 100 : undefined}
+      zoomControl={zoomControl}
       onInspect={onInspect}
       selected={selected}
       format={(value) => (relative || percentage ? value.toFixed(1) + '%' : compactMoney(value, currency))}

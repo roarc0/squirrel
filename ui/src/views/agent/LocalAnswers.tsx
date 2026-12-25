@@ -4,7 +4,7 @@ import { IconCalendarStats, IconChartCircles, IconCoins, IconClock } from '@tabl
 import { summaryClient, type Account, type Holding, type Instrument, type Snapshot } from '../../api';
 import type { FundComposition } from '../../pb/v1/summary_pb.js';
 import { getHideBalancesState, localDateISO, minor, money, percent } from '../../utils/format';
-import { historyPoint } from '../investments/history';
+import { historyPoint } from '../../utils/snapshot';
 import { overlap, positions } from '../investments/analysis/analysis';
 import { shareLabel } from '../investments/analysis/geoRadar';
 import { latestChanges, mostOverlap, pacPreview, staleAmounts, staleProfiles } from './checks';

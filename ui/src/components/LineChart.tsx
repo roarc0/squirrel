@@ -12,7 +12,10 @@ export type PlotLine = {
   format?: (value: number, index: number) => string;
 };
 
+export type ChartZoom = { range?: [number,number]; change:(next?:[number,number]) => void };
+
 type Props = {
+  zoomControl?: ChartZoom;
   title: string;
   labels: string[];
   dates?: number[];
@@ -53,6 +56,7 @@ function Plot({
   max,
   shadeNegative,
   selected,
+  zoomControl,
   onInspect,
   interval,
   empty,
@@ -63,7 +67,9 @@ function Plot({
   const h = height ?? (w < 490 ? 190 : 252);
   const [hover, setHover] = useState<number>();
   const [drag, setDrag] = useState<{ index: number; x: number }>();
-  const [zoom, setZoom] = useState<[number, number]>();
+  const [localZoom, setLocalZoom] = useState<[number, number]>();
+  const zoom = zoomControl ? zoomControl.range : localZoom;
+  const setZoom = zoomControl?.change ?? setLocalZoom;
   const [start, end] = zoom ?? [0, labels.length - 1];
   const index = Math.max(start, Math.min(end, hover ?? selected ?? end));
   const local = index - start;
