@@ -267,8 +267,8 @@ export function Sidebar(props: SidebarProps) {
           px="xs"
           py={6}
           style={{
-            background: 'light-dark(#f8f9fa, #0d1117)',
-            border: '1px solid light-dark(rgba(0,0,0,0.05), #21262d)',
+            background: 'var(--canvas)',
+            border: '1px solid var(--line)',
             borderRadius: 8,
           }}
         >

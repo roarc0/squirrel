@@ -122,11 +122,11 @@ function MetricSection({ category, title, subtitle, metrics, observations }: { c
       ) : (
         <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
           {metrics.map(metric => (
-            <Card key={metric.code} withBorder radius="lg" p="lg">
-              <Stack gap="xs">
-                <Text fw={700}>{metric.label}</Text>
-                <Text fz="2rem" fw={800} lh={1}>{formatMetric(metric)}</Text>
-                <Text size="sm" c="dimmed">Observed {metric.observed_on}</Text>
+            <Card key={metric.code} withBorder className="metric" p="md">
+              <Stack gap={4}>
+                <Text size="sm" fw={650}>{metric.label}</Text>
+                <Text fz="1.6rem" fw={750} lh={1.2}>{formatMetric(metric)}</Text>
+                <Text size="xs" c="dimmed">Observed {metric.observed_on}</Text>
               </Stack>
             </Card>
           ))}
@@ -305,10 +305,10 @@ function EquityMarketCards({ metrics }: { metrics: MarketMetric[] }) {
       {metrics.map(metric => {
         const isUp = (metric.change_1y ?? 0) >= 0;
         return (
-          <Card key={metric.code} withBorder radius="lg" p="lg">
+          <Card key={metric.code} withBorder className="metric" p="md">
             <Stack gap="xs">
               <Group justify="space-between" align="flex-start">
-                <Text fw={700}>{metric.label}</Text>
+                <Text size="sm" fw={650}>{metric.label}</Text>
                 {metric.change_1y !== undefined && (
                   <Badge color={isUp ? 'teal' : 'red'} variant="light" leftSection={isUp ? <IconArrowUpRight size={12} /> : <IconArrowDownRight size={12} />}>
                     {metric.change_1y > 0 ? `+${metric.change_1y.toFixed(1)}%` : `${metric.change_1y.toFixed(1)}%`} 1Y
@@ -316,7 +316,7 @@ function EquityMarketCards({ metrics }: { metrics: MarketMetric[] }) {
                 )}
               </Group>
 
-              <Text fz="2rem" fw={800} lh={1}>{metric.value.toLocaleString(undefined, { maximumFractionDigits: 1 })}</Text>
+              <Text fz="1.6rem" fw={750} lh={1.2}>{metric.value.toLocaleString(undefined, { maximumFractionDigits: 1 })}</Text>
 
               {metric.distance_52w_high !== undefined && (
                 <Group justify="space-between" mt={4}>

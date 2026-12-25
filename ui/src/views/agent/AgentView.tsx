@@ -535,17 +535,12 @@ export function AgentView({
                 style={{
                   alignSelf: msg.role === 'user' ? 'flex-end' : 'flex-start',
                   maxWidth: '85%',
-                  backgroundColor:
-                    msg.role === 'user'
-                      ? 'light-dark(var(--mantine-color-teal-1), var(--mantine-color-teal-9))'
-                      : 'light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6))',
-                  border: msg.role === 'user'
-                    ? '1px solid light-dark(var(--mantine-color-teal-3), rgba(32,201,151,0.3))'
-                    : '1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-4))',
+                  backgroundColor: msg.role === 'user' ? 'var(--mantine-color-teal-light)' : undefined,
+                  borderColor: msg.role === 'user' ? 'color-mix(in srgb, var(--mantine-primary-color-5) 35%, var(--line))' : undefined,
                 }}
               >
                 <Group justify="space-between" mb="xs">
-                  <Text size="xs" fw={700} c={msg.role === 'user' ? 'teal.7' : 'dimmed'}>
+                  <Text size="xs" fw={700} c={msg.role === 'user' ? 'var(--accent-ink)' : 'dimmed'}>
                     {msg.role === 'user' ? 'You' : 'Agent'}
                   </Text>
                   <Text size="xs" c="dimmed">
@@ -576,7 +571,7 @@ export function AgentView({
                               /* optional */
                             }
                             return (
-                              <Paper key={idx} withBorder p="xs" radius="sm" style={{ backgroundColor: 'light-dark(var(--mantine-color-gray-1), rgba(0,0,0,0.2))' }}>
+                              <Paper key={idx} withBorder p="xs" radius="sm" bg="var(--quiet)">
                                 <Group justify="space-between" mb={4}>
                                   <Group gap="xs">
                                     <Code color="teal" fw={700}>POST /mcp → {tc.name}</Code>

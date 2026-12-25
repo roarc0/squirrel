@@ -4,6 +4,7 @@ import { LineChart, type ChartZoom } from './LineChart';
 import { SnapshotComparison } from './SnapshotComparison';
 import type { Snapshot } from '../api';
 import { compactMoney, currencySymbol, money } from '../utils/format';
+import { seriesColor } from '../utils/userTheme';
 import { filterChartRange, type ChartRange } from '../utils/visual';
 
 const metrics = {
@@ -166,7 +167,7 @@ export function SeriesPlot({
       title: line.title,
       dashed: line.dashed,
       tone: line.color,
-      color: 'var(--mantine-color-' + line.color + '-5)',
+      color: seriesColor(line.color),
       values,
       format,
       fill: emphasizeTotal && !relative && line.label === metrics.total_minor.label,

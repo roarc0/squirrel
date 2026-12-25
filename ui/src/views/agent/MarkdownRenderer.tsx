@@ -18,12 +18,11 @@ function CodeBlock({ code, language }: { code: string; language?: string }) {
       radius="md"
       my="xs"
       style={{
-        backgroundColor: 'light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-8))',
-        borderColor: 'light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-5))',
+        backgroundColor: 'var(--canvas)',
         overflow: 'hidden',
       }}
     >
-      <Group justify="space-between" px="sm" py={4} style={{ backgroundColor: 'light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-7))', borderBottom: '1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-5))' }}>
+      <Group justify="space-between" px="sm" py={4} style={{ backgroundColor: 'var(--quiet)', borderBottom: '1px solid var(--line)' }}>
         <Badge size="xs" color="teal" variant="light" tt="lowercase" ff="monospace">
           {language || 'code'}
         </Badge>

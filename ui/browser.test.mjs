@@ -2426,3 +2426,65 @@ test('clustered snapshot dates stay readable on phone and desktop',async t=>{
   await from.waitFor({state:'hidden'});
   assert.deepEqual(errors,[]);
 });
+
+test('Market cards, charts and search use the shell palette in both themes', async t => {
+  const { page, origin, errors } = await portfolioOnPhone(t);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.addInitScript(()=>localStorage.setItem('squirrel.accent','amber'));
+  const observedOn = '2025-03-10';
+  const rates = ['Deposit facility','Marginal lending','Main refinancing'].map((label,i) =>
+    ({code:['DFR','MLFR','MRR_FR'][i],label,observedOn,rateBps:200+i*25}));
+  await page.route('**/v1.RateService/ListReferenceRates',r=>r.fulfill({json:{rates}}));
+  await page.route('**/v1.RateService/GetMarketContext',r=>r.fulfill({json:{
+    metrics: [
+      {code:'RISK_SENTIMENT_SCORE',value:82},{code:'US_RECESSION_SCORE',value:53},
+      {code:'SAHM_RULE',value:0.1},{code:'RECESSION_PROBABILITY',value:1.2},
+      {code:'CREDIT_SPREAD_US_HY',value:3.3},{code:'VOLATILITY_VIX',value:16},
+      {code:'EQUITY_SP500',category:'equity_market',label:'Example index',value:5000,distance52wHigh:-4},
+    ].map(m=>({...m,observedOn})),
+    observations: rates.flatMap(({code},j)=>[1,2,3].map(i=>({code,observedOn:'2025-03-0'+i,value:2+j+i/10}))),
+  }}));
+  for (const [scheme,accent] of [['dark','teal'],['light','violet']]) {
+    await page.route('**/v1.ProfileService/GetProfile',r=>r.fulfill({json:{profile:{theme:scheme+':'+accent}}}));
+    await page.setViewportSize({width:1440,height:940});
+    await page.goto(origin+'/market');
+    await page.locator('html[data-mantine-color-scheme='+scheme+'][data-accent='+accent+']').waitFor();
+    await page.getByText('Deposit facility',{exact:true}).waitFor();
+    const chart = page.getByRole('img',{name:/Policy rates history/});
+    await chart.waitFor();
+    const colors = locator => locator.evaluate(el=>{
+      const s = getComputedStyle(el);
+      return [s.backgroundColor,s.borderRightColor,s.color];
+    });
+    const shell = await colors(page.locator('.app-sidebar'));
+    const panel = label => page.getByText(label,{exact:true}).first().locator('xpath=ancestor::*[contains(@class,"mantine-Paper-root")][1]');
+    for (const label of ['Risk Sentiment & Allocation','Recession Score & Signals','Deposit facility','Example index','Policy rates history']) {
+      assert.deepEqual(await colors(panel(label)),shell,scheme+' '+label);
+    }
+    const inset = await colors(panel('Risk Index'));
+    assert.notEqual(inset[0],shell[0]);
+    assert.deepEqual(inset.slice(1),shell.slice(1));
+    assert.deepEqual(await colors(panel('Sahm Rule')),inset);
+    await page.keyboard.press('Control+k');
+    const dialog = page.getByRole('dialog');
+    const search = dialog.getByPlaceholder(/Search actions/);
+    await search.waitFor();
+    assert.deepEqual(await colors(dialog),shell);
+    await search.fill('Set Accent: Ocean');
+    await dialog.getByText('Set Accent: Ocean Blue').click();
+    await dialog.waitFor({state:'hidden'});
+    await page.locator('html[data-accent=ocean]').waitFor();
+    const [active, primary] = await page.evaluate(()=>{
+      const style = getComputedStyle(document.documentElement);
+      return ['--mantine-color-teal-5','--mantine-primary-color-5'].map(k=>style.getPropertyValue(k).trim());
+    });
+    assert.ok(active && active === primary, 'startup accent overrides the selected theme');
+    const strokes = await chart.locator('path[stroke]').evaluateAll(lines=>lines.map(l=>getComputedStyle(l).stroke));
+    assert.equal(new Set(strokes).size,3,'accent makes policy rate curves indistinguishable');
+    await page.setViewportSize({width:390,height:844});
+    await page.getByRole('button',{name:'Open navigation'}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+    assert.deepEqual(await colors(panel('Deposit facility')),shell);
+  }
+  assert.deepEqual(errors,[]);
+});

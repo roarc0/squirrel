@@ -3,6 +3,7 @@ import { Group, Paper, SegmentedControl, Text } from '@mantine/core';
 import { LineChart } from '../../components/LineChart';
 
 import type { InflationRange, MarketObservation } from './api';
+import { seriesColor } from '../../utils/userTheme';
 import { filterChartRange, type ChartRange } from '../../utils/visual';
 
 type SeriesDefinition = {
@@ -70,7 +71,7 @@ export function MarketChart({
   };
 
   return (
-    <Paper withBorder radius="lg" p="lg">
+    <Paper withBorder className="section-card" p="md">
       <Group justify="space-between" mb="sm">
         <Text fw={700}>{title}</Text>
         <SegmentedControl
@@ -96,7 +97,7 @@ export function MarketChart({
           );
           return {
             name: item.label,
-            color: 'var(--mantine-color-' + item.color + '-5)',
+            color: seriesColor(item.color),
             values: dates.map((d) => values.get(d)),
             format: (value: number) => formatValue(value, item.unit),
           };

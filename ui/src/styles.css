@@ -1,8 +1,8 @@
 :root {
-  --surface: light-dark(#fff, #171e28);
+  --surface: light-dark(#fff, #191f29);
   --canvas: light-dark(#f4f6f9, #10151d);
-  --line: light-dark(#dce2ea, #303946);
-  --quiet: light-dark(#eef2f6, #222b38);
+  --line: light-dark(#dce2ea, #2d3746);
+  --quiet: light-dark(#eef2f6, #202834);
   --ink: light-dark(#172234, #edf2f8);
   --secondary: light-dark(#52647a, #a9b8cb);
   --accent-ink: light-dark(var(--mantine-primary-color-9), var(--mantine-primary-color-3));
@@ -37,9 +37,14 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-html[data-mantine-color-scheme] {
-  --mantine-color-default-border: var(--line);
+.app-main-content, .mantine-Paper-root { color: var(--ink); }
+
+html[data-mantine-color-scheme] .mantine-Paper-root {
+  --paper-border-color: var(--line);
 }
+
+.mantine-Card-root { background-color: var(--surface); }
+.mantine-Paper-root[data-with-border] .mantine-Card-root { background-color: var(--quiet); }
 
 .mantine-Input-input:not([data-variant="unstyled"]) {
   background-color: var(--surface);
@@ -49,8 +54,6 @@ html[data-mantine-color-scheme] {
 
 .mantine-Title-root { letter-spacing: -.03em; line-height: 1.22; }
 .mantine-Button-root { font-weight: 620; border-radius: 8px; }
-.mantine-Button-root[data-variant="default"] { background: var(--surface); }
-.mantine-Button-root[data-variant="default"]:hover { background: var(--quiet); }
 .mantine-Badge-root { letter-spacing: .015em; }
 :is(button, a, [tabindex], input, select):focus-visible {
   outline: 2px solid var(--accent-ink);

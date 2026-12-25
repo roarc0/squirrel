@@ -8,6 +8,8 @@ Examples use invented data. Preserve existing storage, account ownership, amount
 
 Use consistent type, spacing, borders, surface depth, headers, toolbars and action hierarchy. Line up financial figures with tabular digits and right-aligned amounts. Reserve strong color for the primary action and meaningful status. Keep all accent options, readable light and dark themes, keyboard focus, gentle transitions and reduced motion. Match loading geometry to the finished workspace.
 
+Use `--canvas` for the page, `--surface` for cards and dialogs, `--quiet` for inset panels and `--line` for borders. These colors live in [styles.css](../ui/src/styles.css). [userTheme.ts](../ui/src/utils/userTheme.ts) applies them to Mantine controls and provides `seriesColor` so switching accents keeps chart lines distinct. The [browser suite](../ui/browser.test.mjs) checks Market Context and search against the sidebar in both themes.
+
 ## 2. Investments
 
 Keep holdings and PAC together. Compare current weights, target weights and future contributions using distinct labels. Keep the chart and primary totals high on the page. Put account and currency scope where it applies to all four tabs. The sketch shows selected rows.

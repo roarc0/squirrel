@@ -15,7 +15,7 @@ export function RiskSentimentDashboard({ metrics }: { metrics: MarketMetric[] })
   const sentimentLabel = score >= 70 ? 'Risk-On (Low Stress)' : score >= 40 ? 'Neutral / Balanced' : 'Risk-Off (Elevated Stress)';
 
   return (
-    <Paper withBorder radius="lg" p="lg" style={{ background: 'var(--mantine-color-body)' }}>
+    <Paper withBorder className="section-card" p="md">
       <Stack gap="md">
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>
@@ -31,7 +31,7 @@ export function RiskSentimentDashboard({ metrics }: { metrics: MarketMetric[] })
         <SimpleGrid cols={{ base: 2, sm: 4 }}>
           <Card withBorder radius="md" p="xs">
             <Text size="xs" fw={700} c="dimmed" tt="uppercase">Risk Index</Text>
-            <Text fz="1.4rem" fw={800} c={`${sentimentColor}.7`}>{score.toFixed(0)} <Text span fz="xs" fw={500} c="dimmed">/ 100</Text></Text>
+            <Text fz="1.4rem" fw={800} c={sentimentColor}>{score.toFixed(0)} <Text span fz="xs" fw={500} c="dimmed">/ 100</Text></Text>
             <Progress value={score} color={sentimentColor} size="xs" mt="xs" radius="xl" />
           </Card>
 
@@ -82,7 +82,7 @@ export function RecessionGaugeCard({ metrics }: { metrics: MarketMetric[] }) {
   const angle = (score / 100) * 180 - 90;
 
   return (
-    <Paper withBorder radius="lg" p="lg" style={{ background: 'var(--mantine-color-body)' }}>
+    <Paper withBorder className="section-card" p="md">
       <Stack gap="md">
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>

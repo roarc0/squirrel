@@ -38,7 +38,7 @@ import { visibleTools } from './tools';
 import type { Account, Holding, Instrument, BtpBond } from '../api';
 import type { ReviewScope } from '../views/investments/review/review';
 import { portfolioIndex, searchPortfolio, type PortfolioCommand } from './search/portfolio';
-import type { ThemeAccent, ThemeScheme } from '../utils/userTheme';
+import { ACCENT_HEX, type ThemeAccent, type ThemeScheme } from '../utils/userTheme';
 import { copyToClipboard } from '../utils/copyToClipboard';
 
 export type QuickSearchCategory = 'Navigation' | 'Quick Actions' | 'Theme & Appearance' | 'BTP Bonds' | 'Resources' | PortfolioCommand['category'];
@@ -335,7 +335,7 @@ export function QuickSearchModal({
           category: 'Theme & Appearance',
           title: 'Set Accent: Orange / Amber',
           subtitle: 'Warm energetic orange highlight color',
-          icon: <IconPalette size={18} color="#f97316" />,
+          icon: <IconPalette size={18} color={ACCENT_HEX.amber} />,
           keywords: ['accent', 'orange', 'amber', 'color', 'theme'],
           badge: accent === 'amber' ? 'ACTIVE' : undefined,
           badgeColor: 'orange',
@@ -349,7 +349,7 @@ export function QuickSearchModal({
           category: 'Theme & Appearance',
           title: 'Set Accent: Teal / Mint',
           subtitle: 'Clean financial emerald teal highlight color',
-          icon: <IconPalette size={18} color="#12b886" />,
+          icon: <IconPalette size={18} color={ACCENT_HEX.teal} />,
           keywords: ['accent', 'teal', 'mint', 'emerald', 'green', 'color', 'theme'],
           badge: accent === 'teal' ? 'ACTIVE' : undefined,
           badgeColor: 'teal',
@@ -363,7 +363,7 @@ export function QuickSearchModal({
           category: 'Theme & Appearance',
           title: 'Set Accent: Ocean Blue',
           subtitle: 'Deep modern ocean blue highlight color',
-          icon: <IconPalette size={18} color="#228be6" />,
+          icon: <IconPalette size={18} color={ACCENT_HEX.ocean} />,
           keywords: ['accent', 'ocean', 'blue', 'color', 'theme'],
           badge: accent === 'ocean' ? 'ACTIVE' : undefined,
           badgeColor: 'blue',
@@ -377,7 +377,7 @@ export function QuickSearchModal({
           category: 'Theme & Appearance',
           title: 'Set Accent: Royal Violet',
           subtitle: 'Sophisticated purple violet highlight color',
-          icon: <IconPalette size={18} color="#7950f2" />,
+          icon: <IconPalette size={18} color={ACCENT_HEX.violet} />,
           keywords: ['accent', 'violet', 'purple', 'color', 'theme'],
           badge: accent === 'violet' ? 'ACTIVE' : undefined,
           badgeColor: 'violet',
@@ -531,13 +531,12 @@ export function QuickSearchModal({
       styles={{
         content: {
           overflow: 'hidden',
-          background: 'light-dark(#ffffff, #161b22)',
-          border: '1px solid light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.1))',
+          border: '1px solid var(--line)',
           boxShadow: '0 24px 48px -12px rgba(0, 0, 0, 0.35)',
         },
       }}
     >
-      <Box p="md" style={{ borderBottom: '1px solid light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.08))' }}>
+      <Box p="md" style={{ borderBottom: '1px solid var(--line)' }}>
         <TextInput
           ref={inputRef}
           leftSection={<IconSearch size={20} color="var(--mantine-color-teal-6)" />}
@@ -648,7 +647,7 @@ export function QuickSearchModal({
       </ScrollArea.Autosize>
 
       {/* Command Palette Footer */}
-      <Paper p="xs" radius={0} style={{ background: 'light-dark(#f8fafc, #11141a)', borderTop: '1px solid light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.06))' }}>
+      <Paper p="xs" radius={0} style={{ background: 'var(--quiet)', borderTop: '1px solid var(--line)' }}>
         <Group justify="space-between" align="center">
           <Group gap="md">
             <Group gap={4} align="center">

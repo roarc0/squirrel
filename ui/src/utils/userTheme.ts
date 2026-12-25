@@ -44,6 +44,11 @@ export const ACCENT_PALETTES: Record<ThemeAccent, MantineColorsTuple> = {
   ],
 };
 
+// The UI aliases teal to the accent, which can duplicate another series on the same chart.
+export function seriesColor(color: string) {
+  return color === 'teal' ? ACCENT_PALETTES.teal[5] : `var(--mantine-color-${color}-5)`;
+}
+
 export function buildMantineTheme(accent: ThemeAccent) {
   return createTheme({
     primaryColor: accent,
@@ -56,7 +61,26 @@ export function buildMantineTheme(accent: ThemeAccent) {
 }
 
 export const themeCssResolver: CSSVariablesResolver = (theme) => {
-  const p = (theme.colors[theme.primaryColor] || ACCENT_PALETTES.teal) as unknown as string[];
+  const p = theme.colors[theme.primaryColor] ?? ACCENT_PALETTES.teal;
+  const shared = {
+    '--mantine-color-body': 'var(--surface)',
+    '--mantine-color-text': 'var(--ink)',
+    '--mantine-color-dimmed': 'var(--secondary)',
+    '--mantine-color-default': 'var(--surface)',
+    '--mantine-color-default-color': 'var(--ink)',
+    '--mantine-color-default-hover': 'var(--quiet)',
+    '--mantine-color-default-border': 'var(--line)',
+    '--mantine-color-gray-light': 'var(--quiet)',
+    '--mantine-color-gray-light-color': 'var(--ink)',
+    // Match Mantine's scheme-specific rules so buttons and icons follow the same accent.
+    '--mantine-color-teal-filled': p[8],
+    '--mantine-color-teal-filled-hover': p[9],
+    '--mantine-color-teal-light': `color-mix(in srgb, ${p[5]} 15%, transparent)`,
+    '--mantine-color-teal-light-hover': `color-mix(in srgb, ${p[5]} 20%, transparent)`,
+    '--mantine-color-teal-light-color': 'var(--accent-ink)',
+    '--mantine-color-teal-outline': p[6],
+    '--mantine-color-teal-outline-hover': `color-mix(in srgb, ${p[5]} 8%, transparent)`,
+  };
   return {
     variables: {
       '--mantine-color-teal-0': p[0],
@@ -69,16 +93,24 @@ export const themeCssResolver: CSSVariablesResolver = (theme) => {
       '--mantine-color-teal-7': p[7],
       '--mantine-color-teal-8': p[8],
       '--mantine-color-teal-9': p[9],
-      '--mantine-color-teal-filled': p[8],
-      '--mantine-color-teal-filled-hover': p[9],
-      '--mantine-color-teal-light': `color-mix(in srgb, ${p[5]} 15%, transparent)`,
-      '--mantine-color-teal-light-hover': `color-mix(in srgb, ${p[5]} 20%, transparent)`,
-      '--mantine-color-teal-light-color': 'var(--accent-ink)',
-      '--mantine-color-teal-outline': p[6],
-      '--mantine-color-teal-outline-hover': `color-mix(in srgb, ${p[5]} 8%, transparent)`,
     },
-    light: { '--mantine-color-dimmed': '#52647a', '--mantine-color-placeholder': '#607187' },
-    dark: { '--mantine-color-dimmed': '#a9b8cb', '--mantine-color-placeholder': '#9eafc4' },
+    light: { ...shared, '--mantine-color-placeholder': '#607187' },
+    dark: {
+      ...shared,
+      '--mantine-color-placeholder': '#9eafc4',
+      // Mantine also uses numbered shades directly in tables, menus and segmented controls.
+      '--mantine-color-dark-0': 'var(--ink)',
+      '--mantine-color-dark-1': '#c5d0df',
+      '--mantine-color-dark-2': 'var(--secondary)',
+      '--mantine-color-dark-3': '#798ba1',
+      '--mantine-color-dark-4': 'var(--line)',
+      '--mantine-color-dark-5': '#344258',
+      '--mantine-color-dark-6': 'var(--quiet)',
+      '--mantine-color-dark-7': 'var(--surface)',
+      '--mantine-color-dark-8': 'var(--canvas)',
+      '--mantine-color-dark-9': '#0b1017',
+      '--mantine-color-gray-light-hover': 'var(--line)',
+    },
   };
 };
 
@@ -129,7 +161,7 @@ export function resolveUserTheme(
 }
 
 /**
- * Saves user theme preferences to user-scoped localStorage and global fallback keys.
+ * Saves per-user preferences and the last scheme for the initial page paint.
  */
 export function saveUserThemeLocally(userKey: string, scheme: ThemeScheme, accent: ThemeAccent): void {
   if (typeof localStorage === 'undefined') return;
@@ -137,9 +169,8 @@ export function saveUserThemeLocally(userKey: string, scheme: ThemeScheme, accen
   try {
     localStorage.setItem(`squirrel.scheme.${key}`, scheme);
     localStorage.setItem(`squirrel.accent.${key}`, accent);
-    // Maintain global keys for splash screen / SSR bootstrap
+    // Set the canvas scheme before React mounts.
     localStorage.setItem('squirrel.scheme', scheme);
-    localStorage.setItem('squirrel.accent', accent);
   } catch {
     /* ignore storage quota/access errors */
   }
