@@ -1202,6 +1202,7 @@ test('backtest heatmap explains balance changes and links the same dates on both
   await page.route('**/v1.InstrumentService/GetInstrumentPerformance', route => route.fulfill({json:{series:[]}}));
   await page.route('**/v1.BacktestService/RunBacktest', route => route.fulfill({json:{
     startDate:series[0].date, endDate:series.at(-1).date, currency:'EUR',
+    portfolios:[{id:'one',name:'First plan',series},{id:'two',name:'Second plan',series}],
     combined:{id:'combined', name:'Simulation', series, years:[{year:2024, partial:true, returnValue:-1/105}],
       months:[{year:2024,month:3,partial:true},{year:2024,month:4,returnValue:-1/105},{year:2024,month:5,partial:true}]},
   }}));
@@ -1212,6 +1213,9 @@ test('backtest heatmap explains balance changes and links the same dates on both
   await april.click();
   const panel = page.getByRole('region',{name:'Breakdown for Apr 2024'});
   await panel.getByText('Balance change €400.00').waitFor();
+  await page.getByRole('combobox',{name:'Portfolio analysis'}).click();
+  await page.getByRole('option',{name:'Simulation'}).click();
+  assert.ok(await panel.isVisible(), 'reselecting the same portfolio keeps the inspected month');
   await panel.getByText('Strategy return -0.95%').waitFor();
   await panel.getByText('-€100.00', {exact:true}).waitFor();
   await panel.getByText('€500.00', {exact:true}).waitFor();

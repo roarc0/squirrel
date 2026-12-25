@@ -87,9 +87,11 @@ export function PortfolioResults({ result, compare, stale, chartMode, setChartMo
             aria-label="Portfolio analysis"
             w={240}
             value={portfolio.id}
+            allowDeselect={false}
             onChange={(v) => {
+              if (!v || v === portfolio.id) return;
               setMonth(undefined);
-              setPortfolioId(v ?? 'combined');
+              setPortfolioId(v);
               setCompareId(null);
             }}
             data={portfolios.map((p) => ({
