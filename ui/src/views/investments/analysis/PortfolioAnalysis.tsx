@@ -7,11 +7,12 @@ import { SectionHeader } from '../../../components/SectionHeader';
 import { useQueryParam } from '../../../hooks/useQueryParam';
 import { money, relativeDate, label, signedMoney } from '../../../utils/format';
 import { shareLabel, sourceURL } from './geoRadar';
+import { Contributions } from './Contributions';
 import { AssetMix } from './AssetMix';
 import { GeoExposure } from './GeoExposure';
 import { Chip, chipColor } from '../../../components/Chip';
 import './analysis.css';
-import { coverageReason, exposure, positions, reportDate, type Dimension } from './analysis';
+import { accountContributions, coverageReason, exposure, positions, reportDate, type Dimension } from './analysis';
 import { ExposureBar, fundColor } from './ExposureBar';
 import { CoverageNote, ExposureCoverage } from './ExposureCoverage';
 import { Overlap } from './Overlap';
@@ -36,6 +37,7 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
 }) {
   const [selectedDimension, setDimension] = useState<Dimension>();
   const [mode, setMode] = useState('Total');
+  const [selectedRow, selectRow] = useState<string>();
   const [highlight, setHighlight] = useState<number>();
   const [scenario, setScenario] = useState('Now');
   const [expanded, setExpanded] = useState(false);
@@ -71,6 +73,7 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
   const securities = exposure(funds, 'holdings', projected, true);
   const dimension = selectedDimension ?? (isin || securities.rows.length || !funds.some(f => f.countries.size) ? 'holdings' : 'countries');
   const { rows, unknown, unknownSources, total } = dimension === 'holdings' ? securities : exposure(funds, dimension, projected, true);
+  const selected = rows.find(r => r.key === selectedRow);
   const gaps = new Map(unknownSources.map(source => [source.fund.id, source]));
   const split = mode === 'By fund';
   const highlighted = split ? funds.find(f => f.id === highlight) : undefined;
@@ -105,8 +108,8 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
       </Group>}
       {!accounts.length ? <Text c="dimmed">No active accounts match these filters.</Text> : (
         <div className="analysis-overview">
-          <AssetMix portfolio={portfolio} projected={projected} currency={currency} onFocusAccount={onFocusAccount} />
-          <GeoExposure key={scopeKey} revision={revision} accounts={accounts} currency={currency} projected={projected} />
+          <AssetMix onOpenDetail={onOpenDetail} portfolio={portfolio} projected={projected} currency={currency} onFocusAccount={onFocusAccount} />
+          <GeoExposure key={scopeKey} holdings={holdings} onOpenDetail={onOpenDetail} revision={revision} accounts={accounts} currency={currency} projected={projected} />
         </div>
       )}
       {!!accounts.length && !funds.length && <Text c="dimmed">No positions in {currency}. Add a position in Holdings &amp; PAC to see its exposure.</Text>}
@@ -213,13 +216,19 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
                     {dimension === 'holdings' ? <Anchor component="button" size="sm" fw={600} ta="left"
                       aria-label={`Trace ${r.key}`} aria-expanded={r.key === traced} onClick={() => setQuery(r.key === traced ? '' : r.key)}>
                       {r.key === traced ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}{r.name}
-                    </Anchor> : <Text size="sm" fw={600}>{r.name}</Text>}
+                    </Anchor> : <Anchor component="button" size="sm" fw={600} ta="left"
+                      aria-label={'Show ' + r.name + ' contributions'} aria-haspopup="dialog" onClick={() => selectRow(r.key)}>
+                      <IconChevronRight size={14} />{r.name}
+                    </Anchor>}
                     <Text size="sm">{format(r.value)} · {share(r.value)}</Text>
                   </Group>
                   <ExposureBar {...bar} name={r.name} value={r.value} sources={r.sources} />
                   {dimension === 'holdings' && <Text size="xs" c="dimmed">{r.key} · {r.sources.length} {r.sources.length === 1 ? 'position' : 'positions'}</Text>}
                   {r.key === traced && breakdown}
                 </Box>)}
+                {selected && <Contributions name={selected.name} basis={'Published ' + dimension} currency={currency}
+                  projected={projected} parts={accountContributions(selected.sources, projected)}
+                  onClose={() => selectRow(undefined)} onOpenDetail={onOpenDetail} />}
                 {rows.length > preview.length && <Button size="compact-xs" variant="subtle" onClick={() => setExpanded(!expanded)}>
                   {expanded ? 'Show fewer' : `Show all ${rows.length}`}
                 </Button>}

@@ -37,14 +37,14 @@
   .mix-body .mix-count { font-size: 10px; }
   .mix-body .mix-line {
     display: grid;
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: auto 1fr auto auto;
     gap: 1px 5px;
   }
   .mix-line > :nth-child(3) { grid-row: 2; grid-column: 2 / -1; }
   .analysis-currencies > :first-child { width: 100%; }
 }
 
-.mix-account {
+.mix-account, .mix-line {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -53,5 +53,11 @@
   padding-inline: 5px;
   color: var(--ink);
 }
-.mix-account:hover, .mix-account:focus-visible { background: var(--quiet); }
-.mix-account > :first-child, .mix-account svg { color: var(--accent-ink); }
+.mix-line { gap: 5px; padding-inline: 0; }
+.exposure-line { border-radius: 6px; padding-block: 4px; }
+.exposure-columns > .mantine-Stack-root { gap: 5px; }
+:is(.mix-account, .mix-line, .exposure-line):is(:hover, :focus-visible) { background: var(--quiet); }
+.asset-ring .mantine-RingProgress-label { pointer-events: none; }
+.asset-ring circle:hover { opacity: .8; }
+.contributions { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.mix-account > :first-child, :is(.mix-account, .mix-line, .exposure-line) svg { color: var(--accent-ink); }

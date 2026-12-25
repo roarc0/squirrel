@@ -150,3 +150,14 @@ export function overlap(a: Weights, b: Weights) {
   for (const [isin, w] of a) shared += Math.min(w.bps, b.get(isin)?.bps ?? 0);
   return shared;
 }
+
+export function accountContributions(sources: { fund: Fund; bps: number }[], projected: boolean) {
+  // Round cumulative weights so the individual accounts add up to the displayed total.
+  let weighted = 0;
+  return sources.flatMap(({ fund, bps }) => fund.accounts.map(account => {
+    const before = Math.round(weighted / 10000);
+    weighted += (account.now + (projected ? account.pac : 0)) * bps;
+    return { name: fund.name, isin: fund.isin, assetClass: fund.assetClass, account: account.name,
+      amount: Math.round(weighted / 10000) - before };
+  }));
+}

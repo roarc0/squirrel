@@ -1,13 +1,16 @@
+import { useState } from 'react';
+import { Contributions } from './Contributions';
 import { Box, Card, Group, RingProgress, Stack, Text, UnstyledButton } from '@mantine/core';
 import { IconChevronRight } from '@tabler/icons-react';
 import { label, money } from '../../../utils/format';
 import { chipColor } from '../../../utils/visual';
-import { type Portfolio } from './analysis';
+import { accountContributions, type Portfolio } from './analysis';
 import { shareLabel } from './geoRadar';
 
-export function AssetMix({ portfolio, currency, projected, onFocusAccount }: {
-  portfolio: Portfolio; currency: string; projected: boolean; onFocusAccount: (id: number) => void;
+export function AssetMix({ portfolio, currency, projected, onFocusAccount, onOpenDetail }: {
+  portfolio: Portfolio; currency: string; projected: boolean; onFocusAccount: (id: number) => void; onOpenDetail: (isin: string) => void;
 }) {
+  const [selected, select] = useState<string>();
   const { funds, monthly, remaining, now, pac } = portfolio;
   const total = now + (projected ? pac : 0);
   const classes = new Map<string, number>();
@@ -23,7 +26,7 @@ export function AssetMix({ portfolio, currency, projected, onFocusAccount }: {
     }
   }
   const segments = [...classes].sort((a, b) => b[1] - a[1]).map(([key, amount]) => ({
-    name: label(key), amount, color: chipColor(label(key)) + '.5', value: total ? 100 * amount / total : 0,
+    key, name: label(key), amount, color: chipColor(label(key)) + '.5', value: total ? 100 * amount / total : 0,
   }));
   const format = (amount: number) => money(amount, currency);
   return <Card component="section" aria-label="Asset allocation" className="section-card mix-card">
@@ -34,20 +37,27 @@ export function AssetMix({ portfolio, currency, projected, onFocusAccount }: {
     <Text fw={750} className="mix-value">{format(total)}</Text>
     <Text size="sm" fw={650} mt="md">Asset allocation</Text>
     <div className="mix-body">
-      <RingProgress className="asset-ring" size={156} thickness={17} aria-hidden sections={segments.filter(s => s.value > 0).map(({color, value}) => ({color, value}))}
+      <RingProgress className="asset-ring" size={156} thickness={17} aria-hidden sections={segments.filter(s => s.value > 0).map(({key, color, value}) => ({
+        color, value, onClick: () => select(key), style: { cursor: 'pointer', pointerEvents: 'stroke' },
+      }))}
         label={<Box ta="center">
           <Text fw={700} size="xl" lh={1.2}>{funds.length}</Text>
           <Text c="dimmed" size="xs" className="mix-count">{funds.length === 1 ? 'Position' : 'Positions'}</Text>
         </Box>} />
-      <Stack gap={8} flex={1} miw={0}>
-        {segments.map(s => <Group key={s.name} className="mix-line" gap={6} wrap="nowrap">
+      <Stack gap={3} flex={1} miw={0}>
+        {segments.map(s => <UnstyledButton key={s.key} className="mix-line" aria-label={'Show ' + s.name + ' contributions'}
+          aria-haspopup="dialog" onClick={() => select(s.key)}>
           <Box bg={s.color} w={9} h={9} style={{ borderRadius: 3, flexShrink: 0 }} />
           <Text size="sm" flex={1}>{s.name}</Text>
           <Text size="xs" c="dimmed">{format(s.amount)}</Text>
           <Text size="sm" ta="right" fw={650} miw={49}>{total ? shareLabel(s.value) : '—'}</Text>
-        </Group>)}
+          <IconChevronRight size={13} />
+        </UnstyledButton>)}
       </Stack>
     </div>
+    {selected && <Contributions name={label(selected)} basis="Asset allocation" projected={projected} currency={currency}
+      parts={accountContributions(funds.filter(f => f.assetClass === selected).map(fund => ({ fund, bps: 10000 })), projected)}
+      onClose={() => select(undefined)} onOpenDetail={onOpenDetail} />}
     {accounts.size > 1 && <Stack gap={2} mb="xs">
       <Text size="xs" c="dimmed" fw={600}>By account</Text>
       {[...accounts].sort((a,b) => b[1].amount - a[1].amount).map(([id, account]) =>

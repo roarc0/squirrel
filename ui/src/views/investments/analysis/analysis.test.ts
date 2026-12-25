@@ -4,7 +4,7 @@ import { create } from '@bufbuild/protobuf';
 import { FundCompositionSchema } from '../../../pb/v1/summary_pb.js';
 import type { Account, Holding } from '../../../api';
 import { sourceURL, shareLabel } from './geoRadar.ts';
-import { coverageReason, exposure, overlap, positions, reportDate, securityBreakdown } from './analysis.ts';
+import { accountContributions, coverageReason, exposure, overlap, positions, reportDate, securityBreakdown } from './analysis.ts';
 
 const accounts = ['EUR', 'EUR', 'USD', 'EUR'].map((currency, id) =>
   ({ id, currency, name: String(id), archived: id === 3, pac_amount_minor: id ? 0 : 101 } as Account));
@@ -165,4 +165,10 @@ test('unknown amounts keep their own denominator and distinguish a partial repor
   assert.equal(reportDate(report,'holdings'),'2025-01-31');
   assert.equal(reportDate(report,'sectors'),'2025-02-28');
   assert.equal(reportDate(report,'countries'),undefined);
+});
+
+test('one cent shared between brokers appears once in the contribution list', () => {
+  const { funds } = positions(accounts, holdings, 'EUR', profiles);
+  const parts = accountContributions(funds.map(fund => ({ fund, bps: 5 })), true);
+  assert.deepEqual(parts.map(p => [p.account, p.amount]), [['0', 1], ['1', 0], ['0', 0]]);
 });

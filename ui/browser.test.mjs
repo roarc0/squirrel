@@ -1428,6 +1428,11 @@ test('exposure coverage explains partial and missing reports across dimensions a
   await coverage.getByText('Identified · 83.6%').waitFor();
   await coverage.getByText('€2,050.00').waitFor();
   await show('Partial report · €50.00 unknown (50.00%)');
+  await page.getByRole('button',{name:'Show Italy contributions'}).click();
+  const italy = page.getByRole('dialog',{name:'Italy contributions'});
+  for (const amount of ['€10,450.00','€10,400.00','€50.00']) await italy.getByText(amount,{exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+  await italy.waitFor({state:'hidden'});
   await page.keyboard.press('Control+h');
   await show('Partial report · •••••• unknown (50.00%)');
   assert.doesNotMatch(await coverage.innerText(), /€/);
@@ -2746,7 +2751,7 @@ test('Agent requests chat history on demand and keeps failed deletions recoverab
 });
 
 test('Portfolio structure, geography and FX follow accounts and PAC without mixing currencies', async t => {
-  const {page, origin, errors} = await portfolioOnPhone(t);
+  const {page, origin, errors} = await portfolioOnPhone(t,true);
   await page.route('**/v1.ProfileService/GetProfile',route=>route.fulfill({json:{profile:{theme:'dark:ocean'}}}));
   const ids = ['IE00BK5BQT80','IE00B4L5Y983','IE00BKM4GZ66','IE00B3XXRP09'];
   const position = (i, name, value, pac = 0) => ({
@@ -2786,6 +2791,31 @@ test('Portfolio structure, geography and FX follow accounts and PAC without mixi
   for (const name of ['Equity','Bond','Commodity']) await mix.getByText(name,{exact:true}).waitFor();
   const colors = await mix.locator('svg circle:not(:first-child)').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).stroke));
   assert.equal(new Set(colors).size, 3, 'all classes must stay distinct with a blue accent');
+  const dialog = page.getByRole('dialog');
+  const checkParts = async (name, expected) => {
+    await page.getByRole('dialog',{name:name+' contributions'}).waitFor();
+    const text = await dialog.innerText();
+    for (const part of expected) assert.ok(text.includes(part), part + ' missing in ' + text);
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'hidden'});
+  };
+  const requests = calls.length;
+  const ring = await mix.locator('.asset-ring').boundingBox();
+  await page.mouse.click(ring.x + ring.width * .85, ring.y + ring.height / 2);
+  await checkParts('Equity',['€43,200.00','North Broker','€36,000.00','South Broker','€7,200.00','Small cap','€0.00']);
+  await geo.getByRole('button',{name:'Show North America contributions'}).press('Enter');
+  await checkParts('North America',['Geographic estimate','Global bonds','€8,280.00']);
+  await geo.getByRole('button',{name:'Show USD contributions'}).click();
+  await checkParts('USD',['€12,720.00','€7,920.00','€4,800.00','Physical gold']);
+  await geo.getByLabel('Geographic breakdown').selectOption('Countries');
+  await geo.getByRole('button',{name:'Show United States contributions'}).click();
+  await checkParts('United States',['Global bonds','€7,920.00']);
+  assert.equal(calls.length,requests);
+  await geo.getByLabel('Include cash').check();
+  await geo.getByText('€60,250.00',{exact:true}).first().waitFor();
+  await geo.getByRole('button',{name:'Show EUR contributions'}).click();
+  await checkParts('EUR',['Cash','North Broker','€250.00','€970.00']);
   await mix.getByRole('button',{name:'Focus South Broker'}).press('Enter');
   await geo.getByText('€7,200.00',{exact:true}).first().waitFor();
   assert.ok(new URL(page.url()).searchParams.has('accounts'));
@@ -2803,8 +2833,14 @@ test('Portfolio structure, geography and FX follow accounts and PAC without mixi
   await mix.getByText('€53,300.00',{exact:true}).waitFor();
   await geo.getByText('€53,300.00',{exact:true}).first().waitFor();
   assert.equal(calls.at(-1).afterPac,true);
+  await mix.getByRole('button',{name:'Show Equity contributions'}).press('Enter');
+  await checkParts('Equity',['After next PAC','€36,300.00','Small cap']);
   await page.keyboard.press('Control+h');
   for (const area of [mix,geo]) assert.doesNotMatch(await area.innerText(), /[$€]/);
+  await mix.getByRole('button',{name:'Show Bond contributions'}).click();
+  await dialog.waitFor();
+  assert.doesNotMatch(await dialog.innerText(), /[$€]/);
+  await checkParts('Bond',['••••••']);
   await page.keyboard.press('Control+h');
   await page.getByRole('button',{name:'Full portfolio',exact:true}).click();
   await page.getByText('Now',{exact:true}).click();
@@ -2822,5 +2858,7 @@ test('Portfolio structure, geography and FX follow accounts and PAC without mixi
   await page.getByLabel('Filter by currency').selectOption('EUR');
   await geo.getByText('€60,000.00',{exact:true}).first().waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+  await geo.getByRole('button',{name:'Show USD contributions'}).tap();
+  await checkParts('USD',['€12,720.00','€7,920.00','€4,800.00']);
   assert.deepEqual(errors,[]);
 });

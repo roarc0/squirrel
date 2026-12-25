@@ -1,44 +1,62 @@
 import { useCallback, useState } from 'react';
-import { Alert, Anchor, Box, Button, Card, Checkbox, Group, Loader, NativeSelect, Progress, Slider, Stack, Text } from '@mantine/core';
-import { summaryClient, type Account } from '../../../api';
+import { Alert, Anchor, Box, Button, Card, Checkbox, Group, Loader, NativeSelect, Progress, Slider, Stack, Text, UnstyledButton } from '@mantine/core';
+import { summaryClient, type Account, type Holding } from '../../../api';
+import { IconChevronRight } from '@tabler/icons-react';
+import type { ExposureContribution } from '../../../pb/v1/summary_pb.js';
+import { Contributions } from './Contributions';
 import { LoadError } from '../../../components/LoadError';
 import { useRead } from '../../../hooks/useRead';
 import { getHideBalancesState, money, signedMoney } from '../../../utils/format';
 import { breakdownRows, shareLabel, sourceURL } from './geoRadar';
 
-function ExposureRows({ rows, currency }: {
-  rows: { name: string; detail?: string; valueMinor: bigint; percentage: number }[];
+function ExposureRows({ rows, currency, basis, accounts, holdings, projected, onOpenDetail }: {
+  accounts: Account[]; holdings: Holding[]; projected: boolean; basis: string; onOpenDetail: (isin: string) => void;
+  rows: { name: string; detail?: string; valueMinor: bigint; percentage: number; contributions: ExposureContribution[] }[];
   currency: string;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [key, select] = useState<string>();
+  const row = rows.find(r => r.name + '/' + r.detail === key);
   if (!rows.length) return <Text size="xs" c="dimmed">No breakdown available.</Text>;
   return <>
-    {(expanded ? rows : rows.slice(0, 5)).map(({ name, detail, valueMinor, percentage }) => (
-      <Box key={name + '/' + detail}>
+    {(expanded ? rows : rows.slice(0, 5)).map(({ name, detail, valueMinor, percentage, contributions }) => (
+      <UnstyledButton key={name + '/' + detail} className="exposure-line" disabled={!contributions.length}
+        aria-label={'Show ' + name + ' contributions'} aria-haspopup="dialog" onClick={() => select(name + '/' + detail)}>
         <Group gap={5} align="baseline">
           <Text size="xs" fw={600} style={{ flex: '1 1 60px' }}>{name}</Text>
           <Text size="xs" c="dimmed">{money(Number(valueMinor), currency)}</Text>
           <Text size="xs" fw={650} ta="right" miw={44}>{shareLabel(percentage)}</Text>
+          <IconChevronRight size={13} />
         </Group>
         <Progress size={4} mt={4} color={name.startsWith('Unknown') || name === 'Other' ? 'gray' : 'teal'}
           value={percentage} aria-label={name} />
         {detail && <Text size="xs" c="dimmed" mt={3}>{detail}</Text>}
-      </Box>
+      </UnstyledButton>
     ))}
+    {row && <Contributions name={row.name} currency={currency} basis={basis} projected={projected}
+      parts={row.contributions.map(part => {
+        const account = accounts.find(a => a.id === Number(part.accountId))?.name ?? 'Account unavailable';
+        const amount = Number(part.valueMinor);
+        if (!part.holdingId) return { account, amount, name: 'Cash' };
+        const h = holdings.find(h => h.id === Number(part.holdingId) && h.account_id === Number(part.accountId));
+        return { account, amount, name: h?.instrument_name || h?.instrument_isin || 'Position unavailable',
+          isin: h?.instrument_isin, assetClass: h?.asset_class || (h?.instrument_type === 'stock' ? 'equity' : 'other') };
+      })} onClose={() => select(undefined)} onOpenDetail={onOpenDetail} />}
     {rows.length > 5 && <Button variant="subtle" size="compact-xs" onClick={() => setExpanded(!expanded)}>
       {expanded ? 'Show fewer' : 'Show all ' + rows.length}
     </Button>}
   </>;
 }
 
-export function GeoExposure({ accounts, currency, projected, revision }: {
-  accounts: Account[]; currency: string; projected: boolean; revision: string;
+export function GeoExposure({ accounts, holdings, currency, projected, revision, onOpenDetail }: {
+  accounts: Account[]; currency: string; projected: boolean; revision: string; holdings: Holding[]; onOpenDetail: (isin: string) => void;
 }) {
   const [includeCash, setIncludeCash] = useState(false);
   const [combined, setCombined] = useState(false);
   const [shift, setShift] = useState(0);
   const [view, setView] = useState('Regions');
   const valuation = combined ? 'EUR' : currency;
+  const details = { accounts, holdings, projected, onOpenDetail, currency: valuation };
   const read = useCallback((signal: AbortSignal) =>
     summaryClient.getGeoRadar({
       includeCash, afterPac: projected, valuationCurrency: valuation,
@@ -81,11 +99,12 @@ export function GeoExposure({ accounts, currency, projected, revision }: {
             <NativeSelect size="xs" aria-label="Geographic breakdown" value={view} onChange={e => setView(e.currentTarget.value)}
               data={[{value:'Regions', label:'Regions'}, {value:'Countries', label:'Country estimates'}, {value:'Sectors', label:'Published sectors'}]} />
             {view === 'Sectors' && <Text size="xs" c="dimmed">Reported for {shareLabel(data.sectorCoveragePct)} of investments, excluding cash.</Text>}
-            <ExposureRows key={view} rows={breakdownRows(data,view)} currency={valuation} />
+            <ExposureRows key={view} rows={breakdownRows(data,view)} {...details}
+              basis={view === 'Sectors' ? 'Published sectors' : 'Geographic estimate'} />
           </Stack>
           <Stack gap="xs" miw={0}>
             <Text size="sm" fw={650} lh="30px">Currency estimates</Text>
-            <ExposureRows rows={currencyRows} currency={valuation} />
+            <ExposureRows rows={currencyRows} {...details} basis="Currency estimate" />
           </Stack>
         </div>
         <Stack gap={6} className="geo-footer">
