@@ -407,16 +407,14 @@ export function InstrumentFinderView({
         </Stack>
       )}
 
-      <InstrumentModal
-        key={editing?.id ?? 'new'}
-        opened={opened}
+      {opened && <InstrumentModal
         close={() => setOpened(false)}
         instrument={editing}
         saved={async () => {
           setOpened(false);
           await reload({ refreshInstruments: true });
         }}
-      />
+      />}
       <CompareModal
         opened={compareModalOpened}
         onClose={() => setCompareModalOpened(false)}

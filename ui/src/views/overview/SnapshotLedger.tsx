@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Alert, Badge, Button, Card, Group, Modal, NumberInput, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
+import { Alert, Badge, Card, Group, NumberInput, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { IconPencil, IconTrash } from '@tabler/icons-react';
 import { deleteSnapshot, listSnapshots, updateSnapshot, type Snapshot } from '../../api';
 import { useConfirmDelete } from '../../components/ConfirmDeleteModal';
 import { DataTable, TableAction, TableActions, type DataColumn } from '../../components/DataTable';
+import { EditorModal } from '../../components/EditorModal';
 import { Empty } from '../../components/Empty';
 import { useBackendRows } from '../../hooks/useBackendRows';
 import { minor, money } from '../../utils/format';
@@ -139,63 +140,46 @@ export function SnapshotLedger({ snapshots, reload }: { snapshots: Snapshot[]; r
         )}
       </Card>
 
-      <SnapshotModal
-        key={editing ? `${editing.id}-${editing.currency}` : 'closed'}
+      {editing && <SnapshotModal
         snapshot={editing}
         close={() => setEditing(undefined)}
         saved={async () => {
           setEditing(undefined);
           await reload();
         }}
-      />
+      />}
       {confirmDeleteModal}
     </Stack>
   );
 }
 
-function SnapshotModal({ snapshot, close, saved }: { snapshot?: Snapshot; close: () => void; saved: () => Promise<void> }) {
+function SnapshotModal({ snapshot, close, saved }: { snapshot: Snapshot; close: () => void; saved: () => Promise<void> }) {
   type Amount = number | string;
   const [form, setForm] = useState<{ date: string; cash: Amount; invested: Amount; portfolio: Amount }>({
-    date: snapshot?.observed_on ?? '',
-    cash: (snapshot?.cash_minor ?? 0) / 100,
-    invested: (snapshot?.invested_minor ?? 0) / 100,
-    portfolio: (snapshot?.portfolio_minor ?? 0) / 100,
+    date: snapshot.observed_on,
+    cash: snapshot.cash_minor / 100,
+    invested: snapshot.invested_minor / 100,
+    portfolio: snapshot.portfolio_minor / 100,
   });
-  const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
   const save = async () => {
-    if (!snapshot || saving) return;
-    setSaving(true);
-    try {
-      await updateSnapshot(snapshot.id, { observed_on: form.date, currency: snapshot.currency,
-        cash_minor: minor(form.cash), invested_minor: minor(form.invested), portfolio_minor: minor(form.portfolio) });
-      await saved();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-      setSaving(false);
-    }
+    await updateSnapshot(snapshot.id, { observed_on: form.date, currency: snapshot.currency,
+      cash_minor: minor(form.cash), invested_minor: minor(form.invested), portfolio_minor: minor(form.portfolio) });
+    await saved();
   };
   return (
-    <Modal opened={!!snapshot} onClose={close} title="Correct snapshot" closeOnClickOutside={!saving} closeOnEscape={!saving} withCloseButton={!saving}>
-      <Stack gap="sm" inert={saving}>
-        {error && <Alert color="red">{error}</Alert>}
-        <SimpleGrid cols={2}>
-          <TextInput type="date" label="Date" value={form.date} onChange={event => setForm({ ...form, date: event.currentTarget.value })} />
-          <TextInput readOnly label="Currency" value={snapshot?.currency ?? ''} />
-          <NumberInput min={0} decimalScale={2} label="Cash" value={form.cash} onChange={cash => setForm({ ...form, cash })} />
-          <NumberInput min={0} decimalScale={2} label="Amount invested" value={form.invested} onChange={invested => setForm({ ...form, invested })} />
-          <NumberInput min={0} decimalScale={2} label="Investments" value={form.portfolio} onChange={portfolio => setForm({ ...form, portfolio })} />
-        </SimpleGrid>
-        <Group justify="space-between">
-          <Text size="sm" c="dimmed">Corrected total</Text>
-          <Text fw={700}>{money(minor(form.cash) + minor(form.portfolio), snapshot?.currency ?? 'EUR')}</Text>
-        </Group>
-        <Text size="xs" c="dimmed">The date applies to every currency in this snapshot. Changing amounts replaces the breakdown for this currency with corrected totals.</Text>
-        <Group justify="end">
-          <Button variant="subtle" onClick={close}>Cancel</Button>
-          <Button loading={saving} disabled={Object.values(form).includes('')} onClick={save}>Save correction</Button>
-        </Group>
-      </Stack>
-    </Modal>
+    <EditorModal close={close} title="Correct snapshot" save={save} submit="Save correction">
+      <SimpleGrid cols={{ base: 1, xs: 2 }}>
+        <TextInput required type="date" label="Date" value={form.date} onChange={event => setForm({ ...form, date: event.currentTarget.value })} />
+        <TextInput readOnly label="Currency" value={snapshot.currency} />
+        <NumberInput required min={0} decimalScale={2} label="Cash" value={form.cash} onChange={cash => setForm({ ...form, cash })} />
+        <NumberInput required min={0} decimalScale={2} label="Amount invested" value={form.invested} onChange={invested => setForm({ ...form, invested })} />
+        <NumberInput required min={0} decimalScale={2} label="Investments" value={form.portfolio} onChange={portfolio => setForm({ ...form, portfolio })} />
+      </SimpleGrid>
+      <Group justify="space-between">
+        <Text size="sm" c="dimmed">Corrected total</Text>
+        <Text fw={700}>{money(minor(form.cash) + minor(form.portfolio), snapshot.currency)}</Text>
+      </Group>
+      <Text size="xs" c="dimmed">The date applies to every currency in this snapshot. Changing amounts replaces the breakdown for this currency with corrected totals.</Text>
+    </EditorModal>
   );
 }

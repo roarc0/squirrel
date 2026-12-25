@@ -214,6 +214,14 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await remove.first().waitFor();
   await page.getByRole('group', {name:'Chart series'}).getByText('Net worth €151.00').waitFor();
   assert.equal(await remove.count(), 2);
+  await page.getByRole('button',{name:'Edit snapshot'}).first().click();
+  await dialog.getByText(/replaces the breakdown/).waitFor();
+  const correctionCash = dialog.getByLabel(/^Cash/);
+  await correctionCash.fill('');
+  await dialog.getByRole('button',{name:'Save correction'}).click();
+  assert.ok(await correctionCash.evaluate(el=>el === document.activeElement));
+  await dialog.getByRole('button',{name:'Cancel'}).click();
+  await dialog.waitFor({state:'hidden'});
   await remove.first().click();
   assert.match(await dialog.innerText(), /EUR/);
   assert.match(await dialog.innerText(), /USD/);
@@ -367,6 +375,16 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await chart.press('ArrowRight');
   assert.match(await chart.getAttribute('aria-label'), /Portfolio weight 100.0%/);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  await page.getByRole('button', {name:'Edit Example Zero ETF in EUR test', exact:true}).click();
+  const pacInput = dialog.getByLabel(/^PAC share/);
+  await pacInput.fill('');
+  await dialog.getByRole('button',{name:'Save investment'}).click();
+  assert.ok(await pacInput.evaluate(el=>el === document.activeElement));
+  await dialog.getByRole('button',{name:/Use max/}).click();
+  assert.equal(await pacInput.inputValue(),'100');
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth === el.clientWidth));
+  await dialog.getByRole('button',{name:'Cancel'}).click();
+  await dialog.waitFor({state:'hidden'});
   const editShare = page.getByRole('button', {name:'Edit PAC share for Example Zero ETF in EUR test'});
   await editShare.click();
   const share = page.getByLabel('PAC share for Example Zero ETF in EUR test', {exact:true});
@@ -2508,6 +2526,68 @@ test('Market cards, charts and search use the shell palette in both themes', asy
     await page.getByRole('button',{name:'Open navigation'}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
     assert.deepEqual(await colors(panel('Deposit facility')),shell);
+  }
+  assert.deepEqual(errors,[]);
+});
+
+test('portfolio editors validate before writing, keep failed drafts and clear cancelled ones', async t => {
+  const { page, open, errors } = await portfolioOnPhone(t);
+  await open('/accounts','Add account');
+  const dialog = page.getByRole('dialog');
+  const button = name => page.getByRole('button',{name,exact:true});
+  const save = button('Save account');
+  const name = dialog.getByLabel(/^Name/);
+  const balance = dialog.getByLabel(/^Current cash balance/);
+  let attempts = 0, release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route('**/v1.AccountService/CreateAccount',async route=>{
+    if (++attempts > 1) return route.continue();
+    await pending;
+    await route.fulfill({status:400,json:{code:'invalid_argument',message:'Test save failed'}});
+  });
+  await button('Add account').click();
+  await save.waitFor();
+  const checkActions = async action => {
+    const [cancel, submit] = await Promise.all([button('Cancel').boundingBox(), action.boundingBox()]);
+    assert.ok(cancel.x + cancel.width <= submit.x && Math.abs(cancel.y - submit.y) < 2);
+    assert.ok(submit.y + submit.height <= page.viewportSize().height);
+  };
+  await checkActions(save);
+  await save.click();
+  assert.ok(await name.evaluate(el=>el === document.activeElement));
+  await name.fill('River Bank');
+  await balance.fill('');
+  await save.click();
+  assert.ok(await balance.evaluate(el=>el === document.activeElement));
+  await balance.fill('0');
+  await balance.press('Enter');
+  await button('Add tier').click();
+  assert.equal(await dialog.getByLabel('Remove tier').count(),2);
+  await dialog.getByLabel('Remove tier').last().click();
+  assert.equal(attempts,0);
+  const request = page.waitForRequest('**/v1.AccountService/CreateAccount');
+  await save.click();
+  await request;
+  await page.keyboard.press('Escape');
+  assert.ok(await button('Cancel').isDisabled());
+  release();
+  await dialog.getByRole('alert').getByText(/Test save failed/).waitFor();
+  assert.equal(await name.inputValue(),'River Bank');
+  await save.press('Enter');
+  await dialog.waitFor({state:'hidden'});
+  await page.getByText('River Bank',{exact:true}).first().waitFor();
+  assert.equal(attempts,2);
+
+  await open('/instruments','Instrument finder');
+  for (const width of [390,1366]) {
+    await page.setViewportSize({width,height:844});
+    await button('Add instrument').click();
+    await name.waitFor();
+    assert.equal(await name.inputValue(),'');
+    await checkActions(button('Save instrument'));
+    await name.fill('Cancelled draft');
+    await button('Cancel').click();
+    await dialog.waitFor({state:'hidden'});
   }
   assert.deepEqual(errors,[]);
 });
