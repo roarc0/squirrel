@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Anchor, Box, Button, Group, Modal, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
 import { ResourceLink } from '../../../components/resources/Resources';
-import { getHideBalancesState, money } from '../../../utils/format';
+import { getHideBalancesState, money, signedMoney } from '../../../utils/format';
 import { breakdown, labels, waterfall, type Entry, type Result } from './performance';
 
 type Detail = { label: string; entries: Entry[] };
@@ -81,7 +81,7 @@ function Waterfall({ steps, currency, onOpen }: {
     {rows.map((row, i) => {
       const { amount, total, label } = row;
       const start = x(total - amount), end = x(total);
-      const signed = (amount > 0 ? '+' : '') + money(amount, currency);
+      const signed = signedMoney(amount, currency);
       const last = i === rows.length - 1;
       const color = amount < 0 ? 'red' : amount > 0 ? 'teal' : 'dimmed';
       return <UnstyledButton key={label} type="button" w="100%" mih={40}

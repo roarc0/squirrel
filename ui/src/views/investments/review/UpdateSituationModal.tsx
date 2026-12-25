@@ -9,7 +9,7 @@ import { saveReview } from './saveReview';
 import { IconPlus, IconTable } from '@tabler/icons-react';
 import { holdingClient, type Account, type Holding, type Instrument, type Snapshot } from '../../../api';
 import { LastCheck } from '../../../components/LastCheck';
-import { localDateISO, money } from '../../../utils/format';
+import { localDateISO, money, signedPercent, signedMoney } from '../../../utils/format';
 import { confirmReplacement } from '../../../utils/snapshot';
 import { InstrumentSelect } from '../InstrumentSelect';
 import { PositionRow } from './PositionRow';
@@ -282,7 +282,7 @@ export function UpdateSituationModal({ userKey, initialCash, initialScope, onClo
                 {currency} total · {row.before !== row.after && `${money(row.before, currency)} → `}{money(row.after, currency)}
               </Text>
               <Text size="xs" c="dimmed">Invested {money(row.invested, currency)}
-                {row.missingBasis ? ' · Incomplete cost basis' : row.invested > 0 && ` · Unrealized gain / loss ${money(row.value - row.invested, currency)} (${((row.value - row.invested) / row.invested * 100).toFixed(1)}%)`}
+                {row.missingBasis ? ' · Incomplete cost basis' : row.invested > 0 && ` · Unrealized gain / loss ${signedMoney(row.value - row.invested, currency)} (${signedPercent((row.value - row.invested) / row.invested * 100)})`}
               </Text>
             </Group>
           ))}

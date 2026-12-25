@@ -6,7 +6,7 @@ import { Empty } from '../../components/Empty';
 import { SnapshotChart } from '../../components/SnapshotChart';
 import { SubnavTabs } from '../../components/SubnavTabs';
 import { priorSnapshot } from '../../utils/snapshot';
-import { localDateISO, checkAge, getHideBalancesState, label, missingCostBasis, money } from '../../utils/format';
+import { localDateISO, checkAge, changeColor, signedMoney, signedPercent, label, missingCostBasis, money } from '../../utils/format';
 import { chipColor } from '../../utils/visual';
 import { useProfile } from '../../hooks/useProfile';
 import { DiagnosticsView } from './DiagnosticsView';
@@ -114,8 +114,8 @@ function CurrentWealth({ item, accountCount, holdings, latest }: {
     <>
       <Text fw={750} className="wealth-amount">{fmt(item.total_minor)}</Text>
       <Text size="xs" c="dimmed">
-        {latest ? <><Text span fw={650} c={change > 0 ? 'teal' : change < 0 ? 'red' : 'inherit'}>
-          {change > 0 && !getHideBalancesState() ? '+' : ''}{fmt(change)}</Text> since {latest.observed_on}</>
+        {latest ? <><Text span fw={650} c={changeColor(change)}>
+          {signedMoney(change, item.currency)}</Text> since {latest.observed_on}</>
           : 'Cash and investments in active accounts'}
       </Text>
       <div className="wealth-balances">
@@ -133,8 +133,8 @@ function CurrentWealth({ item, accountCount, holdings, latest }: {
       <Box className="wealth-gain">
         <Text size="xs" c="dimmed">Unrealized gain / loss</Text>
         {hasBasis ? <>
-          <Text fw={650} c={gain >= 0 ? 'teal' : 'red'}>
-            {fmt(gain)} · {(gain / item.invested_minor * 100).toFixed(1)}%
+          <Text fw={650} c={changeColor(gain)}>
+            {signedMoney(gain, item.currency)} · {signedPercent(gain / item.invested_minor * 100)}
           </Text>
           <Text size="xs" c="dimmed">{fmt(item.invested_minor)} invested</Text>
         </> : <Text size="xs" c={incomplete ? 'orange' : 'dimmed'}>

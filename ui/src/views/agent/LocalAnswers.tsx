@@ -3,7 +3,7 @@ import { Anchor, Button, Card, Group, NativeSelect, NumberInput, SimpleGrid, Sta
 import { IconCalendarStats, IconChartCircles, IconCoins, IconClock } from '@tabler/icons-react';
 import { summaryClient, type Account, type Holding, type Instrument, type Snapshot } from '../../api';
 import type { FundComposition } from '../../pb/v1/summary_pb.js';
-import { getHideBalancesState, localDateISO, minor, money, percent } from '../../utils/format';
+import { signedMoney, localDateISO, minor, money, percent } from '../../utils/format';
 import { historyPoint } from '../../utils/snapshot';
 import { overlap, positions } from '../investments/analysis/analysis';
 import { shareLabel } from '../investments/analysis/geoRadar';
@@ -64,7 +64,7 @@ function Changes({ accounts, holdings, currency, snapshots }: Portfolio & { snap
   const result = latestChanges(accounts, holdings, snapshots, currency);
   if (!result) return <Text size="sm">No earlier day for {currency} yet. <Anchor href="/accounts">Update cash</Anchor> on different days to compare.</Text>;
   const { before, cash, value, invested, changes } = result;
-  const delta = (amount: number) => (!getHideBalancesState() && amount > 0 ? '+' : '') + money(amount, currency);
+  const delta = (amount: number) => signedMoney(amount, currency);
   const basis = historyPoint(before)?.invested;
   return <>
     <Text size="sm">Total {money(before.total_minor, currency)} → {money(cash + value, currency)} ({delta(cash + value - before.total_minor)})</Text>

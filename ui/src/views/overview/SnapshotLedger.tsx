@@ -7,7 +7,7 @@ import { DataTable, TableAction, TableActions, type DataColumn } from '../../com
 import { EditorModal } from '../../components/EditorModal';
 import { Empty } from '../../components/Empty';
 import { useBackendRows } from '../../hooks/useBackendRows';
-import { minor, money } from '../../utils/format';
+import { minor, money, signedMoney, signedPercent, changeColor } from '../../utils/format';
 
 export function SnapshotLedger({ snapshots, reload }: { snapshots: Snapshot[]; reload: () => Promise<void> }) {
   const [editing, setEditing] = useState<Snapshot>();
@@ -76,10 +76,10 @@ export function SnapshotLedger({ snapshots, reload }: { snapshots: Snapshot[]; r
             <Text
               size="xs"
               fw={700}
-              c={isPositive ? 'teal' : 'red'}
+              c={changeColor(delta.diff)}
               style={{ fontFamily: 'ui-monospace, monospace' }}
             >
-              {isPositive ? '+' : ''}{money(delta.diff, item.currency)}
+              {signedMoney(delta.diff, item.currency)}
             </Text>
             {delta.pct !== undefined && <Badge
               size="xs"
@@ -87,7 +87,7 @@ export function SnapshotLedger({ snapshots, reload }: { snapshots: Snapshot[]; r
               color={isPositive ? 'teal' : 'red'}
               style={{ fontFamily: 'ui-monospace, monospace' }}
             >
-              {isPositive ? '+' : ''}{delta.pct.toFixed(1)}%
+              {signedPercent(delta.pct)}
             </Badge>}
           </Group>
         );

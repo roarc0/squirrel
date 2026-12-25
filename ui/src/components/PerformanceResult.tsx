@@ -1,6 +1,6 @@
 import { Group, Text } from '@mantine/core';
 import { IconTrendingDown, IconTrendingUp } from '@tabler/icons-react';
-import { getHideBalancesState, money } from '../utils/format';
+import { getHideBalancesState, signedMoney, signedPercent, changeColor } from '../utils/format';
 import { performanceMood } from '../utils/visual';
 
 export function PerformanceResult({
@@ -22,13 +22,13 @@ export function PerformanceResult({
   return (
     <Group gap={4} wrap="nowrap" align="center">
       {mood && <Text title={state.label} size="lg" lh={1}>{state.emoji}</Text>}
-      {change >= 0 ? (
+      {change === 0 ? null : change > 0 ? (
         <IconTrendingUp size={14} color="var(--gain)" />
       ) : (
         <IconTrendingDown size={14} color="var(--loss)" />
       )}
-      <Text size="sm" fw={700} c={change >= 0 ? 'var(--gain)' : 'var(--loss)'}>
-        {change >= 0 ? '+' : ''}{money(change, currency)} · {change >= 0 ? '+' : ''}{changePercent.toFixed(1)}%
+      <Text size="sm" fw={700} c={changeColor(change)}>
+        {signedMoney(change, currency)} · {signedPercent(changePercent)}
       </Text>
     </Group>
   );

@@ -34,26 +34,42 @@ export const currencySymbol = (currency: string = 'EUR'): string => {
   }
 };
 
-export const money = (value: number | undefined, currency: string) => {
-  if (hideBalancesGlobal) return '••••••';
-  if (value === undefined || !Number.isFinite(value)) return '—';
-  const curr = currency || 'EUR';
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency: curr, maximumFractionDigits: 2 }).format(value / 100);
-  } catch {
-    return `${curr} ${(value / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  }
-};
+const formatters = new Map<string, Intl.NumberFormat>();
 
-export const compactMoney = (value: number, currency: string) => {
+function formatMoney(value: number | undefined, currency: string, compact: boolean) {
+  if (value === undefined || !Number.isFinite(value)) return '—';
   if (hideBalancesGlobal) return '••••••';
   const curr = currency || 'EUR';
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency: curr, notation: 'compact', maximumFractionDigits: 1 }).format(value / 100);
-  } catch {
-    return `${curr} ${(value / 100).toLocaleString(undefined, { notation: 'compact', maximumFractionDigits: 1 })}`;
+  const key = curr + (compact ? ':compact' : ':standard');
+  const units = value === 0 ? 0 : value / 100;
+  let formatter = formatters.get(key);
+  if (!formatter) {
+    const options: Intl.NumberFormatOptions = compact
+      ? { notation: 'compact', maximumFractionDigits: 1 }
+      : { maximumFractionDigits: 2 };
+    try {
+      formatter = new Intl.NumberFormat(undefined, { style: 'currency', currency: curr, ...options });
+      formatters.set(key, formatter);
+    } catch {
+      return `${curr} ${units.toLocaleString(undefined, compact ? options : { ...options, minimumFractionDigits: 2 })}`;
+    }
   }
-};
+  return formatter.format(units);
+}
+
+export const money = (value: number | undefined, currency: string) => formatMoney(value, currency, false);
+export const compactMoney = (value: number, currency: string) => formatMoney(value, currency, true);
+
+export const signedMoney = (value: number | undefined, currency: string) =>
+  (!hideBalancesGlobal && value !== undefined && Number.isFinite(value) && value > 0 ? '+' : '') + money(value, currency);
+
+export function signedPercent(points: number) {
+  if (!Number.isFinite(points)) return '—';
+  const text = points.toFixed(2);
+  return Number(text) === 0 ? '0.00%' : (points > 0 ? '+' : '') + text + '%';
+}
+
+export const changeColor = (value: number) => value > 0 ? 'var(--gain)' : value < 0 ? 'var(--loss)' : 'dimmed';
 
 export const missingCostBasis = (value: number, invested: number) => value > 0 && invested === 0;
 
@@ -76,9 +92,6 @@ export const instrumentLabels: Record<InstrumentType, string> = {
 
 export const label = (value: string) =>
   value.replaceAll('_', ' ').replace(/^./, character => character.toUpperCase());
-
-export const confirmDelete = (kind: string, name: string, consequence = '') =>
-  window.confirm(`Delete ${kind} “${name}”?${consequence ? `\n\n${consequence}` : ''}\n\nThis cannot be undone.`);
 
 export function relativeDate(dateString: string | undefined | null, now: number = Date.now()): string {
   if (!dateString) return '—';

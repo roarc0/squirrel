@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Instrument } from '../api.ts';
-import { checkAge, compactMoney, currencySymbol, instrumentLabels, localDateISO, relativeDate, setHideBalancesState } from './format.ts';
+import { checkAge, money, signedMoney, signedPercent, compactMoney, currencySymbol, instrumentLabels, localDateISO, relativeDate, setHideBalancesState } from './format.ts';
 import { builtInPresets, computeInstrumentScore, defaultFilters, defaultRankFilters, isESG, matchesFilters, matchesRankFilters, parseSearchTerms, resolveInstrumentProvider } from './rankFilters.ts';
 import { chartGeometry, chartTickIndexes, chipColor, filterChartRange, matchesExactFilters, nearestChartIndex, pageBounds, performanceMood } from './visual.ts';
 
@@ -550,4 +550,22 @@ test('gain and loss use the older confirmation even after a record edit', () => 
       assert.deepEqual(checkAge({ ...position, [field]: date }, now), { label: 'Unchecked · Review', review: true });
     }
   }
+});
+
+test('signed amounts preserve currency and missing values and never prefix a mask or rounded zero', () => {
+  for (const currency of ['EUR', 'USD', 'GBP']) {
+    assert.equal(signedMoney(101, currency), '+' + money(101, currency));
+    assert.equal(signedMoney(-101, currency), money(-101, currency));
+    assert.equal(signedMoney(-0, currency), money(0, currency));
+    assert.equal(signedMoney(undefined, currency), '—');
+    assert.equal(compactMoney(NaN, currency), '—');
+  }
+  assert.equal(signedPercent(-0.0001), '0.00%');
+  assert.equal(signedPercent(0.125), '+0.13%');
+  assert.equal(signedPercent(-3.1), '-3.10%');
+  assert.equal(signedPercent(Infinity), '—');
+  setHideBalancesState(true);
+  try {
+    for (const n of [-101, 0, 101]) assert.equal(signedMoney(n,'EUR'), '••••••');
+  } finally { setHideBalancesState(false); }
 });

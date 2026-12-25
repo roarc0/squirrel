@@ -7,7 +7,7 @@ import { accountClient, updateHolding, type Account, type Holding, type Instrume
 import { ISINBadge, TickerBadge } from '../../components/Chip';
 import { DataTable, TableAction, type DataColumn, type SortDirection } from '../../components/DataTable';
 import { LastCheck } from '../../components/LastCheck';
-import { getHideBalancesState, instrumentLabels, label, money, percent } from '../../utils/format';
+import { getHideBalancesState, instrumentLabels, label, money, percent, signedMoney, signedPercent, changeColor } from '../../utils/format';
 import { allocationLabels } from './dashboard';
 import { reviewPortfolio, startReview } from './review/review';
 import { saveReview } from './review/saveReview';
@@ -109,9 +109,9 @@ export function AccountHoldings({
     { key: 'profit', label: 'Gain / loss', sortable: true, render: h => {
       if (!h.invested_minor) return <Text size="xs" c="dimmed">{h.value_minor ? 'No cost basis' : '—'}</Text>;
       const gain = h.value_minor - h.invested_minor;
-      return <Box c={gain > 0 ? 'var(--gain)' : gain < 0 ? 'var(--loss)' : 'dimmed'}>
-        <Text size="sm" fw={650}>{money(gain, currency)}</Text>
-        <Text size="xs">{(gain / h.invested_minor * 100).toFixed(2)}%</Text>
+      return <Box c={changeColor(gain)}>
+        <Text size="sm" fw={650}>{signedMoney(gain, currency)}</Text>
+        <Text size="xs">{signedPercent(gain / h.invested_minor * 100)}</Text>
       </Box>;
     } },
     { key: 'weight', label: 'Account %', render: h => {

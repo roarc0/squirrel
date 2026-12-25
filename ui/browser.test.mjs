@@ -332,6 +332,7 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await tip.getByText('••••••', {exact:true}).first().waitFor();
   assert.doesNotMatch(await tip.innerText(), /[$€]/);
   assert.doesNotMatch(await wealth.getAttribute('aria-label'), /[$€]/);
+  assert.doesNotMatch(await page.locator('#snapshots').innerText(), /[+−-]••••••/);
   await page.keyboard.press('Control+h');
   await tip.getByText('$120.00', {exact:true}).first().waitFor();
   await page.mouse.move(1,1);

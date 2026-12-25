@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Anchor, Box, Button, Group, NativeSelect, SimpleGrid, Stack, Text } from '@mantine/core';
 import { IconChevronDown, IconChevronUp } from '@tabler/icons-react';
 import type { Snapshot } from '../api';
-import { getHideBalancesState, money } from '../utils/format';
+import { signedMoney, money } from '../utils/format';
 import { historyPoint, positionChanges } from '../utils/snapshot';
 import type { ChartZoom } from './LineChart';
 
@@ -27,7 +27,7 @@ export function SnapshotComparison({ rows, isin, wealth, children }: {
   const key = wealth ? 'total' : 'value';
   const difference = a[key] !== undefined && b[key] !== undefined ? b[key] - a[key] : undefined;
   const fmt = (n?: number) => n === undefined ? '—' : money(n, after.currency);
-  const delta = (n?: number) => n !== undefined && n > 0 && !getHideBalancesState() ? '+' + fmt(n) : fmt(n);
+  const delta = (n?: number) => signedMoney(n, after.currency);
   const changes = open && !isin ? positionChanges(before, after) : undefined;
   return (
     <>
