@@ -2698,3 +2698,33 @@ test('market retries keep saved rates, source warnings and manual refresh separa
   assert.deepEqual(requests,[false,false,true]);
   assert.deepEqual(errors,[]);
 });
+
+test('Agent requests chat history on demand and keeps failed deletions recoverable', async t => {
+  const {page, origin, errors} = await portfolioOnPhone(t);
+  const chat = {id:'chat-history',title:'Review',messages:[{role:'user',content:'Sample question'}]};
+  assert.ok((await page.request.post(origin+'/v1.SystemService/SaveChatSession', {data:chat})).ok());
+  let lists = 0;
+  page.on('request', request => { if (request.url().endsWith('/ListChatSessions')) lists++; });
+  await page.goto(origin+'/agent?session='+chat.id);
+  await page.getByText('Sample question', {exact:true}).waitFor();
+  assert.equal(lists, 0);
+  await page.route('**/v1.SystemService/ListChatSessions', route =>
+    route.fulfill({status:503,json:{code:'unavailable',message:'History offline'}}), {times:1});
+  await page.getByRole('button',{name:'History',exact:true}).click();
+  const history = page.getByRole('dialog',{name:/Chat history/});
+  await history.getByText('History offline').waitFor();
+  await history.getByRole('button',{name:'Retry'}).click();
+  await history.getByRole('button',{name:'Open chat Review'}).waitFor();
+  await history.getByRole('button',{name:'Delete chat'}).click();
+  const confirm = page.getByRole('dialog',{name:'Delete chat?'});
+  await confirm.getByText(/Review/).first().waitFor();
+  await page.route('**/v1.SystemService/DeleteChatSession', route =>
+    route.fulfill({status:503,json:{code:'unavailable',message:'Delete failed'}}), {times:1});
+  const remove = confirm.getByRole('button',{name:'Delete chat'});
+  await remove.click();
+  await confirm.getByText('Delete failed').waitFor();
+  await remove.click();
+  await history.getByText('No saved conversations yet').waitFor();
+  assert.equal(new URL(page.url()).searchParams.has('session'),false);
+  assert.deepEqual(errors,[]);
+});

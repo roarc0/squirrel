@@ -163,8 +163,8 @@ function toChatSession(s: Session): ChatSessionData {
   };
 }
 
-export async function listChatSessions(): Promise<ChatSessionData[]> {
-  const res = await systemClient.listChatSessions({});
+export async function listChatSessions(signal: AbortSignal): Promise<ChatSessionData[]> {
+  const res = await systemClient.listChatSessions({}, { signal });
   return res.sessions.map(toChatSession);
 }
 
@@ -193,9 +193,9 @@ export async function renameChatSession(id: string, title: string) {
   if (!res.success) throw new Error('Could not rename this conversation.');
 }
 
-export async function deleteChatSession(id: string): Promise<boolean> {
+export async function deleteChatSession(id: string) {
   const res = await systemClient.deleteChatSession({ id });
-  return Boolean(res.success);
+  if (!res.success) throw new Error('Could not delete this conversation.');
 }
 
 export async function updateAIConfig(patch: {

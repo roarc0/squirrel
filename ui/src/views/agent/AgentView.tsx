@@ -1,15 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import {
   IconSquareFilled,
-  IconTrash,
   IconSettings,
   IconHistory,
   IconPlus,
-  IconMessage,
-  IconPencil,
-  IconCheck,
-  IconX,
-  IconClock,
   IconArrowUp,
   IconLock,
   IconAdjustmentsHorizontal,
@@ -24,31 +18,24 @@ import {
   Button,
   Card,
   Code,
-  Divider,
-  Drawer,
   Group,
   Loader,
   Anchor,
   Paper,
-  ScrollArea,
   Checkbox,
   Stack,
   Text,
-  TextInput,
   Textarea,
-  Tooltip,
 } from '@mantine/core';
 import type { AIConfigResponse, Account, Holding, Instrument, Snapshot, Summary } from '../../api';
-import type { ChatSessionData, ChatMessageData } from './api';
+import { ChatHistory } from './ChatHistory';
+import type { ChatMessageData } from './api';
 import { ViewShell } from '../../components/ViewShell';
 import { SectionHeader } from '../../components/SectionHeader';
 import {
   streamChat,
-  listChatSessions,
   getChatSession,
   saveChatSession,
-  renameChatSession,
-  deleteChatSession,
   stopChatSession,
   getChatStatus,
 } from './api';
@@ -130,26 +117,11 @@ export function AgentView({
   };
 
   const abortControllerRef = useRef<AbortController | null>(null);
-  const [sessions, setSessions] = useState<ChatSessionData[]>([]);
   const [activeSessionId, setActiveSessionId] = useState(getURLSessionId);
   const [opening, setOpening] = useState<'loading' | 'failed' | null>(activeSessionId ? 'loading' : null);
   const [activeSessionTitle, setActiveSessionTitle] = useState<string>('New Conversation');
   const [historyOpened, setHistoryOpened] = useState(false);
-  const [editingTitleId, setEditingTitleId] = useState<string | null>(null);
-  const [titleError, setTitleError] = useState('');
-  const [editTitleValue, setEditTitleValue] = useState<string>('');
-
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-
-  const refreshSessions = async () => {
-    try {
-      const list = await listChatSessions();
-      setSessions(list);
-      return list;
-    } catch {
-      return [];
-    }
-  };
 
   const consumeReply = async (
     request: Parameters<typeof streamChat>[0], controller: AbortController,
@@ -212,7 +184,6 @@ export function AgentView({
         const previous = last?.role === 'assistant' ? loadedMsgs.slice(0, -1) : loadedMsgs;
         const id = last?.role === 'assistant' ? last.id : `assistant-${Date.now()}`;
         await consumeReply({ sessionId, resumeOnly: true }, controller, previous, id);
-        void refreshSessions();
       }
     } catch (cause) {
       if (controller.signal.aborted) return;
@@ -228,7 +199,6 @@ export function AgentView({
 
   useEffect(() => {
     const handleUrlState = () => {
-      void refreshSessions();
       void loadSession(getURLSessionId(), false);
     };
     handleUrlState();
@@ -271,39 +241,9 @@ export function AgentView({
       }));
 
     await saveChatSession(sessionId, titleToSave || 'New Conversation', payloadMessages);
-    void refreshSessions();
   };
 
   const createNewChat = () => void loadSession(null);
-
-  const removeSession = async (id: string, e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    try {
-      await deleteChatSession(id);
-      const remaining = await refreshSessions();
-      if (id === activeSessionId) {
-        if (remaining.length > 0) {
-          await loadSession(remaining[0].id);
-        } else {
-          createNewChat();
-        }
-      }
-    } catch {
-      /* optional */
-    }
-  };
-
-  const saveEditedTitle = async (id: string) => {
-    const title = editTitleValue.trim() || 'Conversation';
-    try {
-      await renameChatSession(id, title);
-      if (id === getURLSessionId()) setActiveSessionTitle(title);
-      setEditingTitleId(null);
-      void refreshSessions();
-    } catch (cause) {
-      setTitleError(cause instanceof Error ? cause.message : 'Could not rename this conversation.');
-    }
-  };
 
   const saveSettings = (newSettings: AISettings) => {
     setSessionKey({ endpoint: newSettings.endpoint, apiKey: newSettings.apiKey });
@@ -423,7 +363,6 @@ export function AgentView({
           portfolioContextJson: contextJSON,
           sessionId: currentSessionId,
         }, controller, updatedMessages, assistantMsgId);
-      void refreshSessions();
     } catch (cause) {
       if (controller.signal.aborted) return;
 
@@ -471,10 +410,7 @@ export function AgentView({
               variant="default"
               size="xs"
               leftSection={<IconHistory size={14} />}
-              onClick={() => {
-                void refreshSessions();
-                setHistoryOpened(true);
-              }}
+              onClick={() => setHistoryOpened(true)}
             >
               History
             </Button>
@@ -692,145 +628,8 @@ export function AgentView({
         </Stack>
       </Paper>
 
-      <Drawer
-        opened={historyOpened}
-        onClose={() => setHistoryOpened(false)}
-        title={
-          <Group gap="xs">
-            <IconHistory size={20} color="var(--mantine-color-teal-6)" />
-            <Text fw={750} size="md">
-              Chat history ({sessions.length})
-            </Text>
-          </Group>
-        }
-        position="right"
-        size="md"
-        padding="md"
-      >
-        <Stack gap="md" style={{ height: '100%' }}>
-          <Group justify="space-between" align="center">
-            <Text size="xs" c="dimmed">
-              Open a conversation to continue.
-            </Text>
-            <Button size="xs" variant="light" color="teal" leftSection={<IconPlus size={14} />} onClick={() => { createNewChat(); setHistoryOpened(false); }}>
-              New chat
-            </Button>
-          </Group>
-          <Divider />
-          <ScrollArea.Autosize mah={640} offsetScrollbars>
-            {sessions.length === 0 ? (
-              <Stack align="center" py="xl" gap="xs">
-                <IconMessage size={32} color="var(--mantine-color-dimmed)" />
-                <Text fw={650} size="sm">
-                  No saved conversations yet
-                </Text>
-                <Text size="xs" c="dimmed">
-                  Your chats will appear here.
-                </Text>
-              </Stack>
-            ) : (
-              <Stack gap="xs">
-                {sessions.map(s => {
-                  const isActive = s.id === activeSessionId;
-                  const isEditing = editingTitleId === s.id;
-                  return (
-                    <Card
-                      key={s.id}
-                      withBorder
-                      radius="md"
-                      p="sm"
-                      style={{
-                        cursor: 'pointer',
-                        borderColor: isActive ? 'var(--mantine-color-teal-6)' : undefined,
-                        background: isActive ? 'var(--mantine-color-teal-light)' : 'var(--mantine-color-body)',
-                      }}
-                      onClick={() => {
-                        void loadSession(s.id);
-                        setHistoryOpened(false);
-                      }}
-                    >
-                      <Group justify="space-between" align="center" wrap="nowrap" mb={4}>
-                        {isEditing ? (
-                          <Group gap="xs" style={{ flex: 1 }} onClick={e => e.stopPropagation()}>
-                            <TextInput
-                              size="xs"
-                              aria-label="Chat title"
-                              error={titleError}
-                              value={editTitleValue}
-                              onChange={e => setEditTitleValue(e.currentTarget.value)}
-                              style={{ flex: 1 }}
-                              autoFocus
-                              onKeyDown={e => {
-                                if (e.key === 'Enter') void saveEditedTitle(s.id);
-                                else if (e.key === 'Escape') setEditingTitleId(null);
-                              }}
-                            />
-                            <ActionIcon aria-label="Save chat title" size="xs" color="teal" onClick={() => void saveEditedTitle(s.id)}>
-                              <IconCheck size={14} />
-                            </ActionIcon>
-                            <ActionIcon aria-label="Cancel chat title edit" size="xs" color="gray" onClick={() => setEditingTitleId(null)}>
-                              <IconX size={14} />
-                            </ActionIcon>
-                          </Group>
-                        ) : (
-                          <Group gap="xs" align="center" style={{ flex: 1, minWidth: 0 }}>
-                            <IconMessage size={16} color={isActive ? 'var(--mantine-color-teal-6)' : 'var(--mantine-color-dimmed)'} />
-                            <Text fw={isActive ? 750 : 600} size="sm" truncate style={{ flex: 1 }}>
-                              {s.title}
-                            </Text>
-                            {isActive && <Badge size="xs" color="teal">Active</Badge>}
-                          </Group>
-                        )}
-                        <Group gap={4} style={{ flexShrink: 0 }} onClick={e => e.stopPropagation()}>
-                          {!isEditing && (
-                            <Tooltip label="Rename">
-                              <ActionIcon
-                              size="xs"
-                              variant="subtle"
-                              color="gray"
-                              aria-label="Rename chat"
-                                onClick={() => {
-                                  setTitleError('');
-                                  setEditingTitleId(s.id);
-                                  setEditTitleValue(s.title);
-                                }}
-                              >
-                                <IconPencil size={14} />
-                              </ActionIcon>
-                            </Tooltip>
-                          )}
-                          <Tooltip label="Delete chat">
-                            <ActionIcon
-                              size="xs"
-                              variant="subtle"
-                              color="red"
-                              aria-label="Delete chat"
-                              onClick={e => void removeSession(s.id, e)}
-                            >
-                              <IconTrash size={14} />
-                            </ActionIcon>
-                          </Tooltip>
-                        </Group>
-                      </Group>
-                      <Group justify="space-between" align="center" mt={6}>
-                        <Group gap={4} align="center">
-                          <IconClock size={12} color="var(--mantine-color-dimmed)" />
-                          <Text size="11px" c="dimmed">
-                            {new Date(s.updated_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}
-                          </Text>
-                        </Group>
-                        <Badge size="xs" variant="light" color="gray">
-                          {s.message_count} {s.message_count === 1 ? 'msg' : 'msgs'}
-                        </Badge>
-                      </Group>
-                    </Card>
-                  );
-                })}
-              </Stack>
-            )}
-          </ScrollArea.Autosize>
-        </Stack>
-      </Drawer>
+      {historyOpened && <ChatHistory activeId={activeSessionId} busy={loading}
+        onClose={() => setHistoryOpened(false)} onSelect={loadSession} onRename={setActiveSessionTitle} />}
 
       <AISettingsModal
         opened={settingsOpened}
