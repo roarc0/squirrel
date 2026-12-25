@@ -1439,7 +1439,12 @@ test('profile refresh separates report changes from personal edits and skips fai
   const changes = page.getByRole('region',{name:'Profile comparison'});
   const click = name => page.getByRole('button',{name,exact:true}).click();
   await coverage.getByText('Countries').click();
+  await page.route('**/v1.SummaryService/ListFundCompositions', r=>r.fulfill({
+    status:503,json:{code:'unavailable',message:'Breakdowns offline'},
+  }),{times:1});
   await click('Refresh ETF profiles');
+  await page.getByRole('alert').filter({hasText:'Breakdowns offline'}).getByRole('button',{name:'Retry'}).click();
+  assert.equal(version,1,'rereading breakdowns must not repeat the ETF refresh');
   await changes.getByText('After refresh · €800.00 more identified').press('Enter');
   await changes.getByText('Report dates · 2025-01-31 → 2025-02-28').waitFor();
   await changes.getByText('Identified · €5,000.00 → €5,800.00').waitFor();

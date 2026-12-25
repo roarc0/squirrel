@@ -19,7 +19,7 @@ export function useFundProfiles(allAccounts: Account[], allHoldings: Holding[], 
   const onRefreshed = (isins: string[]) => reload({
     refreshInstruments: true,
     onLoaded: () => {
-      if (profiles) pending.current = { inputs, profiles, refreshed: new Set(isins) };
+      pending.current = profiles ? { inputs, profiles, refreshed: new Set(isins) } : undefined;
     },
   });
   const { refreshingISIN, refreshInstrument } = useRefreshInstrument(isin => onRefreshed([isin]));
@@ -32,12 +32,13 @@ export function useFundProfiles(allAccounts: Account[], allHoldings: Holding[], 
     const controller = new AbortController();
     const { signal } = controller;
     const previous = pending.current;
-    pending.current = undefined;
     setComparison(undefined);
     setError('');
     setProfiles(undefined);
     summaryClient.listFundCompositions({}, { signal }).then(res => {
       if (signal.aborted) return;
+      // A failed read can be retried without repeating the provider refresh.
+      if (pending.current === previous) pending.current = undefined;
       setProfiles(res.funds);
       if (previous) setComparison(previous.inputs === inputs ? previous : 'changed');
     }).catch(cause => {

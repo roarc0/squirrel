@@ -14,6 +14,12 @@ Use `--canvas` for the page, `--surface` for cards and dialogs, `--quiet` for in
 
 [EditorModal](../ui/src/components/EditorModal.tsx) keeps Cancel and Save in view while fields scroll. Account, investment, instrument and snapshot editors use it. Enter in a field leaves saving to the Save button. A failed request keeps the draft open with the error beside the actions. Check that blank required amounts stop submission and explicit zeros still save.
 
+### Failed requests
+
+Use [useRead](../ui/src/hooks/useRead.ts) for a panel that loads one resource. Pass a stable function that accepts an abort signal. Changing the selection cancels the previous request. [LoadError](../ui/src/components/LoadError.tsx) keeps the reason and Retry button beside the affected data. Retry repeats a read only. Keep explicit saves, undo and provider refreshes separate.
+
+For example, if the account save succeeds and the portfolio reload fails, keep the previous balances visible with a warning until a read succeeds. If the ETF comparison service fails, show any local matches as incomplete. Only report an empty result after a successful lookup.
+
 ## 2. Investments
 
 Keep holdings and PAC together. Compare current weights, target weights and future contributions using distinct labels. Keep the chart and primary totals high on the page. Put account and currency scope where it applies to all four tabs. The sketch shows selected rows.
