@@ -41,6 +41,8 @@ import { agentSettings, agentStatus, runningLocalModel } from './utils/agentSett
 import { useContinuousRefresh } from './hooks/useContinuousRefresh';
 import { Sidebar } from './components/Sidebar';
 import { type ThemeAccent, type ThemeScheme, resolveUserTheme, saveUserThemeLocally, buildMantineTheme, themeCssResolver } from './utils/userTheme';
+import { LoadError } from './components/LoadError';
+import { errorMessage } from './utils/errorMessage';
 import { SquirrelIcon, SquirrelBrandLogo } from './components/SquirrelLogo';
 
 const UpdateSituationModal = lazy(() => import('./views/investments/review/UpdateSituationModal').then(m => ({ default: m.UpdateSituationModal })));
@@ -69,9 +71,12 @@ export default function App() {
   const dataRef = useRef<Data | undefined>(undefined);
   dataRef.current = data;
   const [error, setError] = useState('');
+  const [reloading, setReloading] = useState(false);
   const loadId = useRef(0);
   const load = useCallback(async (opts?: ReloadOptions) => {
     const request = ++loadId.current;
+    setReloading(true);
+    if (!dataRef.current) setError('');
     captureTokenFromURL();
     try {
       const cached = dataRef.current;
@@ -99,13 +104,9 @@ export default function App() {
         setNeedsLogin(true);
         return;
       }
-      const message = cause instanceof Error ? cause.message : String(cause);
-      setError(message);
-      notifications.show({
-        color: 'red',
-        title: 'Connection Error',
-        message,
-      });
+      setError(errorMessage(cause));
+    } finally {
+      if (request === loadId.current) setReloading(false);
     }
   }, [resetWorkspace]);
   useEffect(() => {
@@ -206,7 +207,7 @@ export default function App() {
         setData(undefined);
         resetWorkspace();
         setNeedsLogin(true);
-      } else setRowsError(cause instanceof Error ? cause.message : String(cause));
+      } else setRowsError(errorMessage(cause));
     });
     return () => {active = false;};
   }, [data, missing, retry, resetWorkspace]);
@@ -406,6 +407,12 @@ export default function App() {
 
       <div className="app-main-content">
         <main className="app-content-container">
+          {error && (
+            <div style={{ position: 'sticky', top: isMobile ? 46 : 0, zIndex: 10, background: 'var(--canvas)', marginBottom: 12 }}>
+              <LoadError warning title="Portfolio may be out of date" message={error}
+                busy={reloading} retry={() => void load({ refreshInstruments: !!data.instruments })} />
+            </div>
+          )}
           <Suspense fallback={<AppSkeleton />}>
             {panelLoading && loadingRows}
             <Tabs value={panelLoading ? null : activeTab} onChange={navigate} keepMounted={false}>

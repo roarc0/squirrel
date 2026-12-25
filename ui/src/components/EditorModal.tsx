@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { errorMessage } from '../utils/errorMessage';
 import { Alert, Button, Group, Modal, Stack } from '@mantine/core';
 
 type Props = {
@@ -38,7 +39,7 @@ export function EditorModal({ title, size, close, save, submit, children }: Prop
           try {
             await save();
           } catch (cause) {
-            setError(cause instanceof Error ? cause.message : String(cause));
+            setError(errorMessage(cause));
           } finally {
             setSaving(false);
           }

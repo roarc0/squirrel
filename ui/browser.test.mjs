@@ -2577,8 +2577,15 @@ test('portfolio editors validate before writing, keep failed drafts and clear ca
   release();
   await dialog.getByRole('alert').getByText(/Test save failed/).waitFor();
   assert.equal(await name.inputValue(),'River Bank');
+  await page.route('**/v1.AccountService/ListAccounts',r=>r.fulfill({
+    status:503,json:{code:'unavailable',message:'Accounts offline'},
+  }),{times:1});
   await save.press('Enter');
   await dialog.waitFor({state:'hidden'});
+  const stale = page.getByRole('alert').filter({hasText:'Portfolio may be out of date'});
+  await stale.getByText('Accounts offline',{exact:true}).waitFor();
+  await stale.getByRole('button',{name:'Retry'}).click();
+  await stale.waitFor({state:'hidden'});
   await page.getByText('River Bank',{exact:true}).first().waitFor();
   assert.equal(attempts,2);
 
