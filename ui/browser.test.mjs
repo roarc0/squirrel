@@ -2007,7 +2007,7 @@ test('Account details and inline cash preserve investments across phone and desk
   await page.keyboard.press('Control+h');
   await button('Edit cash for North').waitFor({state:'hidden'});
   assert.doesNotMatch(await page.getByRole('main').innerText(),/€[0-9]/);
-  await page.keyboard.press('Control+h');
+  await button('Show balances').click();
   await page.setViewportSize({width:1366,height:840});
   const alerts = page.getByRole('button',{name:'Diagnostics and alerts'});
   const badge = alerts.getByText('1', {exact:true});
@@ -2017,6 +2017,15 @@ test('Account details and inline cash preserve investments across phone and desk
       const {top, left, width} = el.getBoundingClientRect();
       return el.contains(document.elementFromPoint(left + width / 2, top + 1));
     }), 'the bell must not clip the top of the issue count');
+    const expanded = toggle === 'Collapse sidebar';
+    const eye = button(expanded ? 'Hide balances' : 'Show balances');
+    const icon = await eye.boundingBox();
+    const bell = await alerts.boundingBox();
+    assert.ok(expanded ? icon.x + icon.width <= bell.x : icon.y + icon.height <= bell.y);
+    await eye.click();
+    await button(expanded ? 'Show balances' : 'Hide balances').waitFor();
+    if (expanded) assert.doesNotMatch(await page.getByRole('main').innerText(),/€[0-9]/);
+    else await button('Edit cash for North').waitFor();
     await button(toggle).click();
   }
   await alerts.press('Enter');

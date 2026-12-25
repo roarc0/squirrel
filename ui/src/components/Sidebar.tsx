@@ -23,6 +23,8 @@ import {
   IconChartPie,
   IconChevronRight,
   IconCompass,
+  IconEye,
+  IconEyeOff,
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
   IconRobot,
@@ -78,6 +80,8 @@ export function Sidebar(props: SidebarProps) {
     onIntent,
     agentStatus,
     diagnostics,
+    hideBalances,
+    onToggleHideBalances,
     accountsCount,
     currentUser,
     onOpenSearch,
@@ -118,6 +122,17 @@ export function Sidebar(props: SidebarProps) {
     ), status: agentStatus.label, href: '/agent', badge: 'AI', badgeColor: 'teal' },
   ];
 
+  const balanceLabel = hideBalances ? 'Show balances' : 'Hide balances';
+  const portfolioActions = (
+    <>
+      <ActionIcon variant="subtle" color="gray" size="md" radius="md" title={balanceLabel}
+        aria-label={balanceLabel} onClick={onToggleHideBalances}>
+        {hideBalances ? <IconEyeOff size={17} /> : <IconEye size={17} />}
+      </ActionIcon>
+      <DiagnosticsBell collapsed={collapsed} diagnostics={diagnostics} onNavigate={onNavigate} />
+    </>
+  );
+
   if (collapsed) {
     return (
       <aside className="app-sidebar collapsed">
@@ -144,7 +159,7 @@ export function Sidebar(props: SidebarProps) {
 
         {/* Tools in collapsed state */}
         <Stack gap={6} align="center" my={2}>
-          <DiagnosticsBell collapsed={collapsed} diagnostics={diagnostics} onNavigate={onNavigate} />
+          {portfolioActions}
         </Stack>
 
         {/* Nav items vertical stack */}
@@ -243,7 +258,7 @@ export function Sidebar(props: SidebarProps) {
             Portfolio
           </Text>
           <Group gap={4}>
-            <DiagnosticsBell collapsed={collapsed} diagnostics={diagnostics} onNavigate={onNavigate} />
+            {portfolioActions}
             <ActionIcon
               variant="subtle"
               color="gray"
