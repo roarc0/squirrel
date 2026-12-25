@@ -1345,8 +1345,11 @@ test('exposure coverage explains partial and missing reports across dimensions a
   await show('Could not load fund breakdowns');
   assert.equal(await page.getByText(/ETF profile missing/).count(),0);
   assert.doesNotMatch(await coverage.innerText(), /Unknown/);
+  let portfolioReads = 0;
+  page.on('request', r => { if (r.url().endsWith('/GetSummary')) portfolioReads++; });
   await page.getByRole('button',{name:'Retry',exact:true}).click();
   await show('Partial report · €4,000.00 unknown (40.00%)');
+  assert.equal(portfolioReads,0,'retry only the failed breakdown request');
   await show('ETF profile missing · €2,000.00 unknown (100.00%)');
   await show('No security breakdown · €0.00 unknown (100.00%)');
   await coverage.getByText('Identified · 50.0%').waitFor();
@@ -1366,7 +1369,14 @@ test('exposure coverage explains partial and missing reports across dimensions a
   await page.keyboard.press('Control+h');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),390);
   await page.getByRole('tab',{name:'Holdings & PAC'}).click();
+  await page.route('**/v1.SummaryService/ListFundCompositions', route => route.fulfill({
+    status:503, json:{code:'unavailable',message:'Weights offline'},
+  }), {times:1});
   await page.getByRole('button',{name:'Expand World fund in Broker'}).click();
+  const weightsError = page.getByRole('alert').filter({hasText:'Could not load fund weights'});
+  await weightsError.getByText('Weights offline',{exact:true}).waitFor();
+  await weightsError.getByRole('button',{name:'Retry'}).click();
+  await weightsError.waitFor({state:'hidden'});
   await show('Partial report · €4,000.00 unknown (40.00%)');
   assert.deepEqual(await holdings(),before);
   assert.deepEqual(errors,[]);
@@ -2374,7 +2384,12 @@ test('review drafts survive a refresh and undo restores amounts and the daily sn
   assert.equal((await get()).holdings[0].valueMinor,'15100');
   await page.reload();
   await update();
+  await page.route('**/v1.SnapshotService/ListReviews', r=>r.fulfill({
+    status:503,json:{code:'unavailable',message:'History offline'},
+  }),{times:1});
   await button('Review history').click();
+  await dialog.getByRole('alert').getByText('History offline',{exact:true}).waitFor();
+  await button('Retry').click();
   await button('Preview undo').click();
   await dialog.getByText('€151.00 → €200.00').waitFor();
   await dialog.getByText('Remove the new snapshot').waitFor();

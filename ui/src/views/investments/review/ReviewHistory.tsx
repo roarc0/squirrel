@@ -1,21 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Alert, Button, Group, Modal, Paper, Stack, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { snapshotClient } from '../../../api';
-import type { SavedReview } from '../../../pb/v1/snapshot_pb.js';
+import { LoadError } from '../../../components/LoadError';
+import { useRead } from '../../../hooks/useRead';
+import { errorMessage } from '../../../utils/errorMessage';
 import { getHideBalancesState, money } from '../../../utils/format';
 
+const readHistory = (signal: AbortSignal) => snapshotClient.listReviews({}, { signal });
+
 export function ReviewHistory({back, done}: {back:()=>void; done:()=>Promise<void>}) {
-  const [history,setHistory] = useState<SavedReview[]>();
+  const { data, error: loadError, retry } = useRead(readHistory);
+  const history = data?.reviews;
   const [selected,setSelected] = useState<bigint>();
   const [saving,setSaving] = useState(false);
   const [error,setError] = useState('');
-  useEffect(() => {
-    const controller = new AbortController();
-    snapshotClient.listReviews({}, {signal:controller.signal}).then(r => setHistory(r.reviews))
-      .catch(e => { if (!controller.signal.aborted) setError(e.message); });
-    return () => controller.abort();
-  }, []);
   const undo = async (id:bigint) => {
     setSaving(true);
     try {
@@ -23,7 +22,7 @@ export function ReviewHistory({back, done}: {back:()=>void; done:()=>Promise<voi
       notifications.show({color:'teal',message:'Review undone. Previous amounts and checks restored.'});
       await done();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e));
       setSaving(false);
       setSelected(undefined);
     }
@@ -33,7 +32,8 @@ export function ReviewHistory({back, done}: {back:()=>void; done:()=>Promise<voi
     <Stack gap="sm" className="statement-sheet">
       <Text size="sm">Last 20 saved reviews. Only the latest outstanding review can be undone, and only while its saved state still matches.</Text>
       {error && <Alert color="red">{error}</Alert>}
-      {!history && !error && <Text>Loading history…</Text>}
+      {loadError && <LoadError title="Could not load review history" message={loadError} retry={retry} />}
+      {!history && !loadError && <Text>Loading history…</Text>}
       {history?.length === 0 && <Text>No saved reviews yet.</Text>}
       {history?.map(r => {
         const open = selected === r.id;

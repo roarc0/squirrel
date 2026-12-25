@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Anchor, Box, Button, Card, Group, NativeSelect, Progress, SegmentedControl, SimpleGrid, Stack, Text, Title } from '@mantine/core';
+import { LoadError } from '../../../components/LoadError';
+import { Anchor, Box, Button, Card, Group, NativeSelect, Progress, SegmentedControl, SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { IconChevronDown, IconChevronRight, IconRefresh } from '@tabler/icons-react';
 import type { Account, Holding, Instrument } from '../../../api';
 import { SectionHeader } from '../../../components/SectionHeader';
@@ -45,7 +46,7 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
   }, [allHoldings, instruments]);
   const catalog = new Map(owned.map(i => [i.id, i]));
   const revision = owned.map(i => i.id + '/' + i.refreshed_at).sort().join(',');
-  const { profiles, error, comparison, dismiss, refreshingISIN, refreshInstrument, batchBusy, setBatchBusy, onRefreshed } =
+  const { profiles, error, retry, comparison, dismiss, refreshingISIN, refreshInstrument, batchBusy, setBatchBusy, onRefreshed } =
     useFundProfiles(allAccounts, allHoldings, revision, reload);
   const queue = profileQueue(allHoldings, owned, profiles ?? []);
   const refreshDisabled = batchBusy || !!refreshingISIN || (!profiles && !error);
@@ -117,9 +118,7 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
           {comparison && <RefreshChanges before={comparison} funds={funds} dimension={dimension} projected={projected}
             format={format} onDismiss={dismiss} />}
         </Card>
-        {error && <Alert color="orange" title="Could not load fund breakdowns">{error}
-          <Button ml="xs" size="compact-xs" onClick={() => void reload()}>Retry</Button>
-        </Alert>}
+        {error && <LoadError warning title="Could not load fund breakdowns" message={error} retry={retry} />}
         <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md" style={{ alignItems: 'start' }}>
           <Card withBorder radius="md" className="section-card">
             <Title order={3}>Allocation</Title>

@@ -1,3 +1,5 @@
+import { LoadError } from '../../../components/LoadError';
+import { errorMessage } from '../../../utils/errorMessage';
 import { useEffect, useState } from 'react';
 import { Alert, Box, Button, Checkbox, Divider, Group, Modal, NumberInput, Paper, Stack, Text, TextInput } from '@mantine/core';
 import { readDraft, storeDraft, type TypedDraft } from './reviewDraft';
@@ -75,7 +77,7 @@ export function UpdateSituationModal({ userKey, initialCash, initialScope, onClo
       const { activity } = await holdingClient.listInvestmentRecords({ accountId: BigInt(id), currency });
       update(draft, { ledger: activity, loading: false });
     } catch (cause) {
-      update(draft, { loading: false, ledgerError: cause instanceof Error ? cause.message : String(cause) });
+      update(draft, { loading: false, ledgerError: errorMessage(cause) });
     }
   };
 
@@ -87,7 +89,7 @@ export function UpdateSituationModal({ userKey, initialCash, initialScope, onClo
     try {
       await saveReview(review, saveSnapshot ? {observedOn,replaceId} : undefined);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(errorMessage(cause));
       setSaving(false);
       return;
     }
@@ -140,7 +142,7 @@ export function UpdateSituationModal({ userKey, initialCash, initialScope, onClo
       <Button variant="default" size="xs" disabled={saving || invalid} onClick={async () => {
         setSaving(true);
         try { setLatest(await latestReview(drafts)); }
-        catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+        catch (cause) { setError(errorMessage(cause)); }
         finally { setSaving(false); }
       }}>Compare latest</Button>
     </Stack>
@@ -226,9 +228,7 @@ export function UpdateSituationModal({ userKey, initialCash, initialScope, onClo
                   description={'Was ' + fmt(account.balance_minor) + (cashChanged && validAmount(balance) ? ' · Δ ' + fmt(cash - account.balance_minor) : '')}
                   onChange={balance => update(draft, { balance })} />}
               </Group>
-              {draft.ledgerError && <Alert color="red" title="Could not load activity">{draft.ledgerError}
-                <Button size="compact-xs" variant="subtle" onClick={() => void loadLedger(draft)}>Retry</Button>
-              </Alert>}
+              {draft.ledgerError && <LoadError title="Could not load activity" message={draft.ledgerError} retry={() => loadLedger(draft)} />}
               {positions.map(position => (
                 <Box key={position.draft.instrumentId}>
                   <Divider my="sm" />

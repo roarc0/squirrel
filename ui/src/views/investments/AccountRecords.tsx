@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Alert, Button, Group, Loader, NativeSelect, Stack, Text } from '@mantine/core';
+import { LoadError } from '../../components/LoadError';
+import { errorMessage } from '../../utils/errorMessage';
+import { Group, Loader, NativeSelect, Stack, Text } from '@mantine/core';
 import { holdingClient, type Account } from '../../api';
 import type { ListInvestmentRecordsResponse } from '../../pb/v1/holding_pb.js';
 
@@ -33,10 +35,10 @@ function Records({ account, children, resetOnRefresh }: Pick<Props, 'children' |
     const { signal } = controller;
     holdingClient.listInvestmentRecords({ accountId: BigInt(account.id), currency: account.currency }, { signal })
       .then(data => { if (!signal.aborted) setRecords(data); })
-      .catch(cause => { if (!signal.aborted) setError(cause instanceof Error ? cause.message : String(cause)); });
+      .catch(cause => { if (!signal.aborted) setError(errorMessage(cause)); });
     return () => controller.abort();
   }, [account.id, account.currency, revision]);
-  if (error) return <Alert color="red">{error} <Button size="compact-xs" onClick={refresh}>Retry</Button></Alert>;
+  if (error) return <LoadError title="Could not load investment records" message={error} retry={refresh} />;
   if (!records) return <Loader size="sm" />;
   return children(account, records, refresh);
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { summaryClient, type Account, type Holding } from '../../../api';
 import type { FundComposition } from '../../../pb/v1/summary_pb.js';
+import { errorMessage } from '../../../utils/errorMessage';
 import { useRefreshInstrument } from '../useRefreshInstrument';
 import { investmentInputs, type BeforeRefresh } from './changes';
 
@@ -8,6 +9,7 @@ export type ReloadPortfolio = (opts?: { refreshInstruments?: boolean; onLoaded?:
 
 export function useFundProfiles(allAccounts: Account[], allHoldings: Holding[], revision: string, reload: ReloadPortfolio) {
   const [profiles, setProfiles] = useState<FundComposition[]>();
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');
   const inputs = useMemo(() => investmentInputs(allAccounts, allHoldings), [allAccounts, allHoldings]);
   const pending = useRef<BeforeRefresh | undefined>(undefined);
@@ -39,11 +41,11 @@ export function useFundProfiles(allAccounts: Account[], allHoldings: Holding[], 
       setProfiles(res.funds);
       if (previous) setComparison(previous.inputs === inputs ? previous : 'changed');
     }).catch(cause => {
-      if (!signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
+      if (!signal.aborted) setError(errorMessage(cause));
     });
     return () => controller.abort();
-  }, [allHoldings, revision, inputs]);
+  }, [allHoldings, revision, inputs, attempt]);
 
-  return { profiles, error, comparison, dismiss: () => setComparison(undefined),
+  return { profiles, error, retry: () => setAttempt(n => n + 1), comparison, dismiss: () => setComparison(undefined),
     refreshingISIN, refreshInstrument, batchBusy, setBatchBusy, onRefreshed };
 }

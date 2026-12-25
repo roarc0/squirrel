@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Alert, Badge, Button, Group, Paper, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core';
+import { useCallback } from 'react';
+import { Alert, Badge, Group, Paper, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core';
 import { instrumentClient } from '../api';
-import type { GetInstrumentRiskMetricsResponse } from '../pb/v1/instrument_pb';
+import { LoadError } from './LoadError';
+import { useRead } from '../hooks/useRead';
 
 // The parent keys this panel by instrument, actual chart bounds and refresh time,
 // so a previous window's values are never displayed beneath a new selection.
@@ -10,20 +11,9 @@ export function InstrumentRiskMetrics({ isin, startDate, endDate }: {
   startDate: string;
   endDate: string;
 }) {
-  const [result, setResult] = useState<GetInstrumentRiskMetricsResponse>();
-  const [error, setError] = useState('');
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    let active = true;
-    setResult(undefined);
-    setError('');
-    void instrumentClient.getInstrumentRiskMetrics({ isin, startDate, endDate }, { signal: controller.signal })
-      .then(value => { if (active) setResult(value); })
-      .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : String(cause)); });
-    return () => { active = false; controller.abort(); };
-  }, [isin, startDate, endDate, attempt]);
+  const read = useCallback((signal: AbortSignal) =>
+    instrumentClient.getInstrumentRiskMetrics({ isin, startDate, endDate }, { signal }), [isin, startDate, endDate]);
+  const { data: result, error, retry } = useRead(read);
 
   const m = result?.metrics;
   const cards = [
@@ -44,10 +34,7 @@ export function InstrumentRiskMetrics({ isin, startDate, endDate }: {
         <Badge variant="light" color="gray">Selected chart period</Badge>
       </Group>
       {error ? (
-        <Alert color="red" title="Could not calculate risk metrics">
-          <Text size="sm">{error}</Text>
-          <Button size="compact-xs" variant="light" mt="xs" onClick={() => setAttempt(v => v + 1)}>Retry</Button>
-        </Alert>
+        <LoadError title="Could not calculate risk metrics" message={error} retry={retry} />
       ) : !result ? (
         <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm" aria-label="Loading risk metrics" aria-busy="true">
           {cards.map(card => <Skeleton key={card.title} height={112} radius="sm" />)}

@@ -1,5 +1,6 @@
+import { LoadError } from '../../../components/LoadError';
 import { useEffect, useRef, useState } from 'react';
-import { ActionIcon, Alert, Box, Button, Checkbox, FileButton, Group, Modal, NativeSelect, Paper, SegmentedControl, Stack, Text, Textarea, TextInput } from '@mantine/core';
+import { ActionIcon, Box, Button, Checkbox, FileButton, Group, Modal, NativeSelect, Paper, SegmentedControl, Stack, Text, Textarea, TextInput } from '@mantine/core';
 import { IconArrowRight, IconFileUpload } from '@tabler/icons-react';
 import { localDateISO, money, relativeDate } from '../../../utils/format';
 import { advance } from './advance';
@@ -184,8 +185,7 @@ export function QuickEntry({restored, onTyped, userKey, instruments, defaultTaxB
           label="Also record entered investment values as closes in Performance" />}
         {record && <TextInput type="date" label="Closing date" size="xs" max={localDateISO()} value={closeDate} onChange={e => setCloseDate(e.currentTarget.value)} />}
       </>}
-      {ledgerNeeded && draft.ledgerError && <Alert color="red">{draft.ledgerError}
-        <Button size="compact-xs" onClick={() => loadLedger(draft)}>Retry</Button></Alert>}
+      {ledgerNeeded && draft.ledgerError && <LoadError title="Could not load activity" message={draft.ledgerError} retry={() => loadLedger(draft)} />}
       <Group justify="space-between" className="statement-actions" gap="xs">
         <Text size="xs" c={errors ? 'red' : 'dimmed'}>{errors ? 'Check highlighted rows' :
           rows.length && !count ? 'No new entries' : 'Nothing saved yet'}</Text>

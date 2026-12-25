@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Alert, Anchor, Box, Button, Group, Loader, Progress, SegmentedControl, SimpleGrid, Slider, Stack, Text } from '@mantine/core';
+import { useCallback, useState } from 'react';
+import { Alert, Anchor, Box, Group, Loader, Progress, SegmentedControl, SimpleGrid, Slider, Stack, Text } from '@mantine/core';
 import { summaryClient, type Account } from '../../../api';
-import type { GetGeoRadarResponse } from '../../../pb/v1/summary_pb.js';
+import { LoadError } from '../../../components/LoadError';
+import { useRead } from '../../../hooks/useRead';
 import { money } from '../../../utils/format';
 import { chipColor } from '../../../utils/visual';
 import { breakdownRows, shareLabel, sourceURL } from './geoRadar';
@@ -42,31 +43,12 @@ export function RadarView({ accounts }: { accounts: Account[] }) {
 }
 
 function RadarReport({ includeCash, accounts }: { includeCash: boolean; accounts: Account[] }) {
-  const [data, setData] = useState<GetGeoRadarResponse>();
-  const [error, setError] = useState('');
-  const [retry, setRetry] = useState(0);
   const [shift, setShift] = useState(0);
   const [view, setView] = useState('Regions');
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    setData(undefined);
-    setError('');
-    summaryClient.getGeoRadar({ includeCash }, { signal }).then(result => {
-      if (!signal.aborted) setData(result);
-    }).catch(cause => {
-      if (!signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
-    });
-    return () => controller.abort();
-  }, [includeCash, retry, accounts]);
-
-  if (error) return (
-    <Alert color="red" title="Could not load exposure">
-      <Text size="sm">{error}</Text>
-      <Button size="compact-sm" mt="xs" onClick={() => { setError(''); setRetry(n => n + 1); }}>Retry</Button>
-    </Alert>
-  );
+  const read = useCallback((signal: AbortSignal) =>
+    summaryClient.getGeoRadar({ includeCash }, { signal }), [includeCash, accounts]);
+  const { data, error, retry } = useRead(read);
+  if (error) return <LoadError title="Could not load exposure" message={error} retry={retry} />;
   if (!data) return <Group role="status" gap="xs"><Loader size="xs" /><Text size="sm">Loading exposure…</Text></Group>;
 
   const rate = data.currentEurUsdRate;

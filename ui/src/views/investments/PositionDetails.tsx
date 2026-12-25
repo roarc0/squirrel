@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Anchor, Box, Button, Group, SegmentedControl, Stack, Text } from '@mantine/core';
 import { summaryClient, type Account, type Instrument, type Snapshot } from '../../api';
-import type { FundComposition } from '../../pb/v1/summary_pb.js';
+import { LoadError } from '../../components/LoadError';
+import { useRead } from '../../hooks/useRead';
 import { coverageReason, reportDate, unidentifiedBps, weights, type Dimension } from './analysis/analysis';
 import { CoverageNote } from './analysis/ExposureCoverage';
 import { SnapshotPlot } from '../../components/SnapshotChart';
@@ -59,26 +60,18 @@ export function PositionDetails({ instrument, isin, valueMinor, snapshots, accou
   );
 }
 
+const readCompositions = (signal: AbortSignal) => summaryClient.listFundCompositions({}, { signal });
+
 // Mounted only while the ETF is expanded. Opening the panel reads stored
 // composition data, never fetches a quote or initiates a provider refresh.
 function FundExposure({ instrument, currency, valueMinor }: { instrument: Instrument; currency: string; valueMinor: number }) {
-  const instrumentId = instrument.id;
   const [dimension, setDimension] = useState<Dimension>('holdings');
-  const [profile, setProfile] = useState<FundComposition | null>();
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    summaryClient.listFundCompositions({}, { signal }).then(({ funds }) => {
-      if (!signal.aborted) setProfile(funds.find(f => Number(f.instrumentId) === instrumentId) ?? null);
-    }).catch(() => { if (!signal.aborted) setFailed(true); });
-    return () => controller.abort();
-  }, [instrumentId]);
-
-  if (failed) return <Text size="xs" c="orange">Could not load fund weights. Reopen this position to retry.</Text>;
-  if (profile === undefined) return <Text size="xs" c="dimmed">Loading fund weights…</Text>;
-  const date = reportDate(profile ?? undefined, dimension);
-  const table = weights(profile ?? undefined, dimension);
+  const { data, error, retry } = useRead(readCompositions);
+  if (error) return <LoadError warning title="Could not load fund weights" message={error} retry={retry} />;
+  if (!data) return <Text size="xs" c="dimmed">Loading fund weights…</Text>;
+  const profile = data.funds.find(f => Number(f.instrumentId) === instrument.id);
+  const date = reportDate(profile, dimension);
+  const table = weights(profile, dimension);
   const missing = unidentifiedBps(table);
   const ranked = [...table].sort(([, a], [, b]) => b.bps - a.bps);
   return (
@@ -88,7 +81,7 @@ function FundExposure({ instrument, currency, valueMinor }: { instrument: Instru
         { value: 'holdings', label: 'Holdings' }, { value: 'countries', label: 'Countries' }, { value: 'sectors', label: 'Sectors' },
       ]} />
       <CoverageNote bps={missing} amount={money(Math.round(valueMinor * missing / 10000), currency)}
-        reason={coverageReason(profile ?? undefined, dimension, missing, instrument)} />
+        reason={coverageReason(profile, dimension, missing, instrument)} />
       {ranked.slice(0, 5).map(([key, row]) => (
         <Group key={key} gap="xs" justify="space-between" wrap="nowrap">
           {dimension === 'holdings' ? <Anchor size="xs" title={`View ${key} across all ${currency} accounts`}
