@@ -2256,3 +2256,51 @@ test('statement columns follow one account and require review for a new holding'
   assert.equal(saved.find(h=>h.accountName==='South').valueMinor,'5000');
   assert.deepEqual(errors,[]);
 });
+
+test('freshness drills into just the selected field, including zero holdings', async t => {
+  const {page,origin,open,errors} = await portfolioOnPhone(t);
+  const post = async (path,data = {}) => {
+    const reply = await page.request.post(origin+'/v1.'+path,{data});
+    assert.ok(reply.ok(),path);
+    return reply.json();
+  };
+  const old = '2020-01-01T00:00:00Z';
+  const seed = {app:'squirrel',version:1,snapshots:[],accounts:[
+    {name:'Bank',account_type:'broker',currency:'EUR',balance_minor:80000,balance_confirmed_at:new Date().toISOString(),
+      holdings:['IE00BK5BQT80','IE00B4L5Y983'].map((instrument_isin,i)=>({
+        instrument_isin,instrument_name:i?'Lake':'River',instrument_type:'etf',value_minor:i?0:20000,
+        invested_minor:i?0:12000,value_confirmed_at:i?'':old,pac_frequency:'monthly',
+      }))},
+  ]};
+  await post('SystemService/RestoreBackup',{backupData:Buffer.from(JSON.stringify(seed)).toString('base64')});
+  await open('/overview','Portfolio freshness · EUR');
+  const section = page.getByRole('heading',{name:/Portfolio freshness/}).locator('..').locator('..');
+  const group = name => section.getByRole('button',{name});
+  assert.match(await group(/Portfolio · Last 30 days/).innerText(),/80.0%/);
+  await group(/Portfolio · Over 30 days/).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Market value for River in Bank',{exact:true}).waitFor();
+  assert.equal(await dialog.getByLabel(/Cash balance|Cost basis|for Lake/).count(),0);
+  await dialog.getByRole('button',{name:'Cancel'}).click();
+  await section.getByText('Cost basis',{exact:true}).click();
+  await group(/Cost basis · Unchecked · 2/).press('Enter');
+  await dialog.getByLabel('Cost basis for Lake in Bank',{exact:true}).waitFor();
+  await dialog.getByLabel('Confirm cost basis for River in Bank').check();
+  await dialog.getByRole('button',{name:'Update values'}).click();
+  await dialog.waitFor({state:'hidden'});
+  const {holdings} = await post('HoldingService/ListHoldings');
+  const river = holdings.find(h=>h.instrumentName==='River');
+  assert.ok(river.investedConfirmedAt);
+  assert.equal(Date.parse(river.valueConfirmedAt),Date.parse(old));
+  assert.equal(holdings.find(h=>h.instrumentName==='Lake').investedConfirmedAt,undefined);
+  await page.setViewportSize({width:1366,height:840});
+  await section.getByText('Cash',{exact:true}).click();
+  await group(/Cash · Last 30 days/).click();
+  await dialog.getByLabel('Cash balance for Bank').waitFor();
+  assert.equal(await dialog.getByText('River').count(),0);
+  await dialog.getByRole('button',{name:'Cancel'}).click();
+  await page.keyboard.press('Control+h');
+  await section.getByText('••••••',{exact:true}).first().waitFor();
+  assert.ok(await group(/Cash · Last 30 days/).isDisabled());
+  assert.deepEqual(errors,[]);
+});

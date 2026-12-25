@@ -18,6 +18,8 @@ The currency selector switches current balances, wealth history, allocation and 
 
 **Wealth history** starts with all four curves visible. Click a legend button to toggle net worth, investments, invested capital or cash. Hover over the chart, tap it or focus it and use the arrow keys to inspect a date. Press Escape to dismiss the values. The percentage view uses the first date in the selected range as its baseline. A zero starting amount has no percentage change.
 
+**Portfolio freshness** shows the share of the selected currency checked in the last 30 days, checked earlier or still unchecked. Cash and market values count toward the portfolio exactly once. Switch to Cost basis to see how much market value has a recently confirmed invested amount. Zero entries remain selectable, even if an entire group has no value. Choose a group to review just those fields. Weekly reminders still flag entries after seven days.
+
 **Daily history** reflects all active accounts. Save cash in Accounts and investment values in Investments in either order. The first update records the full portfolio for your local day. Later updates refine that same point. Only amounts you actually enter or confirm get a new check date. History keeps currencies separate.
 
 If you manually corrected today’s totals, or a previously recorded currency is no longer active, the app leaves that day intact and tells you. Earlier dates stay intact unless you explicitly edit or replace them. You can still inspect or correct history below the chart.

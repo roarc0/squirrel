@@ -3,7 +3,7 @@ import { ActionIcon, Badge, Box, Button, Checkbox, Group, Menu, NumberInput, Sim
 import { IconDots, IconPlayerPause, IconTrash, IconX } from '@tabler/icons-react';
 import type { Account } from '../../../api';
 import { LastCheck } from '../../../components/LastCheck';
-import { money, percent } from '../../../utils/format';
+import { money, percent, relativeDate } from '../../../utils/format';
 import { ActivityEditor } from './ActivityEditor';
 import { expectedPAC } from './activity';
 import { actionLabels, editReturn, existingPosition, validAmount, type PositionDraft, type previewPosition } from './review';
@@ -17,16 +17,38 @@ type Props = {
   onChange: (draft: PositionDraft | null) => void;
 };
 
-export function PositionRow({compact, ...props}: Props & {compact: boolean}) {
+export function PositionRow({compact, amount, ...props}: Props & {compact: boolean; amount?:'value'|'invested'}) {
   const [editing, setEditing] = useState(false);
-  const {account, position} = props;
+  const {account, position, onChange} = props;
   const {draft, value, invested, changed, checking, invalid, activity} = position;
   const {original, name} = draft;
+  if (amount && original && !draft.action && !draft.activity?.length && !draft.confirmed &&
+    (amount === 'value' ? !draft.confirmInvested && draft.invested === original.invested_minor / 100
+      : !draft.confirmValue && draft.value === original.value_minor / 100)) {
+    const basis = amount === 'invested';
+    const label = basis ? 'Cost basis' : 'Market value';
+    const check = basis ? 'confirmInvested' : 'confirmValue';
+    const at = basis ? original.invested_confirmed_at : original.value_confirmed_at;
+    const saved = basis ? original.invested_minor : original.value_minor;
+    return <Group justify="space-between" gap="xs">
+      <Box style={{minWidth:0, flex:'1 1 155px'}}>
+        <Text fw={600} size="sm">{name}</Text>
+        <Text size="xs" c="dimmed">{draft.isin} · {at ? 'Checked ' + relativeDate(at) : 'Unchecked'}</Text>
+        {!changed && !invalid && <Checkbox size="xs" mt={4} label={'Confirm unchanged ' + label.toLowerCase()}
+          aria-label={`Confirm ${label.toLowerCase()} for ${name} in ${account.name}`}
+          checked={!!draft[check]} onChange={e => onChange({...draft,[check]:e.currentTarget.checked})} />}
+      </Box>
+      <NumberInput label={label} aria-label={`${label} for ${name} in ${account.name}`} size="xs" w={136} hideControls
+        description={'Was ' + money(saved,account.currency)} min={0} decimalScale={2} fixedDecimalScale
+        disabled={draft[check]} value={draft[amount]} error={invalid && 'Enter an amount or zero'}
+        onChange={value => onChange({...draft,[amount]:value,returnEdit:undefined})} />
+    </Group>;
+  }
   if (!compact || !original || draft.action) return <Editor {...props} />;
 
   const open = editing || invalid || !!activity?.invalid;
   const fmt = (n: number) => money(n, account.currency);
-  const amount = (prev:number, next:number) => prev === next ? fmt(prev) + ' unchanged' : fmt(prev) + ' → ' + fmt(next);
+  const changeText = (prev:number, next:number) => prev === next ? fmt(prev) + ' unchanged' : fmt(prev) + ' → ' + fmt(next);
   return <Stack gap="xs">
     <Group justify="space-between" gap="xs" wrap="nowrap">
       <Box style={{minWidth:0,overflowWrap:'anywhere'}}>
@@ -34,9 +56,9 @@ export function PositionRow({compact, ...props}: Props & {compact: boolean}) {
         <Text size="xs" c="dimmed">{draft.isin}{!!activity?.entries.length && ' · ' + activity.entries.length + ' activity ' + (activity.entries.length === 1 ? 'entry' : 'entries')}</Text>
         {!invalid && (changed || checking) && <>
           {(original.value_minor !== value || draft.confirmed || draft.confirmValue) &&
-            <Text size="sm">Value {amount(original.value_minor, value)}</Text>}
+            <Text size="sm">Value {changeText(original.value_minor, value)}</Text>}
           {(original.invested_minor !== invested || draft.confirmed || draft.confirmInvested) &&
-            <Text size="sm">Invested {amount(original.invested_minor, invested)}</Text>}
+            <Text size="sm">Invested {changeText(original.invested_minor, invested)}</Text>}
         </>}
       </Box>
       <Button variant="light" size="compact-xs" aria-expanded={open} aria-label={(open ? 'Done editing ' : 'Edit pending ') + name + ' in ' + account.name}

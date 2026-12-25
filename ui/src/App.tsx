@@ -409,7 +409,7 @@ export default function App() {
             <Tabs value={panelLoading ? null : activeTab} onChange={navigate} keepMounted={false}>
             <Tabs.Panel value="overview" className="tab-content">
               <OverviewView
-                onUpdateValues={() => setUpdateMode('values')}
+                onUpdateValues={scope => setUpdateMode(scope ?? 'values')}
                 data={readyData}
                 reload={load}
                 onSwitchTab={navigate}

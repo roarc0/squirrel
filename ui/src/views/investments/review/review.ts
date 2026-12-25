@@ -6,7 +6,7 @@ import { checkAge, minor, missingCostBasis } from '../../../utils/format.ts';
 import { investedBasis, shownReturn } from '../../../utils/snapshot.ts';
 
 type Input = number | string;
-export type ReviewScope = { accountIds: number[]; holdingIds: number[]; label: string; quick?: boolean };
+export type ReviewScope = { accountIds: number[]; holdingIds: number[]; label: string; quick?: boolean; amount?: 'value' | 'invested' };
 export type PositionAction = 'stop_pac' | 'close' | 'remove';
 
 export type PositionDraft = {
@@ -162,7 +162,7 @@ export function focusReview(all: ReturnType<typeof reviewPortfolio>['groups'], f
       const needsReview = original && checkAge(original, now).review;
       if (needsReview) positionsDue++;
       const inFocus = focus === 'all' || (focus === 'review' ? needsReview
-        : typeof focus === 'object' && selected && original && focus.holdingIds.includes(original.id));
+        : typeof focus === 'object' && (selected || !!focus.amount) && original && focus.holdingIds.includes(original.id));
       if (inFocus) return true;
       if (!p.changed && !p.invalid && !action && !p.checking && !p.draft.activity?.length) return false;
       pendingOutside = true;

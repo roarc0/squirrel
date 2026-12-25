@@ -12,6 +12,8 @@ import { useProfile } from '../../hooks/useProfile';
 import { DiagnosticsView } from './DiagnosticsView';
 import { EmergencyReserve, FreedomCalculator } from './Planning';
 import { SnapshotLedger } from './SnapshotLedger';
+import type { ReviewScope } from '../investments/review/review';
+import { FreshnessCard } from './FreshnessCard';
 import './overview.css';
 
 type Data = { summary: Summary; accounts: Account[]; holdings: Holding[]; snapshots: Snapshot[] };
@@ -21,7 +23,7 @@ export function OverviewView({ data, reload, onSwitchTab, onUpdateValues, active
   data: Data;
   reload: () => Promise<void>;
   onSwitchTab: (tab: string) => void;
-  onUpdateValues: () => void;
+  onUpdateValues: (scope?:ReviewScope) => void;
   activeSubtab: Tab;
   onSubtabChange: (tab: Tab) => void;
 }) {
@@ -52,8 +54,8 @@ export function OverviewView({ data, reload, onSwitchTab, onUpdateValues, active
             <Text visibleFrom="sm" size="xs" c={due ? 'orange' : 'dimmed'}>
               {due ? `${due} ${due === 1 ? 'entry' : 'entries'} to check across all accounts` : 'All amounts checked within 7 days'}
             </Text>
-            <Button visibleFrom="sm" size="xs" variant="light" leftSection={<IconPencil size={14} />} onClick={onUpdateValues}>Update values</Button>
-            <ActionIcon hiddenFrom="sm" size="lg" variant="light" aria-label="Update values" onClick={onUpdateValues}>
+            <Button visibleFrom="sm" size="xs" variant="light" leftSection={<IconPencil size={14} />} onClick={() => onUpdateValues()}>Update values</Button>
+            <ActionIcon hiddenFrom="sm" size="lg" variant="light" aria-label="Update values" onClick={() => onUpdateValues()}>
               <IconPencil size={18} />
             </ActionIcon>
           </Group>
@@ -85,6 +87,7 @@ export function OverviewView({ data, reload, onSwitchTab, onUpdateValues, active
             </div>
           )}
           {current && <>
+            <FreshnessCard accounts={accounts} holdings={holdings} currency={currency} onReview={onUpdateValues} />
             <SimpleGrid cols={{ base: 1, sm: 2, lg: base ? 3 : 2 }} spacing="md">
               <Allocation item={current} holdings={positions} />
               <CashIncome item={current} />

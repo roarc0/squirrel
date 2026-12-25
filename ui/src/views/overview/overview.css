@@ -23,3 +23,12 @@
   .wealth-balances, .wealth-gain { padding-top: 6px; margin-top: 6px; }
   .wealth-gain { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
 }
+
+.freshness-groups { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin-top:6px; }
+.freshness-group { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px; padding:8px; border-radius:8px; }
+.freshness-group:enabled:hover, .freshness-group:focus-visible { background:var(--mantine-color-default-hover); }
+.freshness-group:disabled { cursor:default; }
+@media (max-width:62em) {
+  .freshness-groups { grid-template-columns:1fr; gap:0; }
+  .freshness-group { padding-inline:0; min-height:40px; }
+}

@@ -103,12 +103,17 @@ export function relativeDate(dateString: string | undefined | null, now: number 
 
 type CheckedAmounts = Pick<Account, 'balance_confirmed_at'> | Pick<Holding, 'account_id' | 'value_confirmed_at' | 'invested_confirmed_at'>;
 
+export function confirmationTime(date: string | undefined, now: number) {
+  const time = Date.parse(date ?? '');
+  return time <= now + 60000 ? time : NaN;
+}
+
 export function checkAge(record: CheckedAmounts, now = Date.now()) {
   const dates = 'account_id' in record
     ? [record.value_confirmed_at, record.invested_confirmed_at]
     : [record.balance_confirmed_at];
-  const times = dates.map(date => Date.parse(date ?? ''));
-  if (times.some(time => !Number.isFinite(time) || time > now + 60000)) {
+  const times = dates.map(date => confirmationTime(date, now));
+  if (times.some(time => !Number.isFinite(time))) {
     return { label: 'Unchecked · Review', review: true };
   }
   const oldest = times.indexOf(Math.min(...times));

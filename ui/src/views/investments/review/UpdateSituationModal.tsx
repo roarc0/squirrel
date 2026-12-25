@@ -42,6 +42,7 @@ export function UpdateSituationModal({ userKey, initialCash, initialScope, onClo
   const review = reviewPortfolio(drafts);
   const { groups, totals, edits, confirmations, operations, invalid } = review;
   const { groups: visible, cashDue, positionsDue, pendingOutside } = focusReview(groups, focus);
+  const amount = typeof focus === 'object' ? focus.amount : undefined;
   const due = cashDue + positionsDue;
   const removing = groups.some(group => group.positions.some(p => p.draft.action === 'remove'));
   const ready = !invalid && groups.length > 0 && (saveSnapshot ? !!observedOn : edits + confirmations > 0)
@@ -120,7 +121,7 @@ export function UpdateSituationModal({ userKey, initialCash, initialScope, onClo
       size="lg" closeOnClickOutside={!edits && !confirmations && !saving} closeOnEscape={!saving} withCloseButton={!saving}>
       <Stack gap="sm" inert={saving}>
         <Stack gap={5}>
-          {!!drafts.length && <Paper withBorder p="xs" radius="md">
+          {!amount && !!drafts.length && <Paper withBorder p="xs" radius="md">
             <Group gap="sm" wrap="nowrap">
               <Button variant="light" size="sm" style={{flexShrink:0}} leftSection={<IconTable size={16}/>} onClick={() => {
                 const group = visible.find(g => g.positions.length) ?? visible[0] ?? groups[0];
@@ -129,7 +130,8 @@ export function UpdateSituationModal({ userKey, initialCash, initialScope, onClo
               <Text size="xs" c="dimmed">Type or paste values and activity for one account.</Text>
             </Group>
           </Paper>}
-          {focus !== 'pending' && <Text size="xs" c="dimmed">Edit amounts below or enter a return to calculate invested capital. PAC estimates never create purchases.</Text>}
+          {amount && <Text size="xs" c="dimmed">Edit or confirm only the selected amounts. Show all to review other fields.</Text>}
+          {!amount && focus !== 'pending' && <Text size="xs" c="dimmed">Edit amounts below or enter a return to calculate invested capital. PAC estimates never create purchases.</Text>}
           {(initialScope || due > 0 || edits + confirmations > 0 || focus === 'pending') && (
             <Group gap={5} role="group" aria-label="Update focus">
               {initialScope && <Button size="compact-xs" variant={typeof focus === 'object' ? 'light' : 'default'}
@@ -181,7 +183,7 @@ export function UpdateSituationModal({ userKey, initialCash, initialScope, onClo
               {positions.map(position => (
                 <Box key={position.draft.instrumentId}>
                   <Divider my="sm" />
-                  <PositionRow compact={focus === 'pending'} account={account} position={position}
+                  <PositionRow amount={amount} compact={focus === 'pending'} account={account} position={position}
                     date={saveSnapshot && observedOn ? observedOn : localDateISO()}
                     monthly={position.draft.original && monthly?.get(position.draft.original.id)}
                     onLoad={() => void loadLedger(draft)} onChange={next => {
@@ -211,11 +213,11 @@ export function UpdateSituationModal({ userKey, initialCash, initialScope, onClo
                   }} />
               ) : <Text size="xs" c="dimmed">No other instruments available. Add one to the catalog first.</Text>)}
               <Group justify="space-between" gap="xs" mt={picker === id ? 'xs' : 0}>
-                <Button variant="light" size="compact-sm" leftSection={picker !== id && <IconPlus size={14} />}
+                {!amount && <Button variant="light" size="compact-sm" leftSection={picker !== id && <IconPlus size={14} />}
                   aria-label={picker === id ? 'Cancel instrument selection' : `Add position to ${name}`}
                   onClick={() => setPicker(picker === id ? undefined : id)}>
                   {picker === id ? 'Cancel selection' : 'Add position'}
-                </Button>
+                </Button>}
                 {!invalid && <Text size="xs" fw={600}>Account total {before !== after && `${fmt(before)} → `}{fmt(after)}</Text>}
               </Group>
             </Paper>

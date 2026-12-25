@@ -19,6 +19,8 @@ See the [product brainstorm](docs/brainstorms/squirrel-next.md) for priorities a
 
 ## Next investment workflow
 
+- [x] Add currency-specific portfolio freshness and field-specific reviews for cash, market values and cost basis.
+
 - [x] Show every position in active accounts, including zero market value, zero invested amount and no PAC. Keep separate rows when the same ISIN is held in two accounts. Only the owner decides which positions to remove. A price, PAC change, snapshot or provider refresh must never remove a holding.
 - [x] Move bulk [cash entry](ui/src/views/investments/review/QuickCash.tsx) to Accounts. Keep zero rows, last checks and separate currency totals. Confirm unchanged cash only on request.
 - [x] Refine one [daily history point](backend/internal/store/snapshot_store.go) across cash and investment reviews. Test separate saves, protected corrections, prior dates, rollback and the previous-day comparison. Retire the separate Overview and sidebar capture actions.
