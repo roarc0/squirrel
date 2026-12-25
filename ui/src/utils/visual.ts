@@ -34,15 +34,9 @@ export type ChartRange = '1w' | '2w' | '1m' | '3m' | '6m' | 'ytd' | '1y' | '3y' 
 
 const chartRanges: Record<Exclude<ChartRange, 'max' | 'ytd'>, { days?: number; months?: number }> = { '1w': { days: 7 }, '2w': { days: 14 }, '1m': { months: 1 }, '3m': { months: 3 }, '6m': { months: 6 }, '1y': { months: 12 }, '3y': { months: 36 }, '5y': { months: 60 } };
 
-export function filterChartRange<T extends { observed_on: string }>(items: T[], range: ChartRange) {
-  if (range === 'max' || items.length === 0) return items;
-  const toIso = (d: string) => (d.length === 7 ? `${d}-01T00:00:00Z` : d.endsWith('Z') ? d : `${d}T00:00:00Z`);
-  if (range === 'ytd') {
-    const jan1 = new Date(Date.UTC(new Date().getUTCFullYear(), 0, 1)).getTime();
-    return items.filter(item => Date.parse(toIso(item.observed_on)) >= jan1);
-  }
-  const lastIso = toIso(items.at(-1)!.observed_on);
-  const cutoff = new Date(lastIso);
+export function chartCutoff(range: Exclude<ChartRange, 'max'>, end: Date) {
+  if (range === 'ytd') return new Date(Date.UTC(end.getUTCFullYear(), 0, 1));
+  const cutoff = new Date(end);
   const offset = chartRanges[range];
   if (offset.days) cutoff.setUTCDate(cutoff.getUTCDate() - offset.days);
   else {
@@ -51,7 +45,14 @@ export function filterChartRange<T extends { observed_on: string }>(items: T[], 
     cutoff.setUTCMonth(cutoff.getUTCMonth() - offset.months!);
     cutoff.setUTCDate(Math.min(day, new Date(Date.UTC(cutoff.getUTCFullYear(), cutoff.getUTCMonth() + 1, 0)).getUTCDate()));
   }
-  const cutoffTime = cutoff.getTime();
+  return cutoff;
+}
+
+export function filterChartRange<T extends { observed_on: string }>(items: T[], range: ChartRange) {
+  if (range === 'max' || items.length === 0) return items;
+  const toIso = (d: string) => (d.length === 7 ? `${d}-01T00:00:00Z` : d.endsWith('Z') ? d : `${d}T00:00:00Z`);
+  const end = range === 'ytd' ? new Date() : new Date(toIso(items.at(-1)!.observed_on));
+  const cutoffTime = chartCutoff(range, end).getTime();
   return items.filter(item => Date.parse(toIso(item.observed_on)) >= cutoffTime);
 }
 

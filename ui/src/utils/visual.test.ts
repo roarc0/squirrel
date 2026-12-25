@@ -3,7 +3,7 @@ import test from 'node:test';
 import type { Instrument } from '../api.ts';
 import { checkAge, money, signedMoney, signedPercent, compactMoney, currencySymbol, instrumentLabels, localDateISO, relativeDate, setHideBalancesState } from './format.ts';
 import { builtInPresets, computeInstrumentScore, defaultFilters, defaultRankFilters, isESG, matchesFilters, matchesRankFilters, parseSearchTerms, resolveInstrumentProvider } from './rankFilters.ts';
-import { chartGeometry, chartTickIndexes, chipColor, filterChartRange, matchesExactFilters, nearestChartIndex, pageBounds, performanceMood } from './visual.ts';
+import { chartCutoff, chartGeometry, chartTickIndexes, chipColor, filterChartRange, matchesExactFilters, nearestChartIndex, pageBounds, performanceMood } from './visual.ts';
 
 test('financial labels use semantic colors and unknown labels stay stable', () => {
   assert.equal(instrumentLabels.etp, 'ETP');
@@ -42,6 +42,13 @@ test('chart ranges use the latest snapshot as their endpoint', () => {
   assert.equal(filterChartRange(snapshots, 'max').length, 4);
   const monthEnd = ['2026-01-30', '2026-02-28', '2026-03-31'].map(observed_on => ({ observed_on }));
   assert.deepEqual(filterChartRange(monthEnd, '1m').map(item => item.observed_on), ['2026-02-28', '2026-03-31']);
+});
+
+test('chart cutoffs clamp month ends and leave the shared end date intact', () => {
+  const end = new Date('2024-02-29T00:00:00Z');
+  assert.equal(chartCutoff('1y', end).toISOString().slice(0,10), '2023-02-28');
+  assert.equal(chartCutoff('ytd', end).toISOString().slice(0,10), '2024-01-01');
+  assert.equal(end.toISOString().slice(0,10), '2024-02-29');
 });
 
 test('compact chart labels respect hidden balance mode', () => {

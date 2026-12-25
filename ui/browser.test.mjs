@@ -899,8 +899,9 @@ test('ETF Explorer shares Finder actions and keeps the category through detail n
     status:503, json:{code:'unavailable',message:'Comparison offline'},
   }), {times:1});
   await failComparison();
+  await page.clock.setFixedTime(new Date('2024-03-31T12:00:00Z'));
   await page.route('**/v1.InstrumentService/GetInstrumentPerformance', route => route.fulfill({ json:{
-    series:[{date:'2024-01-31'},{date:'2024-02-14',changeBps:'1000'},{date:'2024-02-29',changeBps:'2100'}],
+    series:[{date:'2024-01-31'},{date:'2024-02-14',changeBps:'1000'},{date:'2024-02-29',changeBps:'1500'},{date:'2024-03-01',changeBps:'2100'}],
   }}));
   await page.route('**/v1.InstrumentService/GetInstrumentRiskMetrics',route=>route.fulfill({json:{
     metrics:{volatility:0.1234,sharpe:0,sortino:-0.125},pointCount:3,currency:'EUR',
@@ -912,10 +913,13 @@ test('ETF Explorer shares Finder actions and keeps the category through detail n
   await metric('Sortino ratio').getByText('-0.13',{exact:true}).waitFor();
   await metric('CAGR').getByText('Needs at least one year of history').waitFor();
   await metric('CAGR').getByText('—',{exact:true}).waitFor();
+  const periodRequest = page.waitForRequest('**/v1.InstrumentService/GetInstrumentRiskMetrics');
+  await page.getByRole('button',{name:'1M',exact:true}).click();
+  assert.equal((await periodRequest).postDataJSON().startDate,'2024-02-29');
   const chartDate = page.getByLabel('Chart start date', {exact:true});
   await chartDate.fill('2024-02-15');
   await page.getByText('+10.0%', {exact:true}).first().waitFor();
-  await chartDate.fill('2024-02-29');
+  await chartDate.fill('2024-03-01');
   await page.getByText('0.0%', {exact:true}).first().waitFor();
   await page.getByRole('button',{name:'Clear chart start date'}).click();
   assert.equal(await chartDate.inputValue(), '');
@@ -2615,6 +2619,10 @@ test('Market cards, charts and search use the shell palette in both themes', asy
     await page.goto(origin+'/market');
     await page.locator('html[data-mantine-color-scheme='+scheme+'][data-accent='+accent+']').waitFor();
     await page.getByText('Deposit facility',{exact:true}).waitFor();
+    const range = page.getByRole('radiogroup',{name:'Policy rates history range'});
+    if (scheme === 'dark') await range.getByText('3Y',{exact:true}).click();
+    assert.equal(await range.getByRole('radio',{name:'3Y'}).isChecked(),true);
+    assert.equal(await page.evaluate(()=>localStorage.getItem('squirrel.marketChartRange.policy_rates_history')),'3y');
     const chart = page.getByRole('img',{name:/Policy rates history/});
     await chart.waitFor();
     const dates = (await chart.locator('text').allTextContents()).filter(label=>label.startsWith('2025-'));

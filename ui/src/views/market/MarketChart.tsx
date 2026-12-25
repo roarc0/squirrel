@@ -1,10 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useLocalStorage } from '@mantine/hooks';
 import { Group, Paper, SegmentedControl, Text } from '@mantine/core';
 import { LineChart } from '../../components/LineChart';
 
-import type { InflationRange, MarketObservation } from './api';
+import type { MarketObservation } from './api';
 import { seriesColor } from '../../utils/userTheme';
-import { filterChartRange, type ChartRange } from '../../utils/visual';
+import { filterChartRange } from '../../utils/visual';
+
+const ranges = ['1y', '3y', '5y', 'max'] as const;
+const rangeOptions = ranges.map(value => ({ value, label: value === 'max' ? 'Max' : value.toUpperCase() }));
 
 type SeriesDefinition = {
   code: string;
@@ -19,38 +23,19 @@ export function MarketChart({
   observations,
   showZeroBaseline = false,
   valueUnit = '%',
-  defaultRange = 'max',
-  chartKey,
 }: {
   title: string;
   definitions: SeriesDefinition[];
   observations: MarketObservation[];
   showZeroBaseline?: boolean;
   valueUnit?: string;
-  defaultRange?: InflationRange;
-  chartKey?: string;
 }) {
-  const key = `squirrel.marketChartRange.${chartKey || title.toLowerCase().replace(/[^a-z0-9]/g, '_')}`;
-  const [range, setRangeState] = useState<InflationRange>(() => {
-    if (typeof localStorage !== 'undefined') {
-      try {
-        const stored = localStorage.getItem(key);
-        if (stored && ['1y', '3y', '5y', 'max'].includes(stored)) {
-          return stored as InflationRange;
-        }
-      } catch {}
-    }
-    return defaultRange;
+  const [stored, setRange] = useLocalStorage({
+    key: `squirrel.marketChartRange.${title.toLowerCase().replace(/[^a-z0-9]/g, '_')}`,
+    defaultValue: 'max', getInitialValueInEffect: false,
+    serialize: value => value, deserialize: value => value ?? 'max',
   });
-
-  const setRange = (val: InflationRange) => {
-    setRangeState(val);
-    if (typeof localStorage !== 'undefined') {
-      try {
-        localStorage.setItem(key, val);
-      } catch {}
-    }
-  };
+  const range = ranges.find(value => value === stored) ?? 'max';
 
   const relevantObservations = useMemo(() => {
     const codes = new Set(definitions.map((d) => d.code));
@@ -58,7 +43,7 @@ export function MarketChart({
   }, [definitions, observations]);
 
   const filteredObservations = useMemo(() => {
-    return filterChartRange(relevantObservations, range as ChartRange);
+    return filterChartRange(relevantObservations, range);
   }, [relevantObservations, range]);
 
   const dates = [...new Set(filteredObservations.map((obs) => obs.observed_on))].sort();
@@ -77,13 +62,9 @@ export function MarketChart({
         <SegmentedControl
           size="xs"
           value={range}
-          onChange={(val) => setRange(val as InflationRange)}
-          data={[
-            { label: '1Y', value: '1y' },
-            { label: '3Y', value: '3y' },
-            { label: '5Y', value: '5y' },
-            { label: 'Max', value: 'max' },
-          ]}
+          aria-label={title + ' range'}
+          onChange={setRange}
+          data={rangeOptions}
         />
       </Group>
       <LineChart

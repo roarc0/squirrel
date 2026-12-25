@@ -7,29 +7,15 @@ import {
   Text,
   TextInput,
 } from '@mantine/core';
+import { chartCutoff } from '../../utils/visual';
 import { LineChart } from '../../components/LineChart';
 import { IconX } from '@tabler/icons-react';
 import { InstrumentRiskMetrics } from '../../components/InstrumentRiskMetrics';
 import { signedPercent, changeColor } from '../../utils/format';
 
 export type PerfPoint = { date: string; change_bps: number };
-type PeriodKey = '1m' | '3m' | '6m' | 'ytd' | '1y' | '3y' | '5y' | 'max';
-
-const PERIODS: { key: PeriodKey; label: string }[] = [
-  { key: '1m', label: '1M' }, { key: '3m', label: '3M' }, { key: '6m', label: '6M' },
-  { key: 'ytd', label: 'YTD' }, { key: '1y', label: '1Y' }, { key: '3y', label: '3Y' },
-  { key: '5y', label: '5Y' }, { key: 'max', label: 'MAX' },
-];
-
-const PERIOD_MONTHS: Partial<Record<PeriodKey, number>> = { '1m': 1, '3m': 3, '6m': 6, '1y': 12, '3y': 36, '5y': 60 };
-
-function periodCutoff(key: PeriodKey): Date {
-  if (key === 'max') return new Date(0);
-  const now = new Date();
-  if (key === 'ytd') return new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
-  const months = PERIOD_MONTHS[key]!;
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months, now.getUTCDate()));
-}
+const periods = ['1m', '3m', '6m', 'ytd', '1y', '3y', '5y', 'max'] as const;
+type PeriodKey = typeof periods[number];
 
 function returnSince(start: PerfPoint, end: PerfPoint) {
   const base = 10000 + start.change_bps;
@@ -40,15 +26,18 @@ export function PerformanceChart({ points, isin, fetchedAt }: { points: PerfPoin
   const [period, setPeriod] = useState<PeriodKey>('max');
   const [customDate, setCustomDate] = useState('');
   // ISO dates are ordered. A weekend selection uses the preceding close.
-  const periods = useMemo(() => PERIODS.map(p => {
-    const cutoff = periodCutoff(p.key).toISOString().slice(0, 10);
-    const start = p.key === 'max' ? 0 : points.findLastIndex(point => point.date <= cutoff);
-    const change = points[start] ? returnSince(points[start], points[points.length - 1]) : undefined;
-    return { ...p, start, change };
-  }), [points]);
+  const ranges = useMemo(() => {
+    const today = new Date();
+    return periods.map(key => {
+      const cutoff = key === 'max' ? '' : chartCutoff(key, today).toISOString().slice(0, 10);
+      const start = key === 'max' ? 0 : points.findLastIndex(point => point.date <= cutoff);
+      const change = points[start] ? returnSince(points[start], points[points.length - 1]) : undefined;
+      return { key, start, change };
+    });
+  }, [points]);
   const startIdx = customDate
     ? points.findLastIndex(point => point.date <= customDate)
-    : periods.find(p => p.key === period)!.start;
+    : ranges.find(p => p.key === period)!.start;
   const slice = useMemo(() => points.slice(Math.max(startIdx, 0)), [points, startIdx]);
   const values = useMemo(() => slice.map(point => returnSince(slice[0], point)), [slice]);
   const minDate = points.length > 0 ? points[0].date : '';
@@ -58,7 +47,7 @@ export function PerformanceChart({ points, isin, fetchedAt }: { points: PerfPoin
     <Stack gap="sm">
       {/* Period buttons with return % underneath */}
       <Group gap={6} align="flex-end" wrap="wrap">
-        {periods.map(p => {
+        {ranges.map(p => {
           const isActive = !customDate && period === p.key;
           return (
             <Stack key={p.key} gap={2} align="center" style={{ minWidth: 0 }}>
@@ -66,11 +55,12 @@ export function PerformanceChart({ points, isin, fetchedAt }: { points: PerfPoin
                 size="compact-xs"
                 variant={isActive ? 'filled' : 'subtle'}
                 color={isActive ? 'teal' : 'gray'}
+                aria-pressed={isActive}
                 disabled={p.change === undefined}
                 onClick={() => { setPeriod(p.key); setCustomDate(''); }}
                 px={8}
               >
-                {p.label}
+                {p.key.toUpperCase()}
               </Button>
               <Text
                 size="xs"
