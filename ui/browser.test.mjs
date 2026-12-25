@@ -537,6 +537,8 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   });
   await open('/investments', 'Investments');
   await page.getByRole('button', {name:'Review missing cost basis in EUR'}).click();
+  // A rejected save must survive navigation until the user discards it.
+  await dialog.getByRole('button', {name:'Discard draft'}).click();
   await dialog.getByLabel('Invested for Missing basis fund in EUR test').waitFor();
   assert.equal(await eurInvested.count(), 0);
   await dialog.getByRole('button', {name:'Show all'}).click();
