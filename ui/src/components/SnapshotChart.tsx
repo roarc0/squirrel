@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Box, Button, Card, Group, NativeSelect, SegmentedControl, Text } from '@mantine/core';
+import { Card, Group, NativeSelect, SegmentedControl, Text } from '@mantine/core';
 import { LineChart, type ChartZoom } from './LineChart';
 import { SnapshotComparison } from './SnapshotComparison';
 import type { Snapshot } from '../api';
@@ -152,7 +152,6 @@ export function SeriesPlot({
   selected?: number;
   onInspect?: (index: number) => void;
 }) {
-  const [hidden, setHidden] = useState<string[]>([]);
   const legend = lines.map((line) => {
     const base = line.values[zoomControl?.range?.[0] ?? 0];
     const values = relative
@@ -164,6 +163,10 @@ export function SeriesPlot({
     };
     return {
       name: line.label,
+      legendValue: emphasizeTotal && labels.length > 1 ? undefined : (index: number) =>
+        values[index] === undefined
+          ? relative && !base ? 'No starting value' : '—'
+          : format(values[index], index),
       title: line.title,
       dashed: line.dashed,
       tone: line.color,
@@ -173,14 +176,13 @@ export function SeriesPlot({
       fill: emphasizeTotal && !relative && line.label === metrics.total_minor.label,
     };
   });
-  const active = legend.filter((l) => !hidden.includes(l.name));
   return (
     <LineChart
       title={title + ', ' + currency}
       caption={currency}
       labels={labels}
       dates={dates}
-      lines={active}
+      lines={legend}
       floor={!relative}
       height={fixedHeight}
       max={percentage ? 100 : undefined}
@@ -188,46 +190,8 @@ export function SeriesPlot({
       onInspect={onInspect}
       selected={selected}
       format={(value) => (relative || percentage ? value.toFixed(1) + '%' : compactMoney(value, currency))}
-      tick={(l) => (dates ? new Date(l + 'T00:00:00').toLocaleDateString() : l)}
-      empty={
-        !active.length && lines.length
-          ? 'Enable a series to show it.'
-          : relative
-            ? 'Percentage change requires a nonzero starting value.'
-            : undefined
-      }
-      legend={(index) => (
-        <Group gap={6} style={{ order: emphasizeTotal ? 1 : undefined }} role="group" aria-label="Chart series">
-          {legend.map(({ name, color, tone, title, values, format }) => (
-            <Button
-              key={name}
-              title={title}
-              size="compact-xs"
-              color={hidden.includes(name) ? 'gray' : tone}
-              variant={hidden.includes(name) ? 'subtle' : 'light'}
-              aria-pressed={!hidden.includes(name)}
-              leftSection={<Box w={10} h={2} bg={color} />}
-              onClick={() =>
-                setHidden((current) =>
-                  current.includes(name) ? current.filter((item) => item !== name) : [...current, name],
-                )
-              }
-            >
-              {name}
-              {(!emphasizeTotal || labels.length === 1) &&
-                ' ' +
-                  (values[index] === undefined
-                    ? relative && !values[0]
-                      ? 'No starting value'
-                      : '—'
-                    : format(values[index], index))}
-            </Button>
-          ))}
-          <Text size="xs" c="dimmed" ml="auto">
-            {caption} · {labels[index]}
-          </Text>
-        </Group>
-      )}
+      empty={relative ? 'Percentage change requires a nonzero starting value.' : undefined}
+      legend={{ caption, below: emphasizeTotal }}
     />
   );
 }

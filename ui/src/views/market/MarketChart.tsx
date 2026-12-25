@@ -89,6 +89,7 @@ export function MarketChart({
       <LineChart
         title={title}
         labels={dates}
+        dates={dates.map(Date.parse)}
         format={formatValue}
         shadeNegative={showZeroBaseline}
         lines={definitions.map((item) => {

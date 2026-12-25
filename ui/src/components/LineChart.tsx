@@ -1,10 +1,13 @@
-import { useId, useMemo, useState, type PointerEvent, type ReactNode } from 'react';
+import { useId, useMemo, useState, type PointerEvent } from 'react';
 import { Box, Button, Group, Paper, Stack, Text } from '@mantine/core';
 import { useElementSize } from '@mantine/hooks';
 import { chartGeometry, chartTickIndexes, nearestChartIndex } from '../utils/visual';
 
 export type PlotLine = {
   name: string;
+  title?: string;
+  tone?: string;
+  legendValue?: (index: number) => string;
   color: string;
   values: (number | undefined)[];
   dashed?: boolean;
@@ -21,8 +24,7 @@ type Props = {
   dates?: number[];
   lines: PlotLine[];
   format: (value: number) => string;
-  tick?: (label: string) => string;
-  legend?: (index: number) => ReactNode;
+  legend?: { caption: string; below: boolean };
   caption?: string;
   height?: number;
   floor?: boolean;
@@ -34,11 +36,22 @@ type Props = {
   empty?: string;
 };
 
+function Swatch({ line }: { line: PlotLine }) {
+  return <Box w={14} style={{ borderTop: `2px ${line.dashed ? 'dashed' : 'solid'} ${line.color}`, flexShrink: 0 }} />;
+}
+
 // Zoom only crops the display. Keep returns, contribution dates and selected indices on the original timeline.
 export function LineChart(props: Props) {
   const { labels, interval } = props;
+  const [hidden, setHidden] = useState<string[]>([]);
   return (
-    <Plot key={[labels[0], labels.at(-1), labels.length, interval?.start, interval?.end].join('/')} {...props} />
+    <Plot
+      key={[labels[0], labels.at(-1), labels.length, interval?.start, interval?.end].join('/')}
+      {...props}
+      hidden={hidden}
+      toggle={name => setHidden(current => current.includes(name)
+        ? current.filter(item => item !== name) : [...current, name])}
+    />
   );
 }
 
@@ -46,9 +59,10 @@ function Plot({
   title,
   labels,
   dates,
-  lines,
+  lines: series,
+  hidden,
+  toggle,
   format,
-  tick = (l) => l.slice(0, 7),
   legend,
   caption,
   height,
@@ -60,11 +74,12 @@ function Plot({
   onInspect,
   interval,
   empty,
-}: Props) {
+}: Props & { hidden: string[]; toggle: (name: string) => void }) {
   const id = useId();
   const { ref, width } = useElementSize();
   const w = Math.max(230, Math.round(width || 600));
   const h = height ?? (w < 490 ? 190 : 252);
+  const lines = useMemo(() => series.filter(line => !hidden.includes(line.name)), [series, hidden]);
   const [hover, setHover] = useState<number>();
   const [drag, setDrag] = useState<{ index: number; x: number }>();
   const [localZoom, setLocalZoom] = useState<[number, number]>();
@@ -142,18 +157,32 @@ function Plot({
   const band = drag && active ? { start: Math.min(drag.index, index), end: Math.max(drag.index, index) } : interval;
   return (
     <Stack gap={4} ref={ref}>
-      {legend ? (
-        legend(index)
-      ) : (
-        <Group gap="sm" justify="center" role="group" aria-label="Chart series">
-          {lines.map((l, i) => (
-            <Group gap={5} key={i}>
-              <Box w={14} h={3} bg={l.color} />
-              <Text size="xs">{l.name}</Text>
-            </Group>
-          ))}
-        </Group>
-      )}
+      <Group gap={6} justify={legend ? 'start' : 'center'} style={{ order: legend?.below ? 1 : undefined }}
+        role="group" aria-label="Chart series">
+        {series.map((line) => {
+          const visible = !hidden.includes(line.name);
+          const value = line.legendValue?.(index);
+          return (
+            <Button
+              key={line.name}
+              title={line.title}
+              size="compact-xs"
+              color={visible ? line.tone ?? 'gray' : 'gray'}
+              variant={visible ? 'light' : 'subtle'}
+              aria-pressed={visible}
+              leftSection={<Swatch line={line} />}
+              styles={{
+                root: { maxWidth: '100%', height: 'auto', minHeight: 24 },
+                label: { whiteSpace: 'normal', overflowWrap: 'anywhere' },
+              }}
+              onClick={() => toggle(line.name)}
+            >
+              {line.name}{value && ' ' + value}
+            </Button>
+          );
+        })}
+        {legend && <Text size="xs" c="dimmed" ml="auto">{legend.caption} · {labels[index]}</Text>}
+      </Group>
       {zoom && (
         <Group justify="space-between">
           <Text size="xs">
@@ -166,7 +195,7 @@ function Plot({
       )}
       {labels.length < 2 && legend ? null : !axis ? (
         <Text size="xs" c="dimmed">
-          {empty ?? 'No recorded values for this range.'}
+          {series.length && !lines.length ? 'Enable a series to show it.' : empty ?? 'No recorded values for this range.'}
         </Text>
       ) : (
         <Box pos="relative">
@@ -177,7 +206,7 @@ function Plot({
             style={{ height: h, display: 'block', touchAction: 'pan-y', userSelect: 'none', cursor: 'crosshair' }}
             role="img"
             tabIndex={0}
-            aria-label={`${title}, ${labels[index]}. ${lines.map((l, i) => l.name + ' ' + valueText[i]).join(', ')}. Use arrow keys to inspect points. Drag to zoom, double-click or Escape to reset.`}
+            aria-label={`${title}, ${labels[index]}. ${lines.map((l, i) => l.name + ' ' + valueText[i]).join(', ')}. Use arrow keys to inspect points, Home or End for the first or last. Drag to zoom, double-click or Escape to reset.`}
             aria-describedby={active ? id : undefined}
             onPointerDown={(event) => {
               if (event.button !== 0 || !event.isPrimary) return;
@@ -206,6 +235,10 @@ function Plot({
             onBlur={clear}
             onKeyDown={(event) => {
               if (event.key === 'Escape') reset();
+              if (event.key === 'Home' || event.key === 'End') {
+                event.preventDefault();
+                inspect(event.key === 'Home' ? start : end);
+              }
               if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
                 event.preventDefault();
                 inspect(Math.max(start, Math.min(end, index + (event.key === 'ArrowLeft' ? -1 : 1))));
@@ -312,7 +345,7 @@ function Plot({
                 y={h - 13}
                 textAnchor={i === 0 && w >= 260 ? 'start' : i === end - start ? 'end' : 'middle'}
               >
-                {tick(labels[start + i])}
+                {labels[start + i]}
               </text>
             ))}
           </svg>
@@ -341,9 +374,9 @@ function Plot({
               </Text>
               {lines.map((line, i) => (
                 <Group key={i} gap={6} wrap="nowrap" mt={3}>
-                  <Box w={8} h={8} bg={line.color} style={{ borderRadius: '50%', flexShrink: 0 }} />
-                  <Text size="xs">
-                    {line.name} · <b>{valueText[i]}</b>
+                  <Swatch line={line} />
+                  <Text size="xs" style={{ display: 'flex', flex: 1, gap: 6, overflowWrap: 'anywhere' }}>
+                    {line.name} · <b style={{ marginLeft: 'auto', textAlign: 'right' }}>{valueText[i]}</b>
                   </Text>
                 </Group>
               ))}

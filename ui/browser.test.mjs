@@ -2461,6 +2461,20 @@ test('Market cards, charts and search use the shell palette in both themes', asy
     await page.getByText('Deposit facility',{exact:true}).waitFor();
     const chart = page.getByRole('img',{name:/Policy rates history/});
     await chart.waitFor();
+    const dates = (await chart.locator('text').allTextContents()).filter(label=>label.startsWith('2025-'));
+    assert.equal(dates[0],'2025-03-01');
+    assert.equal(dates.at(-1),'2025-03-03');
+    await chart.press('Home');
+    await page.getByRole('tooltip').getByText('2025-03-01').waitFor();
+    await chart.press('End');
+    await page.getByRole('tooltip').getByText('2025-03-03').waitFor();
+    await chart.press('Escape');
+    const toggle = page.getByRole('button',{name:'Deposit Facility',exact:true});
+    await toggle.click();
+    assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+    assert.equal(await chart.locator('path[stroke]').count(),2);
+    assert.doesNotMatch(await chart.getAttribute('aria-label'), /Deposit Facility/);
+    await toggle.click();
     const colors = locator => locator.evaluate(el=>{
       const s = getComputedStyle(el);
       return [s.backgroundColor,s.borderRightColor,s.color];
