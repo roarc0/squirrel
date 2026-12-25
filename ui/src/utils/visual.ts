@@ -83,10 +83,20 @@ export function nearestChartIndex(x: number, count: number, width = 760) {
   return Math.min(count - 1, Math.max(0, Math.round(((x - 74) / plotWidth) * (count - 1))));
 }
 
-export function chartTickIndexes(total: number, limit = 7) {
-  const count = Math.min(total, Math.max(1, limit));
-  if (count < 2) return count ? [0] : [];
-  return Array.from({ length: count }, (_, index) => Math.round(index * (total - 1) / (count - 1)));
+export function chartTickIndexes(points: {x:number}[], limit: number) {
+  const last = points.length - 1;
+  if (last < 1) return last < 0 ? [] : [0];
+  const ticks = [0];
+  // End labels face inward. Reserve an extra half-label beside each endpoint.
+  const span = points[last].x - points[0].x;
+  for (let i = 1; i < limit - 1; i++) {
+    const target = points[0].x + span * i / (limit - 1);
+    const nearest = points.reduce((best,p,j) => Math.abs(p.x-target) < Math.abs(points[best].x-target) ? j : best, 0);
+    const prev = ticks.at(-1)!;
+    if (points[nearest].x - points[prev].x >= (prev ? 84 : 122) && points[last].x - points[nearest].x >= 122)
+      ticks.push(nearest);
+  }
+  return [...ticks,last];
 }
 
 export function pageBounds(total: number, page: number, requestedSize = 50) {

@@ -2356,3 +2356,30 @@ test('review drafts survive a refresh and undo restores amounts and the daily sn
   assert.equal((await post('SnapshotService/ListSnapshots')).snapshots?.length ?? 0,0);
   assert.deepEqual(errors,[]);
 });
+
+test('clustered snapshot dates stay readable on phone and desktop',async t=>{
+  const {page,origin,open,errors} = await portfolioOnPhone(t,true);
+  const seed = {app:'squirrel',version:1,snapshots:[],accounts:[{name:'Bank',account_type:'bank',currency:'EUR',balance_minor:80000}]};
+  const reply=await page.request.post(origin+'/v1.SystemService/RestoreBackup',{data:{backupData:Buffer.from(JSON.stringify(seed)).toString('base64')}});
+  assert.ok(reply.ok());
+  const dates=['2025-08-25','2025-08-26','2025-08-27','2025-09-07','2025-09-19','2025-10-12'];
+  const snapshots=dates.map((observedOn,i)=>({
+    id:String(i+1),observedOn,currency:'EUR',cashMinor:String(1000+i*100),
+    portfolioMinor:String(10000+i*500),investedMinor:'8000',totalMinor:String(11000+i*600),
+    positions:[{isin:'IE00BK5BQT80',name:'River',valueMinor:String(10000+i*500),investedMinor:'8000'}],
+  }));
+  await page.route('**/v1.SnapshotService/ListSnapshots',route=>route.fulfill({json:{snapshots}}));
+  await open('/overview','Wealth history');
+  const chart = page.getByRole('img',{name:/Wealth history/});
+  const checkTicks = async () => {
+    const boxes = await chart.locator('text[text-anchor="start"],text[text-anchor="middle"],text[text-anchor="end"][y]').evaluateAll(nodes =>
+      nodes.filter(n=>Number(n.getAttribute('x'))>66).map(n=>n.getBoundingClientRect()));
+    assert.ok(boxes.length>=2);
+    for(let i=1;i<boxes.length;i++) assert.ok(boxes[i].left>=boxes[i-1].right+4,'date labels overlap');
+  };
+  await checkTicks();
+  await page.setViewportSize({width:1366,height:820});
+  await page.waitForFunction(()=>document.querySelector('.wealth-chart')?.viewBox.baseVal.width>500);
+  await checkTicks();
+  assert.deepEqual(errors,[]);
+});

@@ -132,7 +132,7 @@ function Plot({
         return { y: 24 + ratio * (h - 64), label: format(axis.high - ratio * (axis.high - axis.low)) };
       })
     : [];
-  const ticks = chartTickIndexes(end - start + 1, w < 380 ? 2 : w < 560 ? 3 : 5);
+  const ticks = chartTickIndexes(axis?.points ?? [], w < 380 ? 2 : w < 560 ? 3 : 5);
   const band = drag && active ? { start: Math.min(drag.index, index), end: Math.max(drag.index, index) } : interval;
   return (
     <Stack gap={4} ref={ref}>
@@ -304,7 +304,7 @@ function Plot({
                 key={i}
                 x={x(start + i)}
                 y={h - 13}
-                textAnchor={i === 0 ? 'start' : i === end - start ? 'end' : 'middle'}
+                textAnchor={i === 0 && w >= 260 ? 'start' : i === end - start ? 'end' : 'middle'}
               >
                 {tick(labels[start + i])}
               </text>

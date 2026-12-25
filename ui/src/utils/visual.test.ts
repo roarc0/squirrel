@@ -63,8 +63,10 @@ test('chart hover snaps to the nearest visible snapshot', () => {
 });
 
 test('chart ticks spread labels across the visible range', () => {
-  assert.deepEqual(chartTickIndexes(12), [0, 2, 4, 6, 7, 9, 11]);
-  assert.deepEqual(chartTickIndexes(1), [0]);
+  const ticks = (...xs:number[]) => chartTickIndexes(xs.map(x=>({x})),5);
+  assert.deepEqual(ticks(74,76,80,224,385,525,674), [0,3,4,5,6]);
+  assert.deepEqual(ticks(74,75,77,471,473), [0,4]);
+  assert.deepEqual(ticks(74), [0]);
 });
 
 test('pagination caps pages at one hundred rows', () => {
