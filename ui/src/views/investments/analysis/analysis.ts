@@ -1,5 +1,6 @@
 import type { Account, Holding, Instrument } from '../../../api';
 import type { FundComposition } from '../../../pb/v1/summary_pb.js';
+import { holdingClass } from '../filters.ts';
 import { accountPlan } from '../pac.ts';
 
 const isinPattern = /^[A-Z]{2}[A-Z0-9]{9}\d$/;
@@ -78,7 +79,7 @@ export function positions(accounts: Account[], holdings: Holding[], currency: st
     const securities: Weights = stock ? new Map() : weights(profile, 'holdings');
     if (stock && isinPattern.test(isin)) securities.set(isin, { name, bps: 10000 });
     return { ...row, name, isin, id: h.instrument_id, stock, profile, holdings: securities,
-      assetClass: h.asset_class || (stock ? 'equity' : 'other'),
+      assetClass: holdingClass(h),
       countries: weights(profile, 'countries'), sectors: weights(profile, 'sectors') };
   }).sort((a, b) => b.now - a.now || b.pac - a.pac || a.id - b.id);
   const now = funds.reduce((sum, f) => sum + f.now, 0);

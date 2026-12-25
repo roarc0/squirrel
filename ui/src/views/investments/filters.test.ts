@@ -20,6 +20,8 @@ test('show zeros by default and explain every excluded position when combining f
   const all = filterPositions(rows, new Map(), defaults, now);
   assert.deepEqual(all.shown, rows);
   assert.equal(all.reviewCount, 4);
+  const stock: Holding = { ...zero, asset_class: undefined, instrument_type: 'stock' };
+  assert.deepEqual(filterPositions([stock], new Map(), { ...defaults, assetClass: 'equity' }).shown, [stock]);
   const filters = { excluded: new Map([[2, 'Account']]), query: ' teST ', assetClass: 'equity', reviewOnly: true };
   const filtered = filterPositions(rows, new Map(), filters, now);
   assert.deepEqual(filtered.shown, [zero]);

@@ -4,10 +4,11 @@ import { ActionIcon, Badge, Box, Button, Card, Divider, Group, Progress, SimpleG
 import { useMediaQuery } from '@mantine/hooks';
 import { IconChevronDown, IconChevronRight, IconPencil, IconRefresh, IconTrash } from '@tabler/icons-react';
 import { accountClient, updateHolding, type Account, type Holding, type Instrument, type Snapshot } from '../../api';
-import { ISINBadge, TickerBadge } from '../../components/Chip';
+import { Chip, ISINBadge, TickerBadge } from '../../components/Chip';
 import { DataTable, TableAction, type DataColumn, type SortDirection } from '../../components/DataTable';
 import { LastCheck } from '../../components/LastCheck';
 import { getHideBalancesState, instrumentLabels, label, money, percent, signedMoney, signedPercent, changeColor } from '../../utils/format';
+import { holdingClass } from './filters';
 import { allocationLabels } from './dashboard';
 import { reviewPortfolio, startReview } from './review/review';
 import { saveReview } from './review/saveReview';
@@ -41,6 +42,10 @@ export function AccountHoldings({
   const mobile = useMediaQuery('(max-width: 48em)', undefined, { getInitialValueInEffect: false });
   const { currency } = account;
   const total = positions.reduce((sum, h) => sum + h.value_minor, 0);
+  const budgetStatus = plan.remaining === undefined ? 'Non-monthly schedule · check amounts'
+    : !plan.budget ? 'No budget set'
+    : plan.remaining < 0 ? money(-plan.remaining, currency) + ' over budget'
+    : plan.remaining ? money(plan.remaining, currency) + ' unallocated' : '';
   const setBudget = async (amount: number) => {
     await accountClient.updatePacBudget({ accountId: BigInt(account.id), amountMinor: BigInt(amount) });
     await reload();
@@ -68,11 +73,12 @@ export function AccountHoldings({
       snapshots={snapshots} openDetail={openDetail} /> : null;
   };
 
+  const asset = (h: Holding) => <Chip size="xs">{label(holdingClass(h))}</Chip>;
   const instrument = (h: Holding) => {
     const isin = h.instrument_isin || instruments.get(h.instrument_id)?.isin;
     const name = h.instrument_name || isin || `Instrument ${h.instrument_id}`;
     return (
-      <Stack gap={3} style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+      <Stack gap={3} className="holding-identity">
         <Group align="start" gap={4} wrap="nowrap">
           {isin && <ActionIcon size="sm" variant="subtle" aria-expanded={expanded === h.id}
             aria-label={`${expanded === h.id ? 'Collapse' : 'Expand'} ${name} in ${account.name}`}
@@ -82,7 +88,8 @@ export function AccountHoldings({
           {isin ? <UnstyledButton fw={650} fz="sm" lh={1.3} onClick={() => openDetail(isin)} title="View instrument details">{name}</UnstyledButton>
             : <Text fw={650} size="sm">{name}</Text>}
         </Group>
-        <Group gap={5}>
+        <Group gap={4}>
+          {!columns.includes('asset_class') && asset(h)}
           {h.instrument_ticker && <TickerBadge ticker={h.instrument_ticker} />}
           {isin && <ISINBadge isin={isin} />}
         </Group>
@@ -95,17 +102,18 @@ export function AccountHoldings({
     const isin = h.instrument_isin || instruments.get(h.instrument_id)?.isin;
     const name = `${h.instrument_name || isin} in ${account.name}`;
     return (
-      <Group gap={5} wrap="nowrap">
-        {isin && <TableAction label={`Refresh justETF data for ${name}`} disabled={refreshing} onClick={() => onRefresh(isin)}><IconRefresh size={14} /></TableAction>}
-        <TableAction label={`Edit ${name}`} onClick={() => edit(h)}><IconPencil size={14} /></TableAction>
-        <TableAction label={`Delete ${name}`} color="red" onClick={() => remove(h)}><IconTrash size={14} /></TableAction>
+      <Group gap={3} wrap="nowrap" justify="end">
+        {isin && <TableAction variant="subtle" label={`Refresh justETF data for ${name}`} disabled={refreshing} onClick={() => onRefresh(isin)}><IconRefresh size={14} /></TableAction>}
+        <TableAction variant="subtle" label={`Edit ${name}`} onClick={() => edit(h)}><IconPencil size={14} /></TableAction>
+        <TableAction variant="subtle" label={`Delete ${name}`} color="red" onClick={() => remove(h)}><IconTrash size={14} /></TableAction>
       </Group>
     );
   };
 
   const fields: DataColumn<Holding>[] = [
     { key: 'value', label: 'Current value', sortable: true, render: h => editor(h, 'value_minor', 'Current value') },
-    { key: 'invested', label: 'Invested', sortable: true, render: h => editor(h, 'invested_minor', 'Invested amount') },
+    { key: 'invested', label: 'Invested', sortable: true, render: h =>
+      <Box c="var(--secondary)">{editor(h, 'invested_minor', 'Invested amount')}</Box> },
     { key: 'profit', label: 'Gain / loss', sortable: true, render: h => {
       if (!h.invested_minor) return <Text size="xs" c="dimmed">{h.value_minor ? 'No cost basis' : '—'}</Text>;
       const gain = h.value_minor - h.invested_minor;
@@ -133,7 +141,7 @@ export function AccountHoldings({
     } },
     { key: 'actual', label: `All ${currency} %`, sortable: true, render: h => percent(h.actual_bps) },
     { key: 'type', label: 'Type', sortable: true, render: h => instrumentLabels[h.instrument_type ?? 'other'] },
-    { key: 'asset_class', label: 'Asset class', sortable: true, render: h => label(h.asset_class || 'other') },
+    { key: 'asset_class', label: 'Asset class', sortable: true, render: asset },
     { key: 'ter', label: 'TER', sortable: true, render: h => percent(h.ter_bps) },
     { key: 'aum', label: 'Fund size', render: h => {
       const size = instruments.get(h.instrument_id)?.fund_size_million;
@@ -144,36 +152,35 @@ export function AccountHoldings({
   const visible = fields.filter(f => f.key === 'value' || columns.includes(f.key));
 
   return (
-    <Card withBorder radius="md" p="md" className="section-card">
-      <Group justify="space-between" gap="xs">
-        <Group gap="xs">
-          <Text component="h3" fw={700} size="md">{account.name}</Text>
-          <Badge size="xs" variant="light" color="gray">{currency}</Badge>
-          <Text size="xs" c="dimmed">{rows.length !== positions.length ? `${rows.length} of ` : ''}{positions.length} {positions.length === 1 ? 'position' : 'positions'}</Text>
-        </Group>
-        <Group gap="xs">
-          <Text fw={750}>{money(total, currency)}</Text>
-          <Button size="compact-xs" variant="light" onClick={quickEntry}
-            aria-label={'Quick entry for ' + account.name}>Quick entry</Button>
-        </Group>
-      </Group>
-      <Group my="sm" gap="md" align="center">
+    <Card component="section" aria-label={'Holdings in ' + account.name} withBorder radius="md" p="md" className="section-card holdings-card">
+      <div className="holdings-header">
         <Box>
+          <Text component="h3" fw={700} size="md">{account.name}</Text>
+          <Group gap={6} mt={3}>
+            <Badge size="xs" variant="light" color="gray">{currency}</Badge>
+            <Text size="xs" c="dimmed">{rows.length !== positions.length ? `${rows.length} of ` : ''}{positions.length} {positions.length === 1 ? 'position' : 'positions'}</Text>
+          </Group>
+        </Box>
+        <Box>
+          <Text size="xs" c="dimmed">Market value</Text>
+          <Text fw={750} size="lg">{money(total, currency)}</Text>
+        </Box>
+        <Box className="holdings-budget">
           <Text size="xs" c="dimmed" title="Set a PAC share to zero to stop contributions and keep the position.">Monthly PAC budget</Text>
           {getHideBalancesState() ? money(plan.budget, currency) : <InlineAmount label={`Monthly budget for ${account.name}`} amount={plan.budget} unit={currency} onSave={setBudget} />}
         </Box>
-        <Stack gap={5} style={{ flex: '1 1 255px' }}>
+        <Stack gap={6} className="holdings-assigned">
           <Group justify="space-between" gap={4}>
             <Text size="xs" fw={600}>{plan.share ? `${percent(plan.share)} assigned` : 'No shares assigned'}</Text>
-            <Text size="xs" c={plan.share > 10000 ? 'red' : plan.remaining || (plan.share && !plan.budget) ? 'orange' : 'dimmed'}>
-              {plan.remaining === undefined ? 'Non-monthly schedule · check amounts' :
-                !plan.budget ? 'No budget set' : plan.remaining < 0 ? `${money(-plan.remaining, currency)} over budget` :
-                plan.remaining ? `${money(plan.remaining, currency)} unallocated` : 'Fully allocated'}
-            </Text>
+            {budgetStatus && <Text size="xs" c={plan.share > 10000 ? 'red' : plan.budget || plan.share ? 'orange' : 'dimmed'}>
+              {budgetStatus}
+            </Text>}
           </Group>
-          <Progress value={Math.min(plan.share / 100, 100)} size="sm" color={plan.share > 10000 ? 'red' : !plan.budget || plan.remaining === undefined ? 'gray' : 'teal'} aria-label={`PAC assigned in ${account.name}`} />
+          <Progress value={Math.min(plan.share / 100, 100)} size={5} color={plan.share > 10000 ? 'red' : !plan.budget || plan.remaining === undefined ? 'gray' : 'teal'} aria-label={`PAC assigned in ${account.name}`} />
         </Stack>
-      </Group>
+        <Button size="xs" variant="light" onClick={quickEntry}
+          aria-label={'Quick entry for ' + account.name}>Quick entry</Button>
+      </div>
       {details && plan.remaining !== undefined && plan.budget > 0 && (
         <Text size="xs" c="dimmed" mb="sm">
           Annual budget {money(plan.budget * 12, currency)} · Five years {money(plan.budget * 60, currency)}

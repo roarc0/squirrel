@@ -25,7 +25,7 @@ export function AllocationBar({
 
   return (
     <Stack gap="xs" mt="sm">
-      <Box
+      {total > 0 && <Box
         h={9}
         bg="light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5))"
         style={{ display: 'flex', overflow: 'hidden', borderRadius: 999 }}
@@ -55,21 +55,22 @@ export function AllocationBar({
             </Tooltip>
           );
         })}
-      </Box>
+      </Box>}
       <Stack gap={2}>
-        {visible.map(segment => {
+        {(onSelectKey ? segments : visible).map(segment => {
           const itemKey = segment.key ?? segment.label.toLowerCase();
           const isSelected = selectedKey === itemKey;
           const pct = total > 0 ? (segment.value / total) * 100 : 0;
+          const share = total ? pct.toFixed(1) + '%' : '—';
           const row = <Group gap="xs" wrap="nowrap">
             <Box w={9} h={9} bg={chipColor(segment.label) + '.5'} style={{ borderRadius: 3, flexShrink: 0 }} />
             <Text size="sm" flex={1} style={{ overflowWrap: 'anywhere' }}>{segment.label}</Text>
             {currency && <Text size="xs" c="dimmed">{money(segment.value, currency)}</Text>}
-            <Text size="sm" fw={650} ta="end" miw={55}>{pct.toFixed(1)}%</Text>
+            <Text size="sm" fw={650} ta="end" miw={55}>{share}</Text>
           </Group>;
           return onSelectKey ? (
             <UnstyledButton key={itemKey} className="allocation-filter" aria-pressed={isSelected}
-              aria-label={`Filter by ${segment.label} · ${pct.toFixed(1)}%`}
+              aria-label={`Filter by ${segment.label} · ${share}`}
               onClick={() => onSelectKey(isSelected ? null : itemKey)}>
               {row}
             </UnstyledButton>

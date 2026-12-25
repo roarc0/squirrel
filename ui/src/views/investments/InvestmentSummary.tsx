@@ -3,6 +3,7 @@ import type { Holding } from '../../api';
 import { AllocationBar } from '../../components/AllocationBar';
 import { PerformanceResult } from '../../components/PerformanceResult';
 import { checkAge, label, missingCostBasis, money, percent } from '../../utils/format';
+import { holdingClass } from './filters';
 import type { accountPlan } from './pac';
 import type { ReviewScope } from './review/review';
 
@@ -25,7 +26,7 @@ export function InvestmentSummary({ currency, groups, selected, details, assetCl
   const classes = new Map<string, number>();
   let value = 0, invested = 0, weightedTER = 0;
   for (const h of positions) {
-    const key = h.asset_class || 'other';
+    const key = holdingClass(h);
     classes.set(key, (classes.get(key) ?? 0) + h.value_minor);
     value += h.value_minor;
     invested += h.invested_minor;
@@ -34,6 +35,8 @@ export function InvestmentSummary({ currency, groups, selected, details, assetCl
   const monthly = groups.every(g => g.plan.remaining !== undefined);
   const budget = groups.reduce((sum, g) => sum + g.plan.budget, 0);
   const allocated = groups.reduce((sum, g) => sum + g.plan.allocated, 0);
+  const overAssigned = groups.some(({ plan }) => plan.share > 10000);
+  const fullyAssigned = monthly && budget > 0 && !overAssigned && groups.every(({ plan }) => !plan.budget || plan.share === 10000);
   const planTER = groups.reduce((sum, g) => sum + g.plan.allocated * g.plan.weightedTER, 0);
 
   return (
@@ -66,8 +69,11 @@ export function InvestmentSummary({ currency, groups, selected, details, assetCl
           <Text size="sm" fw={650}>{format(invested)}</Text>
         </Box>
         <Box>
-          <Text size="xs" c="dimmed">Monthly PAC</Text>
-          <Text size="sm" fw={650}>{monthly ? `${format(allocated)} of ${format(budget)} assigned` : 'Mixed schedules'}</Text>
+          <Text size="xs" c={overAssigned ? 'orange' : 'dimmed'}>
+            Monthly PAC{overAssigned ? ' · Account over 100%' : fullyAssigned && ' · Fully assigned'}
+          </Text>
+          <Text size="sm" fw={650}>{!monthly ? 'Mixed schedules' : fullyAssigned || !budget
+            ? format(budget) : `${format(allocated)} of ${format(budget)} assigned`}</Text>
         </Box>
       </div>
       {details && <Text size="xs" c="dimmed" mt="xs">
@@ -75,7 +81,7 @@ export function InvestmentSummary({ currency, groups, selected, details, assetCl
         {value > 0 && ` · Weighted TER ${percent(weightedTER / value)}`}
         {monthly && allocated > 0 && ` · PAC weighted TER ${percent(planTER / allocated)}`}
       </Text>}
-      {value > 0 && <div className="current-allocation">
+      {classes.size > 0 && <div className="current-allocation">
         <Text fw={650} size="sm">Current allocation</Text>
         <AllocationBar currency={currency} total={value}
           segments={[...classes].sort((a,b) => b[1] - a[1]).map(([key, amount]) => ({ label: label(key), value: amount, key }))}

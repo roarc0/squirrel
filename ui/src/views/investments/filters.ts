@@ -1,6 +1,10 @@
 import type { Account, Holding, Instrument } from '../../api';
 import { checkAge } from '../../utils/format.ts';
 
+export function holdingClass(h: Holding) {
+  return h.asset_class || (h.instrument_type === 'stock' ? 'equity' : 'other');
+}
+
 export function investmentScope(accounts: Account[], holdings: Holding[], selectedIDs: string[], selectedCurrency: string) {
   const allAccounts = accounts.filter(account => !account.archived);
   const active = new Set(allAccounts.map(account => account.id));
@@ -34,7 +38,7 @@ export function filterPositions(holdings: Holding[], instruments: Map<number, In
     const reason = excluded.get(holding.account_id);
     if (reason) {
       hidden.push({ holding, reason });
-    } else if (assetClass && (holding.asset_class || 'other') !== assetClass) {
+    } else if (assetClass && holdingClass(holding) !== assetClass) {
       hidden.push({ holding, reason: 'Asset class' });
     } else if (query && ![holding.instrument_name, holding.instrument_ticker, isin].some(s => s?.toLowerCase().includes(query))) {
       hidden.push({ holding, reason: 'Search' });

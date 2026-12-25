@@ -3,6 +3,7 @@ import { Alert, Anchor, Box, Button, Card, Checkbox, Group, Loader, NativeSelect
 import { summaryClient, type Account, type Holding } from '../../../api';
 import { IconChevronRight } from '@tabler/icons-react';
 import type { ExposureContribution } from '../../../pb/v1/summary_pb.js';
+import { holdingClass } from '../filters';
 import { Contributions } from './Contributions';
 import { LoadError } from '../../../components/LoadError';
 import { useRead } from '../../../hooks/useRead';
@@ -40,7 +41,7 @@ function ExposureRows({ rows, currency, basis, accounts, holdings, projected, on
         if (!part.holdingId) return { account, amount, name: 'Cash' };
         const h = holdings.find(h => h.id === Number(part.holdingId) && h.account_id === Number(part.accountId));
         return { account, amount, name: h?.instrument_name || h?.instrument_isin || 'Position unavailable',
-          isin: h?.instrument_isin, assetClass: h?.asset_class || (h?.instrument_type === 'stock' ? 'equity' : 'other') };
+          isin: h?.instrument_isin, assetClass: h && holdingClass(h) };
       })} onClose={() => select(undefined)} onOpenDetail={onOpenDetail} />}
     {rows.length > 5 && <Button variant="subtle" size="compact-xs" onClick={() => setExpanded(!expanded)}>
       {expanded ? 'Show fewer' : 'Show all ' + rows.length}

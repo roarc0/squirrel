@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Box, Button, Group, Text, TextInput } from '@mantine/core';
+import { Box, Button, Group, Text, TextInput } from '@mantine/core';
 import { IconPencil, IconPlus, IconSearch } from '@tabler/icons-react';
 import { useRefreshInstrument } from './useRefreshInstrument';
 import {
@@ -24,6 +24,7 @@ import { ViewShell } from '../../components/ViewShell';
 import { HoldingModal } from './HoldingModal';
 import { accountPlan } from './pac';
 import { filterPositions, type investmentScope } from './filters';
+import { Chip } from '../../components/Chip';
 import { AccountHoldings } from './AccountHoldings';
 
 export function InvestmentsView({
@@ -149,7 +150,7 @@ export function InvestmentsView({
           )}
         </Group>
         <Group mt={6} gap="xs">
-          {selectedAssetClass && <Badge>{label(selectedAssetClass)}</Badge>}
+          {selectedAssetClass && <Chip>{label(selectedAssetClass)}</Chip>}
           <Text size="xs" c="dimmed">
             {shown.length} of {activeHoldings.length} positions in active accounts{zeroCount > 0 && ` · ${zeroCount} with zero value`}
             {reviewOnly && ' · Missing checks or older than 7 days'}

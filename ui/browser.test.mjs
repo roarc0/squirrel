@@ -445,7 +445,9 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await page.getByRole('button',{name:'Hide details'}).waitFor();
   await page.getByRole('searchbox', {name:'Search holdings'}).fill('missing');
   await page.getByText('No matching investments', {exact:true}).waitFor();
-  await page.getByText('$80.00 of $80.00 assigned', {exact:true}).waitFor();
+  const usdSummary = page.getByRole('region',{name:'Investment summary in USD'});
+  await usdSummary.getByText('Monthly PAC · Fully assigned').waitFor();
+  await usdSummary.getByText('$80.00', {exact:true}).first().waitFor();
   await page.getByRole('button', {name:'Clear filters'}).click();
   assert.equal(await zeroRows.count(), 2);
   const readPositions = async () => {
@@ -2201,18 +2203,23 @@ test('Search opens the right account, reviews a zero position and hands the ETF 
 
 test('Investment allocation stays scoped to the whole account while filtering and masking', async t => {
   const { page, origin, open } = await portfolioOnPhone(t);
-  const holdings = ['Equities','Bonds','Zero'].map((instrumentName,i)=>({
+  const holdings = ['Equities','Bonds','Zero','Gold'].map((instrumentName,i)=>({
     id:String(i+1),accountId:'1',instrumentId:String(i+1),instrumentName,currency:'EUR',
-    assetClass:i===1?'bond':'equity',valueMinor:['80000','20000','0'][i],investedMinor:['70000','15000','0'][i],
+    assetClass:['equity','bond','equity','commodity'][i],valueMinor:['80000','20000','0','0'][i],
+    investedMinor:['70000','15000','0','0'][i],
   }));
   await page.route('**/v1.HoldingService/ListHoldings',route=>route.fulfill({json:{holdings}}));
   await page.route('**/v1.AccountService/ListAccounts',route=>route.fulfill({json:{accounts:[{id:'1',currency:'EUR',name:'Atlas'}]}}));
   await open('/investments','Investments');
   const summary = page.getByRole('region',{name:'Investment summary in EUR'});
+  await summary.getByRole('button',{name:'Filter by Commodity · 0.0%'}).click();
+  await page.getByText('Gold',{exact:true}).waitFor();
+  await page.getByText('3 positions hidden by filters').waitFor();
+  await page.getByRole('button',{name:'Clear filters'}).click();
   const equity = summary.getByRole('button',{name:'Filter by Equity · 80.0%'});
   await equity.press('Enter');
   await page.getByText('Zero',{exact:true}).waitFor();
-  await page.getByText('1 position hidden by filters').waitFor();
+  await page.getByText('2 positions hidden by filters').waitFor();
   assert.equal(await equity.getAttribute('aria-pressed'),'true');
   await summary.getByText('€1,000.00',{exact:true}).waitFor();
   await page.keyboard.press('Control+h');
@@ -2221,6 +2228,22 @@ test('Investment allocation stays scoped to the whole account while filtering an
   await page.getByRole('button',{name:'Clear filters'}).click();
   await page.getByText('Bonds',{exact:true}).waitFor();
   assert.equal(new URL(page.url()).origin, origin);
+});
+
+test('PAC assignments cannot cancel out between accounts with the same currency', async t => {
+  const { page, open } = await portfolioOnPhone(t);
+  const accounts = ['North','South'].map((name,i)=>({name,id:String(i+1),currency:'EUR',pacAmountMinor:'10000'}));
+  const holdings = ['6000','6000','8000'].map((pacBps,i)=>({
+    id:String(i+1),accountId:i===2?'2':'1',instrumentId:String(i+1),instrumentName:'Fund '+i,currency:'EUR',pacBps,
+  }));
+  await page.route('**/v1.HoldingService/ListHoldings',route=>route.fulfill({json:{holdings}}));
+  await page.route('**/v1.AccountService/ListAccounts',route=>route.fulfill({json:{accounts}}));
+  await open('/investments','Investments');
+  await page.getByRole('region',{name:'Holdings in North'}).getByText('€20.00 over budget').waitFor();
+  await page.getByRole('region',{name:'Holdings in South'}).getByText('€20.00 unallocated').waitFor();
+  const summary = page.getByRole('region',{name:'Investment summary in EUR'});
+  await summary.getByText('Monthly PAC · Account over 100%').waitFor();
+  await summary.getByRole('button',{name:'Filter by Other · —'}).waitFor();
 });
 
 test('Investment and account layouts in both themes on phone and desktop', {timeout:30000}, async t => {
@@ -2265,7 +2288,16 @@ test('Investment and account layouts in both themes on phone and desktop', {time
           await page.getByLabel('Sort accounts').waitFor({state:width===390?'visible':'hidden'});
           await main.getByRole('button',{name:'Expand Rainy day'}).waitFor();
         } else {
-          await main.getByText('Emerging markets',{exact:true}).waitFor();
+          const broker = main.getByRole('region',{name:'Holdings in North Broker'});
+          await broker.getByText('Emerging markets',{exact:true}).waitFor();
+          await broker.getByText('3 positions',{exact:true}).waitFor();
+          assert.equal(await broker.getByText('Equity',{exact:true}).count(),2);
+          const title = await broker.getByRole('heading',{name:'North Broker'}).boundingBox();
+          const quick = await broker.getByRole('button',{name:'Quick entry for North Broker'}).boundingBox();
+          assert.ok(title.x + title.width <= quick.x && title.y < quick.y + quick.height);
+          const budget = await broker.getByRole('button',{name:'Edit monthly budget for North Broker'}).boundingBox();
+          const value = await broker.getByText('€54,300.00',{exact:true}).boundingBox();
+          assert.ok(value.x + value.width < budget.x && Math.abs(value.y - budget.y) < 12);
           await main.getByRole('img',{name:/Investment history/}).waitFor();
           await main.getByRole('region',{name:'Investment summary in EUR'}).getByText('€54,300.00',{exact:true}).waitFor();
         }
