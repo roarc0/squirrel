@@ -55,7 +55,28 @@ type itemWeight struct {
 	weight      float64 // 0.0 to 1.0
 }
 
-func CalculateGeoRadar(accounts []Account, holdings []Holding, instruments map[int64]Instrument, eurUsdRate float64, includeCash bool) GeoRadarResult {
+// ProjectNextPAC uses the same cumulative rounding in holding ID order as monthlyAllocations in the UI.
+func ProjectNextPAC(holdings []Holding, accounts map[int64]Account) ([]Holding, error) {
+	projected := append([]Holding(nil), holdings...)
+	sort.Slice(projected, func(i, j int) bool { return projected[i].ID < projected[j].ID })
+	shares := make(map[int64]int64)
+	for i, h := range projected {
+		if h.PACBPS == 0 {
+			continue
+		}
+		before := shares[h.AccountID]
+		after := before + h.PACBPS
+		if after > 10000 || (h.PACFrequency != "" && h.PACFrequency != "monthly") {
+			return nil, fmt.Errorf("PAC preview requires monthly allocations of at most 100%% per account")
+		}
+		budget := accounts[h.AccountID].PACAmountMinor
+		projected[i].ValueMinor += (budget*after+5000)/10000 - (budget*before+5000)/10000
+		shares[h.AccountID] = after
+	}
+	return projected, nil
+}
+
+func CalculateGeoRadar(accounts []Account, holdings []Holding, instruments map[int64]Instrument, eurUsdRate float64, includeCash bool, valuation string) GeoRadarResult {
 	var result GeoRadarResult
 	if eurUsdRate > 0 && !math.IsNaN(eurUsdRate) && !math.IsInf(eurUsdRate, 0) {
 		result.CurrentEURUSDRate = eurUsdRate
@@ -72,14 +93,12 @@ func CalculateGeoRadar(accounts []Account, holdings []Holding, instruments map[i
 	var investmentTotal, sectorTotal int64
 	excluded := make(map[string]bool)
 	var total, unknown int64
-	toEUR := func(value int64, currency string) (int64, bool) {
-		switch strings.ToUpper(currency) {
-		case "EUR":
+	convert := func(value int64, currency string) (int64, bool) {
+		if strings.EqualFold(currency, valuation) {
 			return value, true
-		case "USD":
-			if result.CurrentEURUSDRate > 0 {
-				return int64(math.Round(float64(value) / result.CurrentEURUSDRate)), true
-			}
+		}
+		if valuation == "EUR" && currency == "USD" && result.CurrentEURUSDRate > 0 {
+			return int64(math.Round(float64(value) / result.CurrentEURUSDRate)), true
 		}
 		excluded[currency] = true
 		return 0, false
@@ -93,7 +112,7 @@ func CalculateGeoRadar(accounts []Account, holdings []Holding, instruments map[i
 			if account.Archived || account.BalanceMinor <= 0 {
 				continue
 			}
-			value, ok := toEUR(account.BalanceMinor, account.Currency)
+			value, ok := convert(account.BalanceMinor, account.Currency)
 			if !ok {
 				continue
 			}
@@ -112,7 +131,7 @@ func CalculateGeoRadar(accounts []Account, holdings []Holding, instruments map[i
 		if currency == "" {
 			currency = account.Currency
 		}
-		value, ok := toEUR(holding.ValueMinor, currency)
+		value, ok := convert(holding.ValueMinor, currency)
 		if !ok {
 			continue
 		}
@@ -199,7 +218,7 @@ func CalculateGeoRadar(accounts []Account, holdings []Holding, instruments map[i
 		}
 		for _, item := range currencyMap {
 			item.Percentage = float64(item.ValueMinor) / float64(total) * 100
-			if item.Currency != "EUR" && item.Currency != "UNKNOWN" && !item.IsHedged {
+			if item.Currency != valuation && item.Currency != "UNKNOWN" && !item.IsHedged {
 				item.FXImpact5PctMinor = int64(math.Round(float64(item.ValueMinor) * 0.05))
 			}
 			result.Currencies = append(result.Currencies, *item)

@@ -720,10 +720,15 @@ func (x *FundWeight) GetWeightBps() int64 {
 }
 
 type GetGeoRadarRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	IncludeCash   *bool                  `protobuf:"varint,1,opt,name=include_cash,json=includeCash,proto3,oneof" json:"include_cash,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	IncludeCash *bool                  `protobuf:"varint,1,opt,name=include_cash,json=includeCash,proto3,oneof" json:"include_cash,omitempty"`
+	// Empty selects all active accounts belonging to the caller.
+	AccountIds []int64 `protobuf:"varint,2,rep,packed,name=account_ids,json=accountIds,proto3" json:"account_ids,omitempty"`
+	AfterPac   bool    `protobuf:"varint,3,opt,name=after_pac,json=afterPac,proto3" json:"after_pac,omitempty"`
+	// Defaults to EUR. Other currencies require a single-currency selection.
+	ValuationCurrency string `protobuf:"bytes,4,opt,name=valuation_currency,json=valuationCurrency,proto3" json:"valuation_currency,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *GetGeoRadarRequest) Reset() {
@@ -761,6 +766,27 @@ func (x *GetGeoRadarRequest) GetIncludeCash() bool {
 		return *x.IncludeCash
 	}
 	return false
+}
+
+func (x *GetGeoRadarRequest) GetAccountIds() []int64 {
+	if x != nil {
+		return x.AccountIds
+	}
+	return nil
+}
+
+func (x *GetGeoRadarRequest) GetAfterPac() bool {
+	if x != nil {
+		return x.AfterPac
+	}
+	return false
+}
+
+func (x *GetGeoRadarRequest) GetValuationCurrency() string {
+	if x != nil {
+		return x.ValuationCurrency
+	}
+	return ""
 }
 
 type GeoExposure struct {
@@ -1228,9 +1254,13 @@ const file_v1_summary_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04isin\x18\x02 \x01(\tR\x04isin\x12\x1d\n" +
 	"\n" +
-	"weight_bps\x18\x03 \x01(\x03R\tweightBps\"M\n" +
+	"weight_bps\x18\x03 \x01(\x03R\tweightBps\"\xba\x01\n" +
 	"\x12GetGeoRadarRequest\x12&\n" +
-	"\finclude_cash\x18\x01 \x01(\bH\x00R\vincludeCash\x88\x01\x01B\x0f\n" +
+	"\finclude_cash\x18\x01 \x01(\bH\x00R\vincludeCash\x88\x01\x01\x12\x1f\n" +
+	"\vaccount_ids\x18\x02 \x03(\x03R\n" +
+	"accountIds\x12\x1b\n" +
+	"\tafter_pac\x18\x03 \x01(\bR\bafterPac\x12-\n" +
+	"\x12valuation_currency\x18\x04 \x01(\tR\x11valuationCurrencyB\x0f\n" +
 	"\r_include_cash\"\xac\x01\n" +
 	"\vGeoExposure\x12\x16\n" +
 	"\x06region\x18\x01 \x01(\tR\x06region\x12!\n" +

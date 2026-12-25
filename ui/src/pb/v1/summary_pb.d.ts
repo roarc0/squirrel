@@ -376,6 +376,25 @@ export declare type GetGeoRadarRequest = Message<"v1.GetGeoRadarRequest"> & {
    * @generated from field: optional bool include_cash = 1;
    */
   includeCash?: boolean | undefined;
+
+  /**
+   * Empty selects all active accounts belonging to the caller.
+   *
+   * @generated from field: repeated int64 account_ids = 2;
+   */
+  accountIds: bigint[];
+
+  /**
+   * @generated from field: bool after_pac = 3;
+   */
+  afterPac: boolean;
+
+  /**
+   * Defaults to EUR. Other currencies require a single-currency selection.
+   *
+   * @generated from field: string valuation_currency = 4;
+   */
+  valuationCurrency: string;
 };
 
 /**

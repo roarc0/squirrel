@@ -110,6 +110,11 @@ message FundWeight {
 
 message GetGeoRadarRequest {
   optional bool include_cash = 1;
+  // Empty selects all active accounts belonging to the caller.
+  repeated int64 account_ids = 2;
+  bool after_pac = 3;
+  // Defaults to EUR. Other currencies require a single-currency selection.
+  string valuation_currency = 4;
 }
 
 message GeoExposure {

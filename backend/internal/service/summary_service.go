@@ -176,6 +176,32 @@ func (s *Server) GetGeoRadar(ctx context.Context, req *connect.Request[portv1.Ge
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	requested := make(map[int64]bool)
+	for _, id := range req.Msg.AccountIds {
+		requested[id] = true
+	}
+	valuation := cmp.Or(req.Msg.ValuationCurrency, "EUR")
+	accounts = slices.DeleteFunc(accounts, func(a portfolio.Account) bool {
+		return a.Archived || len(requested) > 0 && !requested[a.ID]
+	})
+	selected := make(map[int64]portfolio.Account, len(accounts))
+	for _, a := range accounts {
+		if valuation != "EUR" && a.Currency != valuation {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("select one account currency or use EUR for combined values"))
+		}
+		selected[a.ID] = a
+	}
+	holdings = slices.DeleteFunc(holdings, func(h portfolio.Holding) bool {
+		_, ok := selected[h.AccountID]
+		return !ok
+	})
+	if req.Msg.AfterPac {
+		holdings, err = portfolio.ProjectNextPAC(holdings, selected)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		}
+	}
+
 	metrics, err := s.store.ListMarketMetrics(ctx)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -197,11 +223,11 @@ func (s *Server) GetGeoRadar(ctx context.Context, req *connect.Request[portv1.Ge
 		}
 	}
 	for _, holding := range holdings {
-		if holding.Currency == "USD" {
+		if holding.Currency == "USD" && holding.ValueMinor > 0 {
 			needsUSD = true
 		}
 	}
-	if eurUsdRate <= 0 && needsUSD {
+	if valuation == "EUR" && eurUsdRate <= 0 && needsUSD {
 		market, err := s.ecb.FetchEURUSD(ctx, 1)
 		if err != nil {
 			return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("EUR/USD market data unavailable: %w", err))
@@ -225,7 +251,7 @@ func (s *Server) GetGeoRadar(ctx context.Context, req *connect.Request[portv1.Ge
 	for _, inst := range instruments {
 		byID[inst.ID] = inst
 	}
-	radar := portfolio.CalculateGeoRadar(accounts, holdings, byID, eurUsdRate, includeCash)
+	radar := portfolio.CalculateGeoRadar(accounts, holdings, byID, eurUsdRate, includeCash, valuation)
 
 	res := &portv1.GetGeoRadarResponse{
 		SectorCoveragePct:       radar.SectorCoveragePct,

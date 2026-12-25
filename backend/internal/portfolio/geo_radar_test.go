@@ -7,7 +7,7 @@ import (
 
 func TestGeoRadarUsesEURValuesAndUnknownExposures(t *testing.T) {
 	accounts := []Account{{ID: 1, Currency: "EUR", BalanceMinor: 10000}, {ID: 2, Currency: "USD", BalanceMinor: 10000}, {ID: 3, Currency: "EUR", BalanceMinor: 999999, Archived: true}, {ID: 4, Currency: "GBP", BalanceMinor: 999999}}
-	result := CalculateGeoRadar(accounts, nil, nil, 2, true)
+	result := CalculateGeoRadar(accounts, nil, nil, 2, true, "EUR")
 	var usd CurrencyExposureItem
 	for _, item := range result.Currencies {
 		if item.Currency == "USD" {
@@ -30,12 +30,12 @@ func TestGeoRadarUsesEURValuesAndUnknownExposures(t *testing.T) {
 		t.Fatal("unsupported currency excluded silently")
 	}
 	holdings := []Holding{{AccountID: 1, ValueMinor: 10000}, {AccountID: 3, ValueMinor: 999999}}
-	result = CalculateGeoRadar(accounts, holdings, nil, 2, false)
+	result = CalculateGeoRadar(accounts, holdings, nil, 2, false, "EUR")
 	if len(result.Currencies) != 1 || result.Currencies[0].Currency != "UNKNOWN" || result.Currencies[0].ValueMinor != 10000 || result.Currencies[0].FXImpact5PctMinor != 0 {
 		t.Fatalf("invented investment currency exposure: %+v", result)
 	}
 	for _, rate := range []float64{0, -1, math.NaN(), math.Inf(1)} {
-		result = CalculateGeoRadar(accounts[:2], nil, nil, rate, true)
+		result = CalculateGeoRadar(accounts[:2], nil, nil, rate, true, "EUR")
 		if len(result.Currencies) != 1 || result.Currencies[0].Currency != "EUR" || result.Currencies[0].ValueMinor != 10000 {
 			t.Fatalf("invalid FX rate was used: %+v", result)
 		}
@@ -46,7 +46,7 @@ func TestGeoRadarRestoresEstimatedLookThrough(t *testing.T) {
 	accounts := []Account{{ID: 1, Currency: "EUR"}}
 	holdings := []Holding{{AccountID: 1, InstrumentID: 1, ValueMinor: 10001}}
 	instruments := map[int64]Instrument{1: {IndexName: "MSCI World", AssetClass: "equity"}}
-	r := CalculateGeoRadar(accounts, holdings, instruments, 0, false)
+	r := CalculateGeoRadar(accounts, holdings, instruments, 0, false, "EUR")
 	var countries, currencies int64
 	var us bool
 	for _, item := range r.Countries {
@@ -61,7 +61,7 @@ func TestGeoRadarRestoresEstimatedLookThrough(t *testing.T) {
 	}
 	// Fund denomination alone must not invent a geographic allocation.
 	instruments[1] = Instrument{FundCurrency: "USD"}
-	r = CalculateGeoRadar(accounts, holdings, instruments, 0, false)
+	r = CalculateGeoRadar(accounts, holdings, instruments, 0, false, "EUR")
 	if len(r.Countries) != 1 || r.Countries[0].CountryCode != "UNKNOWN" {
 		t.Fatalf("invented geography: %+v", r)
 	}
@@ -78,7 +78,7 @@ func TestGeoRadarReportedWeightsAndHedges(t *testing.T) {
 		2: {AssetClass: "bond", Name: "Global Aggregate Bond EUR Hedged", CurrencyHedged: true, Composition: &InstrumentComposition{Countries: []ExposureWeight{{"United States", 4000}, {"France", 6000}}}},
 	}
 	for _, cash := range []bool{false, true} {
-		r := CalculateGeoRadar(accounts, holdings, instruments, 0, cash)
+		r := CalculateGeoRadar(accounts, holdings, instruments, 0, cash, "EUR")
 		if r.SectorCoveragePct != 50 || len(r.Sectors) != 3 || r.Sectors[0].ValueMinor != 4500 || r.Sectors[0].Percentage != 22.5 {
 			t.Fatalf("missing sector data was guessed or cash changed coverage: %+v", r)
 		}
@@ -109,7 +109,7 @@ func TestGeoRadarReportedWeightsAndHedges(t *testing.T) {
 		{"Global Bond USD Unhedged", "UNKNOWN", false},
 	} {
 		instruments[2] = Instrument{Name: tc.name, AssetClass: "bond", CurrencyHedged: tc.hedged, FundCurrency: "EUR", Composition: &InstrumentComposition{Countries: []ExposureWeight{{"United States", 10000}}}}
-		r := CalculateGeoRadar(accounts, holdings[1:2], instruments, 0, false)
+		r := CalculateGeoRadar(accounts, holdings[1:2], instruments, 0, false, "EUR")
 		if len(r.Currencies) != 1 || r.Currencies[0].Currency != tc.currency || len(r.Sectors) != 0 {
 			t.Fatalf("%s: invented currency/sector data: %+v", tc.name, r)
 		}
@@ -118,7 +118,7 @@ func TestGeoRadarReportedWeightsAndHedges(t *testing.T) {
 	instruments[1] = Instrument{AssetClass: "equity", Composition: &InstrumentComposition{Countries: []ExposureWeight{{"United States", 6000}}, Sectors: []ExposureWeight{{"Technology", 3500}}}}
 	for _, value := range []int64{1, 7, 10001} {
 		holdings[0].ValueMinor = value
-		r := CalculateGeoRadar(accounts, holdings[:1], instruments, 0, false)
+		r := CalculateGeoRadar(accounts, holdings[:1], instruments, 0, false, "EUR")
 		var total int64
 		for _, c := range r.Countries {
 			if c.ValueMinor < 0 {
@@ -129,5 +129,22 @@ func TestGeoRadarReportedWeightsAndHedges(t *testing.T) {
 		if total != value || r.SectorCoveragePct > 36 {
 			t.Fatalf("inflated partial allocation: %+v", r)
 		}
+	}
+}
+
+func TestNextPACRoundingAndInvalidSchedules(t *testing.T) {
+	accounts := map[int64]Account{1: {PACAmountMinor: 101}}
+	rows := []Holding{{ID: 2, AccountID: 1, PACBPS: 5000}, {ID: 1, AccountID: 1, PACBPS: 5000}}
+	projected, err := ProjectNextPAC(rows, accounts)
+	if err != nil || projected[0].ID != 1 || projected[0].ValueMinor != 51 || projected[1].ValueMinor != 50 || rows[0].ValueMinor != 0 {
+		t.Fatalf("rounding or mutation: %+v %v", projected, err)
+	}
+	rows[0].PACFrequency = "yearly"
+	if _, err := ProjectNextPAC(rows, accounts); err == nil {
+		t.Fatal("mixed schedules projected")
+	}
+	rows[0].PACFrequency, rows[0].PACBPS = "monthly", 5001
+	if _, err := ProjectNextPAC(rows, accounts); err == nil {
+		t.Fatal("overallocated PAC projected")
 	}
 }

@@ -657,3 +657,56 @@ func TestChatRenamePreservesMessages(t *testing.T) {
 		t.Fatalf("ambiguous request accepted: %v", err)
 	}
 }
+
+func TestGeoRadarFollowsAccountAndPACSelection(t *testing.T) {
+	data := mustOpenStore(t)
+	defer data.Close()
+	ctx := context.Background()
+	srv := &Server{store: data}
+	euro := portfolio.Account{Name: "Euro", Currency: "EUR", BalanceMinor: 125, PACAmountMinor: 101}
+	dollar := portfolio.Account{Name: "Dollar", Currency: "USD", BalanceMinor: 300}
+	for _, a := range []*portfolio.Account{&euro, &dollar} {
+		if err := data.SaveAccount(ctx, a, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, isin := range []string{"IE00B4L5Y983", "IE00BK5BQT80"} {
+		inst := portfolio.Instrument{ISIN: isin, Name: isin, Distribution: "accumulating", Replication: "physical_full", FundCurrency: "EUR"}
+		if err := data.SaveInstrument(ctx, &inst); err != nil {
+			t.Fatal(err)
+		}
+		h := portfolio.Holding{AccountID: euro.ID, InstrumentID: inst.ID, ValueMinor: int64(i) * 1000, PACBPS: 5000, IsPAC: true}
+		if err := data.SaveHolding(ctx, &h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(req *portv1.GetGeoRadarRequest, want int64) {
+		t.Helper()
+		res, err := srv.GetGeoRadar(ctx, connect.NewRequest(req))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var total int64
+		for _, row := range res.Msg.Currencies {
+			total += row.ValueMinor
+		}
+		if total != want {
+			t.Fatalf("got %d, want %d", total, want)
+		}
+	}
+	req := &portv1.GetGeoRadarRequest{AccountIds: []int64{euro.ID}, AfterPac: true}
+	check(req, 1101)
+	req.AfterPac = false
+	check(req, 1000)
+	req.IncludeCash = proto.Bool(true)
+	check(req, 1125)
+	req.AccountIds = []int64{dollar.ID}
+	req.ValuationCurrency = "USD"
+	check(req, 300)
+	req.AccountIds = []int64{9999}
+	check(req, 0)
+	req.AccountIds = []int64{euro.ID, dollar.ID}
+	if _, err := srv.GetGeoRadar(ctx, connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("mixed currencies: %v", err)
+	}
+}
