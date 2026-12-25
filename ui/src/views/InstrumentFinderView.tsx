@@ -57,7 +57,6 @@ export function InstrumentFinderView({
 }) {
   const [opened, setOpened] = useState(false);
   const [editing, setEditing] = useState<Instrument>();
-  const [error, setError] = useState('');
   const { confirmDelete, modal: confirmDeleteModal } = useConfirmDelete();
   const [lookingUp, setLookingUp] = useState(false);
   const [visibleColumns, setVisibleColumns] = useState<InstrumentColumn[]>(savedInstrumentColumns);
@@ -88,7 +87,6 @@ export function InstrumentFinderView({
     try {
       const inst = await lookupInstrument(query);
 
-      setError('');
       await reload({ refreshInstruments: true });
       notifications.show({ color: 'teal', title: 'Profile refreshed', message: inst?.name ?? query });
       return true;
@@ -111,12 +109,8 @@ export function InstrumentFinderView({
       'instrument',
       `${instrument.ticker || instrument.name} · ${instrument.isin}`,
       async () => {
-        try {
-          await deleteInstrument(instrument.id);
-          await reload({ refreshInstruments: true });
-        } catch (cause) {
-          setError(cause instanceof Error ? cause.message : String(cause));
-        }
+        await deleteInstrument(instrument.id);
+        await reload({ refreshInstruments: true });
       },
       'Remove its holdings first if this instrument is currently owned.',
     );
@@ -183,7 +177,7 @@ export function InstrumentFinderView({
   const [catalogToolsOpen, setCatalogToolsOpen] = useState(false);
 
   return (
-    <ViewShell error={error} onCloseError={() => setError('')}>
+    <ViewShell>
       <SectionHeader
         title="Instrument finder"
         subtitle={instruments.length.toLocaleString() + ' instruments in the local catalog'}

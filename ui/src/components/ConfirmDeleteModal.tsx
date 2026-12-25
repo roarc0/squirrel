@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Modal, Stack, Text, Group, Button, Alert } from '@mantine/core';
 import { IconAlertTriangle } from '@tabler/icons-react';
+import { errorMessage } from '../utils/errorMessage';
 
 type Props = {
   opened: boolean;
@@ -12,6 +13,7 @@ type Props = {
   name?: string;
   consequence?: string;
   loading?: boolean;
+  error?: string;
 };
 
 export function ConfirmDeleteModal({
@@ -24,6 +26,7 @@ export function ConfirmDeleteModal({
   name = '',
   consequence,
   loading = false,
+  error,
 }: Props) {
   const modalTitle = title || confirmLabel || `Delete ${kind}?`;
 
@@ -31,6 +34,9 @@ export function ConfirmDeleteModal({
     <Modal
       opened={opened}
       onClose={onClose}
+      closeOnEscape={!loading}
+      closeOnClickOutside={!loading}
+      withCloseButton={!loading}
       title={
         <Text fw={750} size="lg" c="red">
           {modalTitle}
@@ -53,6 +59,7 @@ export function ConfirmDeleteModal({
           </Text>
         </Alert>
 
+        {error && <Alert role="alert" color="red">{error}</Alert>}
         <Group justify="end" gap="xs">
           <Button variant="default" onClick={onClose} disabled={loading}>
             Cancel
@@ -74,6 +81,7 @@ export function useConfirmDelete() {
     confirmLabel?: string;
     onConfirm: () => Promise<void> | void;
   } | null>(null);
+  const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
   const confirmDelete = (
@@ -83,15 +91,19 @@ export function useConfirmDelete() {
     consequence?: string,
     confirmLabel?: string
   ) => {
+    setError('');
     setTarget({ kind, name, consequence, onConfirm, confirmLabel });
   };
 
   const handleConfirm = async () => {
-    if (!target) return;
+    if (!target || loading) return;
+    setError('');
     setLoading(true);
     try {
       await target.onConfirm();
       setTarget(null);
+    } catch (cause) {
+      setError(errorMessage(cause));
     } finally {
       setLoading(false);
     }
@@ -106,6 +118,7 @@ export function useConfirmDelete() {
       name={target.name}
       consequence={target.consequence}
       confirmLabel={target.confirmLabel}
+      error={error}
       loading={loading}
     />
   ) : null;

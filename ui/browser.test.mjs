@@ -225,6 +225,17 @@ test('disposable portfolio on a phone', { timeout: 60000 }, async t => {
   await remove.first().click();
   assert.match(await dialog.innerText(), /EUR/);
   assert.match(await dialog.innerText(), /USD/);
+  const deleting = '**/v1.SnapshotService/DeleteSnapshot';
+  let releaseDelete;
+  const delayed = new Promise(resolve => { releaseDelete = resolve; });
+  await page.route(deleting, async route => {
+    await delayed;
+    await route.fulfill({status:503, json:{code:'unavailable',message:'Snapshot unavailable'}});
+  }, {times:1});
+  await Promise.all([page.waitForRequest(deleting), dialog.getByRole('button', {name:'Delete snapshot'}).click()]);
+  await page.keyboard.press('Escape');
+  releaseDelete();
+  await dialog.getByRole('alert').getByText('Snapshot unavailable', {exact:true}).waitFor();
   await dialog.getByRole('button', {name: 'Cancel'}).click();
   await page.reload();
   await remove.first().waitFor();

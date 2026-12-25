@@ -142,14 +142,12 @@ export function SettingsView({
         setRestoring(true);
         setNotice('');
         try {
-          if (!await flushProfile()) return;
+          if (!await flushProfile()) throw new Error('Save pending profile changes before restoring.');
           const res = await restoreBackup(bytes, accounts === 0);
           resetProfile();
           setNotice(res.message);
           setFile(null);
           await reload({ refreshInstruments: true });
-        } catch (cause) {
-          setError(cause instanceof Error ? cause.message : String(cause));
         } finally {
           setRestoring(false);
         }

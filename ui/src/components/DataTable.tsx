@@ -168,7 +168,7 @@ export function TableAction({ label, children, color, disabled, href, onClick, v
 }) {
   if (href && !disabled) {
     return (
-      <Tooltip label={label}>
+      <Tooltip label={label} events={{ hover: true, focus: true, touch: false }}>
         <ActionIcon component="a" href={href} target="_blank" rel="noreferrer" aria-label={label} size="sm" color={color} variant={variant}>
           {children}
         </ActionIcon>
@@ -176,7 +176,7 @@ export function TableAction({ label, children, color, disabled, href, onClick, v
     );
   }
   return (
-    <Tooltip label={label}>
+    <Tooltip label={label} events={{ hover: true, focus: true, touch: false }}>
       <ActionIcon aria-label={label} size="sm" color={color} variant={variant} disabled={disabled} onClick={onClick}>
         {children}
       </ActionIcon>

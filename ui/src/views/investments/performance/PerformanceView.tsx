@@ -56,6 +56,7 @@ function AccountPerformance({ account, holdings, names, entries, instruments, sn
       if (!remove) setAmount('');
       refresh();
     } catch (cause) {
+      if (remove) throw cause;
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally { setBusy(false); }
   };

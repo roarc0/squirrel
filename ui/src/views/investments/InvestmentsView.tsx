@@ -47,7 +47,6 @@ export function InvestmentsView({
 }) {
   const [opened, setOpened] = useState(false);
   const [editing, setEditing] = useState<Holding>();
-  const [error, setError] = useState('');
   const [preferredColumns, setColumns] = useLocalStorage<string[]>({
     key: 'squirrel.holdings.columns', defaultValue: defaultColumns, getInitialValueInEffect: false,
   });
@@ -72,12 +71,8 @@ export function InvestmentsView({
 
   const remove = (holding: Holding) => {
     confirmDelete('investment', `${holding.instrument_name} · ${holding.account_name}`, async () => {
-      try {
-        await deleteHolding(holding.id);
-        await reload();
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
-      }
+      await deleteHolding(holding.id);
+      await reload();
     });
   };
 
@@ -110,7 +105,7 @@ export function InvestmentsView({
   const history = scope.scoped ? snapshots.filter(s => selectedCurrencies.has(s.currency)) : snapshots;
 
   return (
-    <ViewShell error={error || table.sortError} onCloseError={() => setError('')}>
+    <ViewShell error={table.sortError}>
       <SectionHeader title="Investments" actions={<>
         <Button size="xs" leftSection={<IconPencil size={14} />} onClick={updateSelection}
           disabled={!visibleAccounts.length || (filtering && !shown.length)}>

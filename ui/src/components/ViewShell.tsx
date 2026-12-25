@@ -13,7 +13,7 @@ export function ViewShell({
   return (
     <Stack gap="md">
       {error && (
-        <Alert color="red" withCloseButton onClose={onCloseError}>
+        <Alert color="red" withCloseButton={!!onCloseError} closeButtonLabel="Dismiss error" onClose={onCloseError}>
           {error}
         </Alert>
       )}
