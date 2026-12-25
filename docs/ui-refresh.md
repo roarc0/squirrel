@@ -14,11 +14,15 @@ Use `--canvas` for the page, `--surface` for cards and dialogs, `--quiet` for in
 
 [EditorModal](../ui/src/components/EditorModal.tsx) keeps Cancel and Save in view while fields scroll. Account, investment, instrument and snapshot editors use it. Enter in a field leaves saving to the Save button. A failed request keeps the draft open with the error beside the actions. Check that blank required amounts stop submission and explicit zeros still save.
 
+Use [signedMoney and signedPercent](../ui/src/utils/format.ts) for changes. Money takes minor units and a currency. A gain of 125 EUR cents displays as `+€1.25` in the English test locale. A return of 1.25 percentage points displays as `+1.25%`. Use `percent` for inputs in basis points. A missing amount displays as a dash, zero is neutral and a masked amount has no sign.
+
 ### Failed requests
 
 Use [useRead](../ui/src/hooks/useRead.ts) for a panel that loads one resource. Pass a stable function that accepts an abort signal. Changing the selection cancels the previous request. [LoadError](../ui/src/components/LoadError.tsx) keeps the reason and Retry button beside the affected data. Retry repeats a read only. Keep explicit saves, undo and provider refreshes separate.
 
 For example, if the account save succeeds and the portfolio reload fails, keep the previous balances visible with a warning until a read succeeds. If the ETF comparison service fails, show any local matches as incomplete. Only report an empty result after a successful lookup.
+
+For destructive changes, pass the write to [useConfirmDelete](../ui/src/components/ConfirmDeleteModal.tsx) and let failures reach the dialog. Keep the affected record and consequences visible on failure. Only an explicit confirmation may repeat the write. A chat history read failure offers a separate Retry action that only lists conversations.
 
 ## 2. Investments
 

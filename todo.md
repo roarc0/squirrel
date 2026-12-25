@@ -63,6 +63,10 @@ See the [product brainstorm](docs/brainstorms/squirrel-next.md) for priorities a
 
 ## UI and engineering pass
 
+- [x] **Shared state and performance.** Keep ETF favorites in the active profile. Test overlapping clicks, rollback and navigation without reloading the catalog. Parse each search once, reuse sort keys and fetch chat history only when opened.
+- [x] **Feature boundaries.** Isolate [ETF performance](ui/src/views/finder/PerformanceChart.tsx), [alternatives](ui/src/views/finder/InstrumentAlternatives.tsx), [chat history](ui/src/views/agent/ChatHistory.tsx) and [backtest results](ui/src/views/backtest/PortfolioResults.tsx). Test custom dates, keyboard navigation and reselecting a portfolio mid-analysis.
+- [x] **Interactions and financial labels.** [Keep failed deletes recoverable](docs/ui-refresh.md#failed-requests), confirm chat deletions and show table action labels on focus. Share signed amounts and percentages. Check missing values, rounded zero and hidden balances.
+
 - [x] **Development checks.** Test desktop and phone layouts, accessibility, unused modules, cycles and initial JS size. Capture a screenshot and trace on browser failures. Document the verification loop. Checks cover geometry and named controls. Static import cycles, unreachable runtime files and initial JS over 240 KB gzip fail the build.
 - [x] **Charts.** Share pointer, touch, keyboard, tooltip and crosshair behavior across Overview, Investments, Backtest, Instrument Detail and Market Context. Align axes, full dates, legends and colors. Support drag zoom, double-click reset and keyboard inspection of both endpoints.
 - [x] **Error recovery.** [Share panel reads and retry controls](docs/ui-refresh.md#failed-requests). Distinguish stale balances and failed ETF comparisons from confirmed results. Preserve market source warnings and pre-refresh ETF weights across failed reads. Test that retry never repeats a save or a provider refresh.
