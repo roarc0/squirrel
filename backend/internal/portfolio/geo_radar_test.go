@@ -2,6 +2,7 @@ package portfolio
 
 import (
 	"math"
+	"slices"
 	"testing"
 )
 
@@ -16,6 +17,9 @@ func TestGeoRadarUsesEURValuesAndUnknownExposures(t *testing.T) {
 	}
 	if usd.ValueMinor != 5000 || math.Abs(usd.Percentage-100.0/3) > 0.0001 || usd.FXImpact5PctMinor != 250 {
 		t.Fatalf("incorrect converted exposure: %+v", usd)
+	}
+	if !slices.Equal(result.Regions[0].Contributions, []ExposureContribution{{1, 0, 10000}, {2, 0, 5000}}) {
+		t.Fatalf("cash attribution: %+v", result.Regions)
 	}
 	if len(result.Countries) != 1 || result.Countries[0].CountryCode != "UNKNOWN" || result.Countries[0].ValueMinor != 15000 {
 		t.Fatalf("invented geography or included archived assets: %+v", result.Countries)
@@ -69,7 +73,7 @@ func TestGeoRadarRestoresEstimatedLookThrough(t *testing.T) {
 
 func TestGeoRadarReportedWeightsAndHedges(t *testing.T) {
 	accounts := []Account{{ID: 1, Currency: "EUR", BalanceMinor: 90000}, {ID: 2, Currency: "EUR", Archived: true}}
-	holdings := []Holding{{AccountID: 1, InstrumentID: 1, ValueMinor: 10000}, {AccountID: 1, InstrumentID: 2, ValueMinor: 10000}, {AccountID: 2, InstrumentID: 1, ValueMinor: 999999}}
+	holdings := []Holding{{ID: 11, AccountID: 1, InstrumentID: 1, ValueMinor: 10000}, {ID: 12, AccountID: 1, InstrumentID: 2, ValueMinor: 10000}, {AccountID: 2, InstrumentID: 1, ValueMinor: 999999}}
 	instruments := map[int64]Instrument{
 		1: {AssetClass: "equity", IndexName: "FTSE Global All Cap", Composition: &InstrumentComposition{
 			Countries: []ExposureWeight{{"United States", 6000}, {"Japan", 1000}, {"Other", 3000}},
@@ -83,10 +87,25 @@ func TestGeoRadarReportedWeightsAndHedges(t *testing.T) {
 			t.Fatalf("missing sector data was guessed or cash changed coverage: %+v", r)
 		}
 		var total int64
+		if !slices.Equal(r.Sectors[0].Contributions, []ExposureContribution{{1, 11, 4500}}) {
+			t.Fatalf("sector attribution: %+v", r.Sectors)
+		}
+		var us []ExposureContribution
+		for _, row := range r.Countries {
+			if row.CountryCode == "US" {
+				us = row.Contributions
+			}
+		}
+		if !slices.Equal(us, []ExposureContribution{{1, 11, 6000}, {1, 12, 4000}}) {
+			t.Fatalf("country attribution: %+v", us)
+		}
 		var hedged bool
 		for _, c := range r.Currencies {
 			total += c.ValueMinor
 			if c.IsHedged {
+				if !slices.Equal(c.Contributions, []ExposureContribution{{1, 12, 10000}}) {
+					t.Fatalf("hedge split across countries: %+v", c)
+				}
 				hedged = c.Currency == "EUR" && c.ValueMinor == 10000 && c.FXImpact5PctMinor == 0
 			}
 		}

@@ -688,6 +688,16 @@ func TestGeoRadarFollowsAccountAndPACSelection(t *testing.T) {
 		}
 		var total int64
 		for _, row := range res.Msg.Currencies {
+			var detail int64
+			for _, part := range row.Contributions {
+				if part.AccountId != req.AccountIds[0] || (part.HoldingId == 0 && !req.GetIncludeCash()) {
+					t.Fatalf("unselected contribution: %v", part)
+				}
+				detail += part.ValueMinor
+			}
+			if detail != row.ValueMinor {
+				t.Fatalf("contributions do not reconcile: %v", row)
+			}
 			total += row.ValueMinor
 		}
 		if total != want {

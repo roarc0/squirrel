@@ -7,25 +7,52 @@ import (
 	"strings"
 )
 
+type ExposureContribution struct {
+	AccountID  int64 `json:"account_id"`
+	HoldingID  int64 `json:"holding_id"`
+	ValueMinor int64 `json:"value_minor"`
+}
+
+type exposureAmounts struct {
+	ValueMinor    int64                  `json:"value_minor"`
+	Contributions []ExposureContribution `json:"contributions"`
+}
+
+func (a *exposureAmounts) add(c ExposureContribution) {
+	if c.ValueMinor <= 0 {
+		return
+	}
+	a.ValueMinor += c.ValueMinor
+	// Several countries in one position can contribute to the same region or currency.
+	if n := len(a.Contributions); n > 0 {
+		last := &a.Contributions[n-1]
+		if last.AccountID == c.AccountID && last.HoldingID == c.HoldingID {
+			last.ValueMinor += c.ValueMinor
+			return
+		}
+	}
+	a.Contributions = append(a.Contributions, c)
+}
+
 type GeoExposureItem struct {
-	Region      string  `json:"region"`
-	CountryCode string  `json:"country_code"`
-	CountryName string  `json:"country_name"`
-	ValueMinor  int64   `json:"value_minor"`
-	Percentage  float64 `json:"percentage"`
+	Region      string `json:"region"`
+	CountryCode string `json:"country_code"`
+	CountryName string `json:"country_name"`
+	exposureAmounts
+	Percentage float64 `json:"percentage"`
 }
 
 type CurrencyExposureItem struct {
-	Currency          string  `json:"currency"`
-	IsHedged          bool    `json:"is_hedged"`
-	ValueMinor        int64   `json:"value_minor"`
+	Currency string `json:"currency"`
+	IsHedged bool   `json:"is_hedged"`
+	exposureAmounts
 	Percentage        float64 `json:"percentage"`
 	FXImpact5PctMinor int64   `json:"fx_impact_5pct_minor"`
 }
 
 type SectorExposureItem struct {
-	Sector     string  `json:"sector"`
-	ValueMinor int64   `json:"value_minor"`
+	Sector string `json:"sector"`
+	exposureAmounts
 	Percentage float64 `json:"percentage"`
 }
 
@@ -88,7 +115,7 @@ func CalculateGeoRadar(accounts []Account, holdings []Holding, instruments map[i
 	countryMap := make(map[string]*GeoExposureItem)
 	regionMap := make(map[string]*GeoExposureItem)
 	currencyMap := make(map[string]*CurrencyExposureItem)
-	sectorMap := make(map[string]int64)
+	sectorMap := make(map[string]*SectorExposureItem)
 	sources := make(map[int64]bool)
 	var investmentTotal, sectorTotal int64
 	excluded := make(map[string]bool)
@@ -103,10 +130,6 @@ func CalculateGeoRadar(accounts []Account, holdings []Holding, instruments map[i
 		excluded[currency] = true
 		return 0, false
 	}
-	addUnknownGeo := func(value int64) {
-		addExposure(countryMap, "UNKNOWN", "Unknown", "Unknown", value)
-		addRegion(regionMap, "Unknown", value)
-	}
 	if includeCash {
 		for _, account := range accounts {
 			if account.Archived || account.BalanceMinor <= 0 {
@@ -118,8 +141,10 @@ func CalculateGeoRadar(accounts []Account, holdings []Holding, instruments map[i
 			}
 			total += value
 			// Account currency identifies FX exposure, not the bank's country.
-			addUnknownGeo(value)
-			addCurrency(currencyMap, strings.ToUpper(account.Currency), false, value)
+			cash := ExposureContribution{AccountID: account.ID, ValueMinor: value}
+			addExposure(countryMap, "UNKNOWN", "Unknown", "Unknown", cash)
+			addRegion(regionMap, "Unknown", cash)
+			addCurrency(currencyMap, strings.ToUpper(account.Currency), false, cash)
 		}
 	}
 	for _, holding := range holdings {
@@ -137,6 +162,7 @@ func CalculateGeoRadar(accounts []Account, holdings []Holding, instruments map[i
 		}
 		total += value
 		investmentTotal += value
+		part := ExposureContribution{AccountID: holding.AccountID, HoldingID: holding.ID}
 		inst := instruments[holding.InstrumentID]
 		if c := inst.Composition; c != nil {
 			if !sources[holding.InstrumentID] {
@@ -147,8 +173,12 @@ func CalculateGeoRadar(accounts []Account, holdings []Holding, instruments map[i
 			for _, sector := range c.Sectors {
 				cumulative += sector.WeightBPS
 				next := int64(math.Round(float64(value) * float64(cumulative) / 10000))
-				sectorMap[sector.Name] += next - assigned
-				sectorTotal += next - assigned
+				if sectorMap[sector.Name] == nil {
+					sectorMap[sector.Name] = &SectorExposureItem{Sector: sector.Name}
+				}
+				part.ValueMinor = next - assigned
+				sectorMap[sector.Name].add(part)
+				sectorTotal += part.ValueMinor
 				assigned = next
 			}
 		}
@@ -163,13 +193,13 @@ func CalculateGeoRadar(accounts []Account, holdings []Holding, instruments map[i
 			if i == len(weights)-1 {
 				next = value
 			}
-			portion := next - assigned
+			part.ValueMinor = next - assigned
 			assigned = next
-			if portion <= 0 {
+			if part.ValueMinor <= 0 {
 				continue
 			}
-			addExposure(countryMap, w.countryCode, w.countryName, w.region, portion)
-			addRegion(regionMap, w.region, portion)
+			addExposure(countryMap, w.countryCode, w.countryName, w.region, part)
+			addRegion(regionMap, w.region, part)
 			currency := w.currency
 			if inst.AssetClass == "bond" {
 				// Investment focus states denomination; issuer country does not.
@@ -187,17 +217,18 @@ func CalculateGeoRadar(accounts []Account, holdings []Holding, instruments map[i
 					currency = "UNKNOWN"
 				}
 			}
-			addCurrency(currencyMap, currency, isHedged, portion)
+			addCurrency(currencyMap, currency, isHedged, part)
 			if w.countryCode == "UNKNOWN" {
-				unknown += portion
+				unknown += part.ValueMinor
 			}
 		}
 	}
 	if investmentTotal > 0 {
 		result.SectorCoveragePct = float64(sectorTotal) / float64(investmentTotal) * 100
-		for sector, value := range sectorMap {
-			if value > 0 {
-				result.Sectors = append(result.Sectors, SectorExposureItem{Sector: sector, ValueMinor: value, Percentage: float64(value) / float64(investmentTotal) * 100})
+		for _, sector := range sectorMap {
+			if sector.ValueMinor > 0 {
+				sector.Percentage = float64(sector.ValueMinor) / float64(investmentTotal) * 100
+				result.Sectors = append(result.Sectors, *sector)
 			}
 		}
 	}
@@ -249,45 +280,30 @@ func CalculateGeoRadar(accounts []Account, holdings []Holding, instruments map[i
 	return result
 }
 
-func addExposure(m map[string]*GeoExposureItem, code, name, region string, value int64) {
+func addExposure(m map[string]*GeoExposureItem, code, name, region string, part ExposureContribution) {
 	key := code
 	if code == "OTHER" {
 		key += "_" + region
 	}
-	if item, ok := m[key]; ok {
-		item.ValueMinor += value
-	} else {
-		m[key] = &GeoExposureItem{
-			CountryCode: code,
-			CountryName: name,
-			Region:      region,
-			ValueMinor:  value,
-		}
+	if m[key] == nil {
+		m[key] = &GeoExposureItem{CountryCode: code, CountryName: name, Region: region}
 	}
+	m[key].add(part)
 }
 
-func addRegion(m map[string]*GeoExposureItem, region string, value int64) {
-	if item, ok := m[region]; ok {
-		item.ValueMinor += value
-	} else {
-		m[region] = &GeoExposureItem{
-			Region:     region,
-			ValueMinor: value,
-		}
+func addRegion(m map[string]*GeoExposureItem, region string, part ExposureContribution) {
+	if m[region] == nil {
+		m[region] = &GeoExposureItem{Region: region}
 	}
+	m[region].add(part)
 }
 
-func addCurrency(m map[string]*CurrencyExposureItem, ccy string, isHedged bool, value int64) {
+func addCurrency(m map[string]*CurrencyExposureItem, ccy string, isHedged bool, part ExposureContribution) {
 	key := fmt.Sprintf("%s_%t", ccy, isHedged)
-	if item, ok := m[key]; ok {
-		item.ValueMinor += value
-	} else {
-		m[key] = &CurrencyExposureItem{
-			Currency:   ccy,
-			IsHedged:   isHedged,
-			ValueMinor: value,
-		}
+	if m[key] == nil {
+		m[key] = &CurrencyExposureItem{Currency: ccy, IsHedged: isHedged}
 	}
+	m[key].add(part)
 }
 
 func resolveWeights(inst Instrument) []itemWeight {

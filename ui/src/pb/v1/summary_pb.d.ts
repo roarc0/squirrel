@@ -404,6 +404,36 @@ export declare type GetGeoRadarRequest = Message<"v1.GetGeoRadarRequest"> & {
 export declare const GetGeoRadarRequestSchema: GenMessage<GetGeoRadarRequest>;
 
 /**
+ * @generated from message v1.ExposureContribution
+ */
+export declare type ExposureContribution = Message<"v1.ExposureContribution"> & {
+  /**
+   * @generated from field: int64 account_id = 1;
+   */
+  accountId: bigint;
+
+  /**
+   * Zero identifies cash in this account.
+   *
+   * @generated from field: int64 holding_id = 2;
+   */
+  holdingId: bigint;
+
+  /**
+   * Amount in the response valuation currency.
+   *
+   * @generated from field: int64 value_minor = 3;
+   */
+  valueMinor: bigint;
+};
+
+/**
+ * Describes the message v1.ExposureContribution.
+ * Use `create(ExposureContributionSchema)` to create a new message.
+ */
+export declare const ExposureContributionSchema: GenMessage<ExposureContribution>;
+
+/**
  * @generated from message v1.GeoExposure
  */
 export declare type GeoExposure = Message<"v1.GeoExposure"> & {
@@ -431,6 +461,11 @@ export declare type GeoExposure = Message<"v1.GeoExposure"> & {
    * @generated from field: double percentage = 5;
    */
   percentage: number;
+
+  /**
+   * @generated from field: repeated v1.ExposureContribution contributions = 6;
+   */
+  contributions: ExposureContribution[];
 };
 
 /**
@@ -467,6 +502,11 @@ export declare type CurrencyExposure = Message<"v1.CurrencyExposure"> & {
    * @generated from field: int64 fx_impact_5pct_minor = 5;
    */
   fxImpact5pctMinor: bigint;
+
+  /**
+   * @generated from field: repeated v1.ExposureContribution contributions = 6;
+   */
+  contributions: ExposureContribution[];
 };
 
 /**
@@ -558,6 +598,11 @@ export declare type SectorExposure = Message<"v1.SectorExposure"> & {
    * @generated from field: double percentage = 3;
    */
   percentage: number;
+
+  /**
+   * @generated from field: repeated v1.ExposureContribution contributions = 4;
+   */
+  contributions: ExposureContribution[];
 };
 
 /**

@@ -117,12 +117,21 @@ message GetGeoRadarRequest {
   string valuation_currency = 4;
 }
 
+message ExposureContribution {
+  int64 account_id = 1;
+  // Zero identifies cash in this account.
+  int64 holding_id = 2;
+  // Amount in the response valuation currency.
+  int64 value_minor = 3;
+}
+
 message GeoExposure {
   string region = 1;
   string country_code = 2;
   string country_name = 3;
   int64 value_minor = 4;
   double percentage = 5;
+  repeated ExposureContribution contributions = 6;
 }
 
 message CurrencyExposure {
@@ -131,6 +140,7 @@ message CurrencyExposure {
   int64 value_minor = 3;
   double percentage = 4;
   int64 fx_impact_5pct_minor = 5;
+  repeated ExposureContribution contributions = 6;
 }
 
 message GetGeoRadarResponse {
@@ -152,6 +162,7 @@ message SectorExposure {
   int64 value_minor = 2;
   // Percentage of included investments, excluding cash; missing data is not rescaled.
   double percentage = 3;
+  repeated ExposureContribution contributions = 4;
 }
 
 message ExposureSource {

@@ -261,7 +261,7 @@ func (s *Server) GetGeoRadar(ctx context.Context, req *connect.Request[portv1.Ge
 	}
 
 	for _, sector := range radar.Sectors {
-		res.Sectors = append(res.Sectors, &portv1.SectorExposure{Sector: sector.Sector, ValueMinor: sector.ValueMinor, Percentage: sector.Percentage})
+		res.Sectors = append(res.Sectors, &portv1.SectorExposure{Sector: sector.Sector, ValueMinor: sector.ValueMinor, Percentage: sector.Percentage, Contributions: exposureContributions(sector.Contributions)})
 	}
 	for _, source := range radar.Sources {
 		res.Sources = append(res.Sources, &portv1.ExposureSource{Isin: source.ISIN, Name: source.Name, AsOf: source.AsOf, SourceUrl: source.SourceURL})
@@ -269,19 +269,21 @@ func (s *Server) GetGeoRadar(ctx context.Context, req *connect.Request[portv1.Ge
 
 	for _, r := range radar.Regions {
 		res.Regions = append(res.Regions, &portv1.GeoExposure{
-			Region:     r.Region,
-			ValueMinor: r.ValueMinor,
-			Percentage: r.Percentage,
+			Region:        r.Region,
+			ValueMinor:    r.ValueMinor,
+			Percentage:    r.Percentage,
+			Contributions: exposureContributions(r.Contributions),
 		})
 	}
 
 	for _, c := range radar.Countries {
 		res.Countries = append(res.Countries, &portv1.GeoExposure{
-			Region:      c.Region,
-			CountryCode: c.CountryCode,
-			CountryName: c.CountryName,
-			ValueMinor:  c.ValueMinor,
-			Percentage:  c.Percentage,
+			Region:        c.Region,
+			CountryCode:   c.CountryCode,
+			CountryName:   c.CountryName,
+			ValueMinor:    c.ValueMinor,
+			Percentage:    c.Percentage,
+			Contributions: exposureContributions(c.Contributions),
 		})
 	}
 
@@ -292,6 +294,7 @@ func (s *Server) GetGeoRadar(ctx context.Context, req *connect.Request[portv1.Ge
 			ValueMinor:         curr.ValueMinor,
 			Percentage:         curr.Percentage,
 			FxImpact_5PctMinor: curr.FXImpact5PctMinor,
+			Contributions:      exposureContributions(curr.Contributions),
 		})
 	}
 
@@ -334,4 +337,12 @@ func (s *Server) ListFundCompositions(ctx context.Context, _ *connect.Request[po
 		result.Funds = append(result.Funds, fund)
 	}
 	return connect.NewResponse(result), nil
+}
+
+func exposureContributions(parts []portfolio.ExposureContribution) []*portv1.ExposureContribution {
+	out := make([]*portv1.ExposureContribution, len(parts))
+	for i, p := range parts {
+		out[i] = &portv1.ExposureContribution{AccountId: p.AccountID, HoldingId: p.HoldingID, ValueMinor: p.ValueMinor}
+	}
+	return out
 }
