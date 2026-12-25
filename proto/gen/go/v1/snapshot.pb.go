@@ -1334,6 +1334,318 @@ func (x *UpdateSituationResponse) GetSnapshotSaved() bool {
 	return false
 }
 
+type ListReviewsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListReviewsRequest) Reset() {
+	*x = ListReviewsRequest{}
+	mi := &file_v1_snapshot_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListReviewsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListReviewsRequest) ProtoMessage() {}
+
+func (x *ListReviewsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_snapshot_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListReviewsRequest.ProtoReflect.Descriptor instead.
+func (*ListReviewsRequest) Descriptor() ([]byte, []int) {
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{18}
+}
+
+type ReviewLine struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Label         string                 `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
+	Currency      string                 `protobuf:"bytes,2,opt,name=currency,proto3" json:"currency,omitempty"`
+	PreviousMinor *int64                 `protobuf:"varint,3,opt,name=previous_minor,json=previousMinor,proto3,oneof" json:"previous_minor,omitempty"`
+	SavedMinor    *int64                 `protobuf:"varint,4,opt,name=saved_minor,json=savedMinor,proto3,oneof" json:"saved_minor,omitempty"`
+	Detail        string                 `protobuf:"bytes,5,opt,name=detail,proto3" json:"detail,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReviewLine) Reset() {
+	*x = ReviewLine{}
+	mi := &file_v1_snapshot_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReviewLine) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReviewLine) ProtoMessage() {}
+
+func (x *ReviewLine) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_snapshot_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReviewLine.ProtoReflect.Descriptor instead.
+func (*ReviewLine) Descriptor() ([]byte, []int) {
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *ReviewLine) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *ReviewLine) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *ReviewLine) GetPreviousMinor() int64 {
+	if x != nil && x.PreviousMinor != nil {
+		return *x.PreviousMinor
+	}
+	return 0
+}
+
+func (x *ReviewLine) GetSavedMinor() int64 {
+	if x != nil && x.SavedMinor != nil {
+		return *x.SavedMinor
+	}
+	return 0
+}
+
+func (x *ReviewLine) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+type SavedReview struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	SavedAt       string                 `protobuf:"bytes,2,opt,name=saved_at,json=savedAt,proto3" json:"saved_at,omitempty"`
+	UndoneAt      string                 `protobuf:"bytes,3,opt,name=undone_at,json=undoneAt,proto3" json:"undone_at,omitempty"`
+	Lines         []*ReviewLine          `protobuf:"bytes,4,rep,name=lines,proto3" json:"lines,omitempty"`
+	CanUndo       bool                   `protobuf:"varint,5,opt,name=can_undo,json=canUndo,proto3" json:"can_undo,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SavedReview) Reset() {
+	*x = SavedReview{}
+	mi := &file_v1_snapshot_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SavedReview) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SavedReview) ProtoMessage() {}
+
+func (x *SavedReview) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_snapshot_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SavedReview.ProtoReflect.Descriptor instead.
+func (*SavedReview) Descriptor() ([]byte, []int) {
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *SavedReview) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *SavedReview) GetSavedAt() string {
+	if x != nil {
+		return x.SavedAt
+	}
+	return ""
+}
+
+func (x *SavedReview) GetUndoneAt() string {
+	if x != nil {
+		return x.UndoneAt
+	}
+	return ""
+}
+
+func (x *SavedReview) GetLines() []*ReviewLine {
+	if x != nil {
+		return x.Lines
+	}
+	return nil
+}
+
+func (x *SavedReview) GetCanUndo() bool {
+	if x != nil {
+		return x.CanUndo
+	}
+	return false
+}
+
+type ListReviewsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Reviews       []*SavedReview         `protobuf:"bytes,1,rep,name=reviews,proto3" json:"reviews,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListReviewsResponse) Reset() {
+	*x = ListReviewsResponse{}
+	mi := &file_v1_snapshot_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListReviewsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListReviewsResponse) ProtoMessage() {}
+
+func (x *ListReviewsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_snapshot_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListReviewsResponse.ProtoReflect.Descriptor instead.
+func (*ListReviewsResponse) Descriptor() ([]byte, []int) {
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *ListReviewsResponse) GetReviews() []*SavedReview {
+	if x != nil {
+		return x.Reviews
+	}
+	return nil
+}
+
+type UndoReviewRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UndoReviewRequest) Reset() {
+	*x = UndoReviewRequest{}
+	mi := &file_v1_snapshot_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UndoReviewRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UndoReviewRequest) ProtoMessage() {}
+
+func (x *UndoReviewRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_snapshot_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UndoReviewRequest.ProtoReflect.Descriptor instead.
+func (*UndoReviewRequest) Descriptor() ([]byte, []int) {
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *UndoReviewRequest) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+type UndoReviewResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UndoReviewResponse) Reset() {
+	*x = UndoReviewResponse{}
+	mi := &file_v1_snapshot_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UndoReviewResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UndoReviewResponse) ProtoMessage() {}
+
+func (x *UndoReviewResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_snapshot_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UndoReviewResponse.ProtoReflect.Descriptor instead.
+func (*UndoReviewResponse) Descriptor() ([]byte, []int) {
+	return file_v1_snapshot_proto_rawDescGZIP(), []int{23}
+}
+
 var File_v1_snapshot_proto protoreflect.FileDescriptor
 
 const file_v1_snapshot_proto_rawDesc = "" +
@@ -1475,13 +1787,38 @@ const file_v1_snapshot_proto_rawDesc = "" +
 	"\f_observed_onB\x1b\n" +
 	"\x19_daily_utc_offset_minutes\"@\n" +
 	"\x17UpdateSituationResponse\x12%\n" +
-	"\x0esnapshot_saved\x18\x01 \x01(\bR\rsnapshotSaved2\xfe\x02\n" +
+	"\x0esnapshot_saved\x18\x01 \x01(\bR\rsnapshotSaved\"\x14\n" +
+	"\x12ListReviewsRequest\"\xcb\x01\n" +
+	"\n" +
+	"ReviewLine\x12\x14\n" +
+	"\x05label\x18\x01 \x01(\tR\x05label\x12\x1a\n" +
+	"\bcurrency\x18\x02 \x01(\tR\bcurrency\x12*\n" +
+	"\x0eprevious_minor\x18\x03 \x01(\x03H\x00R\rpreviousMinor\x88\x01\x01\x12$\n" +
+	"\vsaved_minor\x18\x04 \x01(\x03H\x01R\n" +
+	"savedMinor\x88\x01\x01\x12\x16\n" +
+	"\x06detail\x18\x05 \x01(\tR\x06detailB\x11\n" +
+	"\x0f_previous_minorB\x0e\n" +
+	"\f_saved_minor\"\x96\x01\n" +
+	"\vSavedReview\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x19\n" +
+	"\bsaved_at\x18\x02 \x01(\tR\asavedAt\x12\x1b\n" +
+	"\tundone_at\x18\x03 \x01(\tR\bundoneAt\x12$\n" +
+	"\x05lines\x18\x04 \x03(\v2\x0e.v1.ReviewLineR\x05lines\x12\x19\n" +
+	"\bcan_undo\x18\x05 \x01(\bR\acanUndo\"@\n" +
+	"\x13ListReviewsResponse\x12)\n" +
+	"\areviews\x18\x01 \x03(\v2\x0f.v1.SavedReviewR\areviews\"#\n" +
+	"\x11UndoReviewRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\"\x14\n" +
+	"\x12UndoReviewResponse2\xfb\x03\n" +
 	"\x0fSnapshotService\x12D\n" +
 	"\rListSnapshots\x12\x18.v1.ListSnapshotsRequest\x1a\x19.v1.ListSnapshotsResponse\x12G\n" +
 	"\x0eCreateSnapshot\x12\x19.v1.CreateSnapshotRequest\x1a\x1a.v1.CreateSnapshotResponse\x12G\n" +
 	"\x0eUpdateSnapshot\x12\x19.v1.UpdateSnapshotRequest\x1a\x1a.v1.UpdateSnapshotResponse\x12G\n" +
 	"\x0eDeleteSnapshot\x12\x19.v1.DeleteSnapshotRequest\x1a\x1a.v1.DeleteSnapshotResponse\x12J\n" +
-	"\x0fUpdateSituation\x12\x1a.v1.UpdateSituationRequest\x1a\x1b.v1.UpdateSituationResponseB3Z1github.com/roarc0/squirrel/proto/gen/go/v1;portv1b\x06proto3"
+	"\x0fUpdateSituation\x12\x1a.v1.UpdateSituationRequest\x1a\x1b.v1.UpdateSituationResponse\x12>\n" +
+	"\vListReviews\x12\x16.v1.ListReviewsRequest\x1a\x17.v1.ListReviewsResponse\x12;\n" +
+	"\n" +
+	"UndoReview\x12\x15.v1.UndoReviewRequest\x1a\x16.v1.UndoReviewResponseB3Z1github.com/roarc0/squirrel/proto/gen/go/v1;portv1b\x06proto3"
 
 var (
 	file_v1_snapshot_proto_rawDescOnce sync.Once
@@ -1495,7 +1832,7 @@ func file_v1_snapshot_proto_rawDescGZIP() []byte {
 	return file_v1_snapshot_proto_rawDescData
 }
 
-var file_v1_snapshot_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_v1_snapshot_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_v1_snapshot_proto_goTypes = []any{
 	(*Snapshot)(nil),                // 0: v1.Snapshot
 	(*SnapshotPosition)(nil),        // 1: v1.SnapshotPosition
@@ -1515,34 +1852,46 @@ var file_v1_snapshot_proto_goTypes = []any{
 	(*StatementTotal)(nil),          // 15: v1.StatementTotal
 	(*UpdateSituationRequest)(nil),  // 16: v1.UpdateSituationRequest
 	(*UpdateSituationResponse)(nil), // 17: v1.UpdateSituationResponse
-	(*InvestmentActivity)(nil),      // 18: v1.InvestmentActivity
+	(*ListReviewsRequest)(nil),      // 18: v1.ListReviewsRequest
+	(*ReviewLine)(nil),              // 19: v1.ReviewLine
+	(*SavedReview)(nil),             // 20: v1.SavedReview
+	(*ListReviewsResponse)(nil),     // 21: v1.ListReviewsResponse
+	(*UndoReviewRequest)(nil),       // 22: v1.UndoReviewRequest
+	(*UndoReviewResponse)(nil),      // 23: v1.UndoReviewResponse
+	(*InvestmentActivity)(nil),      // 24: v1.InvestmentActivity
 }
 var file_v1_snapshot_proto_depIdxs = []int32{
 	1,  // 0: v1.Snapshot.positions:type_name -> v1.SnapshotPosition
 	0,  // 1: v1.ListSnapshotsResponse.snapshots:type_name -> v1.Snapshot
 	0,  // 2: v1.UpdateSnapshotResponse.snapshot:type_name -> v1.Snapshot
-	18, // 3: v1.ReviewedActivity.entry:type_name -> v1.InvestmentActivity
+	24, // 3: v1.ReviewedActivity.entry:type_name -> v1.InvestmentActivity
 	10, // 4: v1.UpdateSituationRequest.account_updates:type_name -> v1.AccountCashUpdate
 	11, // 5: v1.UpdateSituationRequest.holding_updates:type_name -> v1.HoldingValueUpdate
 	12, // 6: v1.UpdateSituationRequest.additions:type_name -> v1.HoldingAddition
 	13, // 7: v1.UpdateSituationRequest.actions:type_name -> v1.HoldingAction
 	14, // 8: v1.UpdateSituationRequest.activity:type_name -> v1.ReviewedActivity
 	15, // 9: v1.UpdateSituationRequest.statement_totals:type_name -> v1.StatementTotal
-	2,  // 10: v1.SnapshotService.ListSnapshots:input_type -> v1.ListSnapshotsRequest
-	4,  // 11: v1.SnapshotService.CreateSnapshot:input_type -> v1.CreateSnapshotRequest
-	6,  // 12: v1.SnapshotService.UpdateSnapshot:input_type -> v1.UpdateSnapshotRequest
-	8,  // 13: v1.SnapshotService.DeleteSnapshot:input_type -> v1.DeleteSnapshotRequest
-	16, // 14: v1.SnapshotService.UpdateSituation:input_type -> v1.UpdateSituationRequest
-	3,  // 15: v1.SnapshotService.ListSnapshots:output_type -> v1.ListSnapshotsResponse
-	5,  // 16: v1.SnapshotService.CreateSnapshot:output_type -> v1.CreateSnapshotResponse
-	7,  // 17: v1.SnapshotService.UpdateSnapshot:output_type -> v1.UpdateSnapshotResponse
-	9,  // 18: v1.SnapshotService.DeleteSnapshot:output_type -> v1.DeleteSnapshotResponse
-	17, // 19: v1.SnapshotService.UpdateSituation:output_type -> v1.UpdateSituationResponse
-	15, // [15:20] is the sub-list for method output_type
-	10, // [10:15] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	19, // 10: v1.SavedReview.lines:type_name -> v1.ReviewLine
+	20, // 11: v1.ListReviewsResponse.reviews:type_name -> v1.SavedReview
+	2,  // 12: v1.SnapshotService.ListSnapshots:input_type -> v1.ListSnapshotsRequest
+	4,  // 13: v1.SnapshotService.CreateSnapshot:input_type -> v1.CreateSnapshotRequest
+	6,  // 14: v1.SnapshotService.UpdateSnapshot:input_type -> v1.UpdateSnapshotRequest
+	8,  // 15: v1.SnapshotService.DeleteSnapshot:input_type -> v1.DeleteSnapshotRequest
+	16, // 16: v1.SnapshotService.UpdateSituation:input_type -> v1.UpdateSituationRequest
+	18, // 17: v1.SnapshotService.ListReviews:input_type -> v1.ListReviewsRequest
+	22, // 18: v1.SnapshotService.UndoReview:input_type -> v1.UndoReviewRequest
+	3,  // 19: v1.SnapshotService.ListSnapshots:output_type -> v1.ListSnapshotsResponse
+	5,  // 20: v1.SnapshotService.CreateSnapshot:output_type -> v1.CreateSnapshotResponse
+	7,  // 21: v1.SnapshotService.UpdateSnapshot:output_type -> v1.UpdateSnapshotResponse
+	9,  // 22: v1.SnapshotService.DeleteSnapshot:output_type -> v1.DeleteSnapshotResponse
+	17, // 23: v1.SnapshotService.UpdateSituation:output_type -> v1.UpdateSituationResponse
+	21, // 24: v1.SnapshotService.ListReviews:output_type -> v1.ListReviewsResponse
+	23, // 25: v1.SnapshotService.UndoReview:output_type -> v1.UndoReviewResponse
+	19, // [19:26] is the sub-list for method output_type
+	12, // [12:19] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_v1_snapshot_proto_init() }
@@ -1556,13 +1905,14 @@ func file_v1_snapshot_proto_init() {
 	file_v1_snapshot_proto_msgTypes[11].OneofWrappers = []any{}
 	file_v1_snapshot_proto_msgTypes[14].OneofWrappers = []any{}
 	file_v1_snapshot_proto_msgTypes[16].OneofWrappers = []any{}
+	file_v1_snapshot_proto_msgTypes[19].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_v1_snapshot_proto_rawDesc), len(file_v1_snapshot_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   18,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

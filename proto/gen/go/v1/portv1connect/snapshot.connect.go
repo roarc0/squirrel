@@ -48,6 +48,12 @@ const (
 	// SnapshotServiceUpdateSituationProcedure is the fully-qualified name of the SnapshotService's
 	// UpdateSituation RPC.
 	SnapshotServiceUpdateSituationProcedure = "/v1.SnapshotService/UpdateSituation"
+	// SnapshotServiceListReviewsProcedure is the fully-qualified name of the SnapshotService's
+	// ListReviews RPC.
+	SnapshotServiceListReviewsProcedure = "/v1.SnapshotService/ListReviews"
+	// SnapshotServiceUndoReviewProcedure is the fully-qualified name of the SnapshotService's
+	// UndoReview RPC.
+	SnapshotServiceUndoReviewProcedure = "/v1.SnapshotService/UndoReview"
 )
 
 // SnapshotServiceClient is a client for the v1.SnapshotService service.
@@ -62,6 +68,10 @@ type SnapshotServiceClient interface {
 	DeleteSnapshot(context.Context, *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error)
 	// Reconcile cash, holdings, PAC changes and activity with an optional snapshot in one transaction.
 	UpdateSituation(context.Context, *connect.Request[v1.UpdateSituationRequest]) (*connect.Response[v1.UpdateSituationResponse], error)
+	// Recent reviewed updates, with the exact amounts an undo would restore.
+	ListReviews(context.Context, *connect.Request[v1.ListReviewsRequest]) (*connect.Response[v1.ListReviewsResponse], error)
+	// Recheck the latest saved state inside the undo transaction.
+	UndoReview(context.Context, *connect.Request[v1.UndoReviewRequest]) (*connect.Response[v1.UndoReviewResponse], error)
 }
 
 // NewSnapshotServiceClient constructs a client for the v1.SnapshotService service. By default, it
@@ -105,6 +115,18 @@ func NewSnapshotServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(snapshotServiceMethods.ByName("UpdateSituation")),
 			connect.WithClientOptions(opts...),
 		),
+		listReviews: connect.NewClient[v1.ListReviewsRequest, v1.ListReviewsResponse](
+			httpClient,
+			baseURL+SnapshotServiceListReviewsProcedure,
+			connect.WithSchema(snapshotServiceMethods.ByName("ListReviews")),
+			connect.WithClientOptions(opts...),
+		),
+		undoReview: connect.NewClient[v1.UndoReviewRequest, v1.UndoReviewResponse](
+			httpClient,
+			baseURL+SnapshotServiceUndoReviewProcedure,
+			connect.WithSchema(snapshotServiceMethods.ByName("UndoReview")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -115,6 +137,8 @@ type snapshotServiceClient struct {
 	updateSnapshot  *connect.Client[v1.UpdateSnapshotRequest, v1.UpdateSnapshotResponse]
 	deleteSnapshot  *connect.Client[v1.DeleteSnapshotRequest, v1.DeleteSnapshotResponse]
 	updateSituation *connect.Client[v1.UpdateSituationRequest, v1.UpdateSituationResponse]
+	listReviews     *connect.Client[v1.ListReviewsRequest, v1.ListReviewsResponse]
+	undoReview      *connect.Client[v1.UndoReviewRequest, v1.UndoReviewResponse]
 }
 
 // ListSnapshots calls v1.SnapshotService.ListSnapshots.
@@ -142,6 +166,16 @@ func (c *snapshotServiceClient) UpdateSituation(ctx context.Context, req *connec
 	return c.updateSituation.CallUnary(ctx, req)
 }
 
+// ListReviews calls v1.SnapshotService.ListReviews.
+func (c *snapshotServiceClient) ListReviews(ctx context.Context, req *connect.Request[v1.ListReviewsRequest]) (*connect.Response[v1.ListReviewsResponse], error) {
+	return c.listReviews.CallUnary(ctx, req)
+}
+
+// UndoReview calls v1.SnapshotService.UndoReview.
+func (c *snapshotServiceClient) UndoReview(ctx context.Context, req *connect.Request[v1.UndoReviewRequest]) (*connect.Response[v1.UndoReviewResponse], error) {
+	return c.undoReview.CallUnary(ctx, req)
+}
+
 // SnapshotServiceHandler is an implementation of the v1.SnapshotService service.
 type SnapshotServiceHandler interface {
 	// List historical net worth snapshots for trend analysis.
@@ -154,6 +188,10 @@ type SnapshotServiceHandler interface {
 	DeleteSnapshot(context.Context, *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error)
 	// Reconcile cash, holdings, PAC changes and activity with an optional snapshot in one transaction.
 	UpdateSituation(context.Context, *connect.Request[v1.UpdateSituationRequest]) (*connect.Response[v1.UpdateSituationResponse], error)
+	// Recent reviewed updates, with the exact amounts an undo would restore.
+	ListReviews(context.Context, *connect.Request[v1.ListReviewsRequest]) (*connect.Response[v1.ListReviewsResponse], error)
+	// Recheck the latest saved state inside the undo transaction.
+	UndoReview(context.Context, *connect.Request[v1.UndoReviewRequest]) (*connect.Response[v1.UndoReviewResponse], error)
 }
 
 // NewSnapshotServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -193,6 +231,18 @@ func NewSnapshotServiceHandler(svc SnapshotServiceHandler, opts ...connect.Handl
 		connect.WithSchema(snapshotServiceMethods.ByName("UpdateSituation")),
 		connect.WithHandlerOptions(opts...),
 	)
+	snapshotServiceListReviewsHandler := connect.NewUnaryHandler(
+		SnapshotServiceListReviewsProcedure,
+		svc.ListReviews,
+		connect.WithSchema(snapshotServiceMethods.ByName("ListReviews")),
+		connect.WithHandlerOptions(opts...),
+	)
+	snapshotServiceUndoReviewHandler := connect.NewUnaryHandler(
+		SnapshotServiceUndoReviewProcedure,
+		svc.UndoReview,
+		connect.WithSchema(snapshotServiceMethods.ByName("UndoReview")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/v1.SnapshotService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SnapshotServiceListSnapshotsProcedure:
@@ -205,6 +255,10 @@ func NewSnapshotServiceHandler(svc SnapshotServiceHandler, opts ...connect.Handl
 			snapshotServiceDeleteSnapshotHandler.ServeHTTP(w, r)
 		case SnapshotServiceUpdateSituationProcedure:
 			snapshotServiceUpdateSituationHandler.ServeHTTP(w, r)
+		case SnapshotServiceListReviewsProcedure:
+			snapshotServiceListReviewsHandler.ServeHTTP(w, r)
+		case SnapshotServiceUndoReviewProcedure:
+			snapshotServiceUndoReviewHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -232,4 +286,12 @@ func (UnimplementedSnapshotServiceHandler) DeleteSnapshot(context.Context, *conn
 
 func (UnimplementedSnapshotServiceHandler) UpdateSituation(context.Context, *connect.Request[v1.UpdateSituationRequest]) (*connect.Response[v1.UpdateSituationResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("v1.SnapshotService.UpdateSituation is not implemented"))
+}
+
+func (UnimplementedSnapshotServiceHandler) ListReviews(context.Context, *connect.Request[v1.ListReviewsRequest]) (*connect.Response[v1.ListReviewsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("v1.SnapshotService.ListReviews is not implemented"))
+}
+
+func (UnimplementedSnapshotServiceHandler) UndoReview(context.Context, *connect.Request[v1.UndoReviewRequest]) (*connect.Response[v1.UndoReviewResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("v1.SnapshotService.UndoReview is not implemented"))
 }

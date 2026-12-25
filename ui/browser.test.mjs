@@ -2304,3 +2304,55 @@ test('freshness drills into just the selected field, including zero holdings', a
   assert.ok(await group(/Cash · Last 30 days/).isDisabled());
   assert.deepEqual(errors,[]);
 });
+
+test('review drafts survive a refresh and undo restores amounts and the daily snapshot',async t=>{
+  const {page,origin,open,errors} = await portfolioOnPhone(t);
+  const post = async (path,data = {}) => {
+    const reply = await page.request.post(origin+'/v1.'+path,{data});
+    assert.ok(reply.ok(),path);
+    return reply.json();
+  };
+  const seed = {app:'squirrel',version:1,snapshots:[],accounts:[
+    {name:'Bank',account_type:'broker',currency:'EUR',balance_minor:80000,notes:'Private bank note',
+      holdings:[{instrument_isin:'IE00BK5BQT80',instrument_name:'River',instrument_type:'etf',
+        value_minor:20000,invested_minor:12000,pac_frequency:'monthly',notes:'Private holding note'}]},
+  ]};
+  await post('SystemService/RestoreBackup',{backupData:Buffer.from(JSON.stringify(seed)).toString('base64')});
+  const get = () => post('HoldingService/ListHoldings');
+  const before = await get();
+  const dialog = page.getByRole('dialog');
+  const button = name => dialog.getByRole('button',{name,exact:true});
+  const update = () => page.getByRole('button',{name:'Update values',exact:true}).first().click();
+  await open('/overview','Current net worth');
+  await update();
+  await button('Quick entry').click();
+  await dialog.getByLabel('New value for River').fill('151');
+  await page.waitForFunction(()=>Object.values(sessionStorage).some(v=>v.includes('"151"')));
+  assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(sessionStorage)),/Private bank|Private holding/);
+  await page.reload();
+  await update();
+  await button('Resume review').click();
+  assert.equal(await dialog.getByLabel('New value for River').inputValue(),'151');
+  await button('Review (1)').click();
+  await dialog.getByText('Value €200.00 → €151.00').waitFor();
+  await page.reload();
+  await update();
+  await button('Resume review').click();
+  await dialog.getByText('Value €200.00 → €151.00').waitFor();
+  assert.deepEqual(await get(),before);
+  await button('Update values').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.equal((await get()).holdings[0].valueMinor,'15100');
+  await page.reload();
+  await update();
+  await button('Review history').click();
+  await button('Preview undo').click();
+  await dialog.getByText('€151.00 → €200.00').waitFor();
+  await dialog.getByText('Remove the new snapshot').waitFor();
+  assert.equal((await get()).holdings[0].valueMinor,'15100');
+  await button('Undo this review').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.deepEqual(await get(),before);
+  assert.equal((await post('SnapshotService/ListSnapshots')).snapshots?.length ?? 0,0);
+  assert.deepEqual(errors,[]);
+});

@@ -163,6 +163,29 @@ message UpdateSituationResponse {
   bool snapshot_saved = 1;
 }
 
+message ListReviewsRequest {}
+message ReviewLine {
+  string label = 1;
+  string currency = 2;
+  optional int64 previous_minor = 3;
+  optional int64 saved_minor = 4;
+  string detail = 5;
+}
+message SavedReview {
+  int64 id = 1;
+  string saved_at = 2;
+  string undone_at = 3;
+  repeated ReviewLine lines = 4;
+  bool can_undo = 5;
+}
+message ListReviewsResponse {
+  repeated SavedReview reviews = 1;
+}
+message UndoReviewRequest {
+  int64 id = 1;
+}
+message UndoReviewResponse {}
+
 // SnapshotService manages historical net worth snapshots and portfolio situation updates.
 service SnapshotService {
   // List historical net worth snapshots for trend analysis.
@@ -175,4 +198,8 @@ service SnapshotService {
   rpc DeleteSnapshot(DeleteSnapshotRequest) returns (DeleteSnapshotResponse);
   // Reconcile cash, holdings, PAC changes and activity with an optional snapshot in one transaction.
   rpc UpdateSituation(UpdateSituationRequest) returns (UpdateSituationResponse);
+  // Recent reviewed updates, with the exact amounts an undo would restore.
+  rpc ListReviews(ListReviewsRequest) returns (ListReviewsResponse);
+  // Recheck the latest saved state inside the undo transaction.
+  rpc UndoReview(UndoReviewRequest) returns (UndoReviewResponse);
 }

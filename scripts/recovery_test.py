@@ -74,6 +74,10 @@ class Recovery(unittest.TestCase):
                     self.assertEqual(db.execute("SELECT scraped_at,snapshot_at,period_coupon FROM btp_cache").fetchall(),
                                      [("2026-01-02", "", None)])
                     self.assertEqual(check(source, Path(directory) / "snapshot"), f"{layout} v18")
+                    journal, = MIGRATIONS.glob("00019_*.sql")
+                    db.executescript(journal.read_text().split("-- +goose Down")[0])
+                    db.executescript("INSERT INTO goose_db_version VALUES (5,19,1)")
+                    self.assertEqual(check(source, Path(directory) / "history"), f"{layout} v19")
                     if legacy:
                         db.executescript("UPDATE holdings SET pac_amount_minor=1")
                         with self.assertRaisesRegex(ValueError, "legacy contributions"):

@@ -661,6 +661,134 @@ export declare type UpdateSituationResponse = Message<"v1.UpdateSituationRespons
 export declare const UpdateSituationResponseSchema: GenMessage<UpdateSituationResponse>;
 
 /**
+ * @generated from message v1.ListReviewsRequest
+ */
+export declare type ListReviewsRequest = Message<"v1.ListReviewsRequest"> & {
+};
+
+/**
+ * Describes the message v1.ListReviewsRequest.
+ * Use `create(ListReviewsRequestSchema)` to create a new message.
+ */
+export declare const ListReviewsRequestSchema: GenMessage<ListReviewsRequest>;
+
+/**
+ * @generated from message v1.ReviewLine
+ */
+export declare type ReviewLine = Message<"v1.ReviewLine"> & {
+  /**
+   * @generated from field: string label = 1;
+   */
+  label: string;
+
+  /**
+   * @generated from field: string currency = 2;
+   */
+  currency: string;
+
+  /**
+   * @generated from field: optional int64 previous_minor = 3;
+   */
+  previousMinor?: bigint | undefined;
+
+  /**
+   * @generated from field: optional int64 saved_minor = 4;
+   */
+  savedMinor?: bigint | undefined;
+
+  /**
+   * @generated from field: string detail = 5;
+   */
+  detail: string;
+};
+
+/**
+ * Describes the message v1.ReviewLine.
+ * Use `create(ReviewLineSchema)` to create a new message.
+ */
+export declare const ReviewLineSchema: GenMessage<ReviewLine>;
+
+/**
+ * @generated from message v1.SavedReview
+ */
+export declare type SavedReview = Message<"v1.SavedReview"> & {
+  /**
+   * @generated from field: int64 id = 1;
+   */
+  id: bigint;
+
+  /**
+   * @generated from field: string saved_at = 2;
+   */
+  savedAt: string;
+
+  /**
+   * @generated from field: string undone_at = 3;
+   */
+  undoneAt: string;
+
+  /**
+   * @generated from field: repeated v1.ReviewLine lines = 4;
+   */
+  lines: ReviewLine[];
+
+  /**
+   * @generated from field: bool can_undo = 5;
+   */
+  canUndo: boolean;
+};
+
+/**
+ * Describes the message v1.SavedReview.
+ * Use `create(SavedReviewSchema)` to create a new message.
+ */
+export declare const SavedReviewSchema: GenMessage<SavedReview>;
+
+/**
+ * @generated from message v1.ListReviewsResponse
+ */
+export declare type ListReviewsResponse = Message<"v1.ListReviewsResponse"> & {
+  /**
+   * @generated from field: repeated v1.SavedReview reviews = 1;
+   */
+  reviews: SavedReview[];
+};
+
+/**
+ * Describes the message v1.ListReviewsResponse.
+ * Use `create(ListReviewsResponseSchema)` to create a new message.
+ */
+export declare const ListReviewsResponseSchema: GenMessage<ListReviewsResponse>;
+
+/**
+ * @generated from message v1.UndoReviewRequest
+ */
+export declare type UndoReviewRequest = Message<"v1.UndoReviewRequest"> & {
+  /**
+   * @generated from field: int64 id = 1;
+   */
+  id: bigint;
+};
+
+/**
+ * Describes the message v1.UndoReviewRequest.
+ * Use `create(UndoReviewRequestSchema)` to create a new message.
+ */
+export declare const UndoReviewRequestSchema: GenMessage<UndoReviewRequest>;
+
+/**
+ * @generated from message v1.UndoReviewResponse
+ */
+export declare type UndoReviewResponse = Message<"v1.UndoReviewResponse"> & {
+};
+
+/**
+ * Describes the message v1.UndoReviewResponse.
+ * Use `create(UndoReviewResponseSchema)` to create a new message.
+ */
+export declare const UndoReviewResponseSchema: GenMessage<UndoReviewResponse>;
+
+/**
  * SnapshotService manages historical net worth snapshots and portfolio situation updates.
  *
  * @generated from service v1.SnapshotService
@@ -715,6 +843,26 @@ export declare const SnapshotService: GenService<{
     methodKind: "unary";
     input: typeof UpdateSituationRequestSchema;
     output: typeof UpdateSituationResponseSchema;
+  },
+  /**
+   * Recent reviewed updates, with the exact amounts an undo would restore.
+   *
+   * @generated from rpc v1.SnapshotService.ListReviews
+   */
+  listReviews: {
+    methodKind: "unary";
+    input: typeof ListReviewsRequestSchema;
+    output: typeof ListReviewsResponseSchema;
+  },
+  /**
+   * Recheck the latest saved state inside the undo transaction.
+   *
+   * @generated from rpc v1.SnapshotService.UndoReview
+   */
+  undoReview: {
+    methodKind: "unary";
+    input: typeof UndoReviewRequestSchema;
+    output: typeof UndoReviewResponseSchema;
   },
 }>;
 

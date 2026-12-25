@@ -19,6 +19,8 @@ See the [product brainstorm](docs/brainstorms/squirrel-next.md) for priorities a
 
 ## Next investment workflow
 
+- [x] [Resume reviews and undo recent saves](README.md#review-drafts-and-undo) with separate users, stale-state checks, snapshot recovery and atomic rollback. Migration 19 adds a journal and was rehearsed on both database layouts.
+
 - [x] Add currency-specific portfolio freshness and field-specific reviews for cash, market values and cost basis.
 
 - [x] Show every position in active accounts, including zero market value, zero invested amount and no PAC. Keep separate rows when the same ISIN is held in two accounts. Only the owner decides which positions to remove. A price, PAC change, snapshot or provider refresh must never remove a holding.

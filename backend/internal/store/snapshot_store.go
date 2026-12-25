@@ -316,7 +316,11 @@ func (s *Store) UpdateSituation(ctx context.Context, userID string, update Situa
 	}
 	defer tx.Rollback()
 
-	now := time.Now().UTC().Format(time.RFC3339)
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	before, err := readReviewState(ctx, tx, userID, observedOn)
+	if err != nil {
+		return false, err
+	}
 
 	for id, u := range update.Cash {
 		if u.BalanceMinor < 0 || u.BalanceMinor > 1_000_000_000_000 {
@@ -416,6 +420,9 @@ func (s *Store) UpdateSituation(ctx context.Context, userID string, update Situa
 		if err := saveSnapshotTx(ctx, tx, observedOn, userID, update.ReplaceID); err != nil {
 			return false, fmt.Errorf("save snapshot: %w", err)
 		}
+	}
+	if err := recordReview(ctx, tx, userID, observedOn, now, before); err != nil {
+		return false, err
 	}
 	if err := tx.Commit(); err != nil {
 		return false, err

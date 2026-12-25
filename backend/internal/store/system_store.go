@@ -518,6 +518,9 @@ func (s *Store) RestoreBackup(ctx context.Context, userID string, backupData []b
 	if _, err := tx.ExecContext(ctx, `DELETE FROM investment_activity WHERE account_id IN (SELECT id FROM accounts WHERE user_id=?)`, userID); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM review_history WHERE user_id=?`, userID); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM snapshots WHERE user_id=?`, userID); err != nil {
 		return fmt.Errorf("delete snapshots: %w", err)
 	}

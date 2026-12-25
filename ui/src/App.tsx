@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { storeDraft } from './views/investments/review/reviewDraft';
 import type { ReviewScope } from './views/investments/review/review';
 import { IconEye, IconEyeOff, IconSearch, IconRefresh } from '@tabler/icons-react';
 import {
@@ -137,6 +138,7 @@ export default function App() {
 
   const signOut = async () => {
     if (!await flushProfile() && !window.confirm('Profile edits could not be saved. Sign out and discard them?')) return;
+    storeDraft(currentUser?.google_id || 'guest');
     const remaining = currentUser ? removeSession(currentUser.google_id) : [];
     if (!currentUser) clearToken();
     loadId.current++;

@@ -141,7 +141,7 @@ func TestMigratesLegacyDatabase(t *testing.T) {
 	defer s.Close()
 	var version int64
 	var errVersion error
-	if version, errVersion = goose.GetDBVersion(s.db); errVersion != nil || version != 18 {
+	if version, errVersion = goose.GetDBVersion(s.db); errVersion != nil || version != 19 {
 		t.Fatalf("migration version=%d err=%v", version, errVersion)
 	}
 }

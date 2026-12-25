@@ -1,5 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Box, Button, Checkbox, Divider, Group, Modal, NumberInput, Paper, Stack, Text, TextInput } from '@mantine/core';
+import { readDraft, storeDraft, type TypedDraft } from './reviewDraft';
+import { ReviewHistory } from './ReviewHistory';
+import { recoverReview } from './recovery';
 import { saveReview } from './saveReview';
 import { IconPlus, IconTable } from '@tabler/icons-react';
 import { holdingClient, type Account, type Holding, type Instrument, type Snapshot } from '../../../api';
@@ -27,7 +30,12 @@ type Props = {
   reload: () => Promise<void>;
 };
 
-export function UpdateSituationModal({ userKey, initialCash, initialScope, onClose, accounts, holdings, instruments, defaultTaxBps, snapshots, reload }: Props) {
+export function UpdateSituationModal({ userKey, initialCash, initialScope, onClose:close, accounts, holdings, instruments, defaultTaxBps, snapshots, reload }: Props) {
+  const [resume,setResume] = useState(() => readDraft(userKey));
+  const [typed,setTyped] = useState<TypedDraft>();
+  const [history,setHistory] = useState(false);
+  const [storageFailed,setStorageFailed] = useState(false);
+  const onClose = () => { storeDraft(userKey); close(); };
   const [drafts, setDrafts] = useState(() => startReview(accounts, holdings));
   const [focus, setFocus] = useState<ReviewScope | 'all' | 'review' | 'pending'>(initialScope ?? 'all');
   const [quickID, setQuickID] = useState(initialScope?.quick ? initialScope.accountIds[0] : undefined);
@@ -47,6 +55,11 @@ export function UpdateSituationModal({ userKey, initialCash, initialScope, onClo
   const removing = groups.some(group => group.positions.some(p => p.draft.action === 'remove'));
   const ready = !invalid && groups.length > 0 && (saveSnapshot ? !!observedOn : edits + confirmations > 0)
     && (!operations.length || reviewed);
+
+  const dirty = Boolean(typed || saveSnapshot || edits || confirmations || invalid);
+  useEffect(() => {
+    if (!resume && !saving) setStorageFailed(!storeDraft(userKey, dirty ? {drafts,saveSnapshot,observedOn,typed} : undefined));
+  },[userKey,resume,saving,dirty,drafts,saveSnapshot,observedOn,typed]);
 
   const update = (draft: AccountDraft, patch: Partial<AccountDraft>) => {
     setReviewed(false);
@@ -82,6 +95,36 @@ export function UpdateSituationModal({ userKey, initialCash, initialScope, onClo
     onClose();
   };
 
+  if (resume) return <Modal opened title="Unfinished review" onClose={close} withCloseButton={!saving}
+    closeOnClickOutside={!saving} closeOnEscape={!saving}>
+    <Stack gap="sm">
+      <Text size="sm">This tab has unsaved edits. Resume to check them against the latest amounts before saving.</Text>
+      {error && <Alert color="red">{error}</Alert>}
+      <Group justify="space-between">
+        <Button color="red" variant="subtle" disabled={saving} onClick={() => {
+          storeDraft(userKey); setResume(undefined); setError('');
+        }}>Discard draft</Button>
+        <Button loading={saving} onClick={async () => {
+          setSaving(true);
+          try {
+            const fresh = await latestReview(resume.drafts);
+            const recovered = recoverReview(resume.drafts,fresh,[]);
+            setDrafts(recovered.differences.length ? resume.drafts : recovered.drafts);
+            if (recovered.differences.length) setLatest(fresh);
+            setQuickID(resume.typed?.accountId);
+            setTyped(resume.typed);
+            setSaveSnapshot(resume.saveSnapshot);
+            setObservedOn(resume.observedOn);
+            setCashOnly(false); setFocus('pending'); setResume(undefined); setError('');
+          } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+          finally { setSaving(false); }
+        }}>Resume review</Button>
+      </Group>
+    </Stack>
+  </Modal>;
+
+  if (history) return <ReviewHistory back={() => setHistory(false)} done={async () => { onClose(); await reload(); }} />;
+
   if (latest) return <ReviewRecovery previous={drafts} latest={latest} onBack={() => setLatest(undefined)}
     onApply={next => {
       setDrafts(next);
@@ -105,21 +148,27 @@ export function UpdateSituationModal({ userKey, initialCash, initialScope, onClo
   if (cashOnly) return <QuickCash review={review} update={update} saving={saving} error={failure}
     onSave={handleSave} onClose={onClose} onFull={() => setCashOnly(false)} />;
 
+  const leaveQuick = () => { setQuickID(undefined); setTyped(undefined); };
   const quick = drafts.find(d => d.account.id === quickID);
-  if (quick) return <QuickEntry key={quickID} userKey={userKey} instruments={instruments} defaultTaxBps={defaultTaxBps}
+  if (quick) return <QuickEntry key={quickID} userKey={userKey} restored={typed} onTyped={setTyped} instruments={instruments} defaultTaxBps={defaultTaxBps}
     draft={quick} drafts={drafts} date={saveSnapshot && observedOn ? observedOn : localDateISO()}
-    onAccount={setQuickID} loadLedger={loadLedger} onCancel={() => setQuickID(undefined)}
-    onClose={initialScope?.quick && !edits && !confirmations ? onClose : () => setQuickID(undefined)}
+    onAccount={setQuickID} loadLedger={loadLedger} onCancel={leaveQuick}
+    onClose={initialScope?.quick && !edits && !confirmations ? onClose : leaveQuick}
     onApply={next => {
       update(quick, next);
       setFocus('pending');
-      setQuickID(undefined);
+      leaveQuick();
     }} />;
 
   return (
     <Modal opened onClose={onClose} title={<Text fw={700} size="lg">Update values</Text>}
       size="lg" closeOnClickOutside={!edits && !confirmations && !saving} closeOnEscape={!saving} withCloseButton={!saving}>
       <Stack gap="sm" inert={saving}>
+        <Group justify="space-between" gap={4}>
+          <Text size="xs" c={storageFailed ? 'orange' : 'dimmed'}>{storageFailed ? 'Draft storage unavailable' :
+            dirty ? 'Draft kept in this tab until saved or cancelled' : 'Recent updates and undo'}</Text>
+          {!dirty && <Button variant="subtle" size="compact-xs" onClick={() => setHistory(true)}>Review history</Button>}
+        </Group>
         <Stack gap={5}>
           {!amount && !!drafts.length && <Paper withBorder p="xs" radius="md">
             <Group gap="sm" wrap="nowrap">

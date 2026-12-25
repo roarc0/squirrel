@@ -4,12 +4,14 @@ import { IconArrowRight, IconFileUpload } from '@tabler/icons-react';
 import { localDateISO, money, relativeDate } from '../../../utils/format';
 import { advance } from './advance';
 import { StatementPreview } from './StatementPreview';
+import type { TypedDraft } from './reviewDraft';
 import type { AccountDraft } from './review';
 import type { Instrument } from '../../../api';
 import { useStatementImport } from './useStatementImport';
 import { previewStatement, readMoney, reconcile, type InputRow, type Resolution } from './statement';
 
 type Props = {
+  restored?:TypedDraft; onTyped:(draft?:TypedDraft) => void;
   userKey: string; instruments: Instrument[]; defaultTaxBps: number;
   draft: AccountDraft; drafts: AccountDraft[]; date: string;
   onAccount: (id: number) => void; loadLedger: (draft: AccountDraft) => void;
@@ -18,24 +20,28 @@ type Props = {
 
 const maxLength = 100000;
 
-export function QuickEntry({userKey, instruments, defaultTaxBps, draft, drafts, date, onAccount, loadLedger, onApply, onCancel, onClose}: Props) {
+export function QuickEntry({restored, onTyped, userKey, instruments, defaultTaxBps, draft, drafts, date, onAccount, loadLedger, onApply, onCancel, onClose}: Props) {
   const {account, positions} = draft;
   const {currency} = account;
   const fmt = (n: number) => money(n, currency);
   const [mode, setMode] = useState('type');
-  const [inputs, setInputs] = useState<Record<string, InputRow>>({});
+  const [inputs, setInputs] = useState<Record<string, InputRow>>(restored?.inputs ?? {});
   const [text, setText] = useState('');
   const [choices, setChoices] = useState<Record<string, Resolution>>({});
   const [fileError, setFileError] = useState('');
   const [reading, setReading] = useState(false);
-  const [expected, setExpected] = useState('');
-  const [withGain, setWithGain] = useState(false);
-  const [record, setRecord] = useState(false);
-  const [closeDate, setCloseDate] = useState(date);
+  const [expected, setExpected] = useState(restored?.expected ?? '');
+  const [withGain, setWithGain] = useState(restored?.withGain ?? false);
+  const [record, setRecord] = useState(restored?.record ?? false);
+  const [closeDate, setCloseDate] = useState(restored?.closeDate ?? date);
   const form = useRef<HTMLDivElement>(null);
   const manual = mode === 'type';
   const movements = mode === 'movements';
   const ledgerNeeded = movements || record;
+  useEffect(() => {
+    onTyped(manual && (Object.values(inputs).some(i => i.value || i.gain) || expected)
+      ? {accountId:account.id,inputs,expected,withGain,record,closeDate} : undefined);
+  },[manual,account.id,inputs,expected,withGain,record,closeDate,onTyped]);
   useEffect(() => {
     if (ledgerNeeded && !draft.ledger && !draft.loading && !draft.ledgerError) loadLedger(draft);
   }, [draft, ledgerNeeded, loadLedger]);

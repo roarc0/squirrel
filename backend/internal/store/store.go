@@ -82,6 +82,9 @@ func (s *Store) ClaimAdminData(ctx context.Context, googleID string) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE accounts SET user_id=? WHERE user_id=''`, googleID); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, `UPDATE review_history SET user_id=? WHERE user_id=''`, googleID); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE snapshots SET user_id=? WHERE user_id=''`, googleID); err != nil {
 		return err
 	}

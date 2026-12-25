@@ -80,6 +80,14 @@ With **All positions** selected, confirm the cash flows to see **Contributors** 
 
 Compare a EUR period to a justETF total-return series using the same opening amount and dated cash flows. A missing price on a required date or an uncovered withdrawal prevents comparison. Historical activity stays attached to the account when positions are removed. Archive an account with activity to preserve its currency and history.
 
+## Review drafts and undo
+
+Reopen **Update values** after a refresh and choose **Resume review**. Squirrel checks your draft against current balances, positions and activity. Review any conflicts before saving. Typed quick entries and staged edits live in this browser tab for the current user. Saving, cancelling or signing out clears the draft. For privacy, pasted tables and uploaded files only enter the draft as structured changes after **Review**. Browser storage must be available.
+
+Choose **Update values → Review history** with no edits pending. Preview the latest review, check the amounts and any snapshot changes, then choose **Undo this review**. You can work back through the last 20 saved reviews, most recent first. Each undo rechecks active accounts, holdings, activity and the affected snapshot. A mismatch blocks the whole operation. Direct edits outside the review service have no undo entry.
+
+The local database retains the changes needed for reversal, including removed positions and previous snapshot details. A full SQLite backup includes the journal. User JSON exports omit it and restoring one clears that user's undo history.
+
 ## Quick entry
 
 In **Accounts**, expand a row to see interest tiers, linked rate dates, taxes and fees. The effective net rate divides projected annual net interest by current cash. It stays blank when cash is zero. For a single balance, select the pencil beside cash, enter the new amount and press Enter to save or Escape to cancel.
@@ -176,7 +184,7 @@ Google login and startup leave the local profile alone. To transfer local record
 
 ## Recovery
 
-Stop writers before rollout. Use a new destination in a private directory outside the repository. The command below uses SQLite online backup, including committed WAL data, and reopens the copy to compare all application records. Omit `--copy` for read-only inspection. It accepts both known layouts at v15, v16, v17 and v18 and rejects unrecognized schema drift, broken references and invalid PACs.
+Stop writers before rollout. Use a new destination in a private directory outside the repository. The command below uses SQLite online backup, including committed WAL data, and reopens the copy to compare all application records. Omit `--copy` for read-only inspection. It accepts both known layouts at v15, v16, v17, v18 and v19 and rejects unrecognized schema drift, broken references and invalid PACs.
 
 ```sh
 python3 scripts/recovery.py /absolute/path/to/source.db --copy /private/path/to/new-copy.db
