@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { LoadingStatus } from '../../components/LoadingStatus';
 import { LoadError } from '../../components/LoadError';
 import { errorMessage } from '../../utils/errorMessage';
-import { Group, Loader, NativeSelect, Stack, Text } from '@mantine/core';
+import { Group, NativeSelect, Stack, Text } from '@mantine/core';
 import { holdingClient, type Account } from '../../api';
 import type { ListInvestmentRecordsResponse } from '../../pb/v1/holding_pb.js';
 
@@ -39,6 +40,6 @@ function Records({ account, children, resetOnRefresh }: Pick<Props, 'children' |
     return () => controller.abort();
   }, [account.id, account.currency, revision]);
   if (error) return <LoadError title="Could not load investment records" message={error} retry={refresh} />;
-  if (!records) return <Loader size="sm" />;
+  if (!records) return <LoadingStatus>Loading investment records…</LoadingStatus>;
   return children(account, records, refresh);
 }

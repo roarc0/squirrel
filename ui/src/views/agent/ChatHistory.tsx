@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { ActionIcon, Badge, Button, Card, Divider, Drawer, Group, Loader, ScrollArea, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Badge, Button, Card, Divider, Drawer, Group, ScrollArea, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { IconCheck, IconClock, IconHistory, IconMessage, IconPencil, IconPlus, IconTrash, IconX } from '@tabler/icons-react';
 import { useConfirmDelete } from '../../components/ConfirmDeleteModal';
 import { TableAction } from '../../components/DataTable';
+import { LoadingStatus } from '../../components/LoadingStatus';
 import { LoadError } from '../../components/LoadError';
 import { useRead } from '../../hooks/useRead';
 import { errorMessage } from '../../utils/errorMessage';
@@ -59,7 +60,7 @@ export function ChatHistory({ activeId, busy, onClose, onSelect, onRename }: {
         <Divider />
         <ScrollArea.Autosize mah={640} offsetScrollbars>
           {error ? <LoadError title="Could not load chat history" message={error} retry={retry} />
-            : !sessions ? <Loader size="sm" />
+            : !sessions ? <LoadingStatus>Loading chat history…</LoadingStatus>
             : !sessions.length ? (
               <Stack align="center" py="xl" gap="xs">
                 <IconMessage size={32} color="var(--mantine-color-dimmed)" />

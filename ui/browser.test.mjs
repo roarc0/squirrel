@@ -2777,11 +2777,20 @@ test('Agent requests chat history on demand and keeps failed deletions recoverab
   await page.goto(origin+'/agent?session='+chat.id);
   await page.getByText('Sample question', {exact:true}).waitFor();
   assert.equal(lists, 0);
-  await page.route('**/v1.SystemService/ListChatSessions', route =>
-    route.fulfill({status:503,json:{code:'unavailable',message:'History offline'}}), {times:1});
-  await page.getByRole('button',{name:'History',exact:true}).click();
+  const pending = Promise.withResolvers();
+  await page.route('**/v1.SystemService/ListChatSessions', async route => {
+    await pending.promise;
+    await route.fulfill({status:503,json:{code:'unavailable',message:'History offline'}});
+  }, {times:1});
   const history = page.getByRole('dialog',{name:/Chat history/});
+  const loading = history.getByRole('status',{name:'Loading chat history…'});
+  try {
+    await page.getByRole('button',{name:'History',exact:true}).click();
+    await loading.waitFor();
+    assert.equal(await history.getByText('No saved conversations yet').count(),0);
+  } finally { pending.resolve(); }
   await history.getByText('History offline').waitFor();
+  assert.equal(await loading.count(),0);
   await history.getByRole('button',{name:'Retry'}).click();
   await history.getByRole('button',{name:'Open chat Review'}).waitFor();
   await history.getByRole('button',{name:'Delete chat'}).click();

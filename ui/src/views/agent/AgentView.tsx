@@ -1,3 +1,4 @@
+import { LoadingStatus } from '../../components/LoadingStatus';
 import { useState, useEffect, useRef } from 'react';
 import {
   IconSquareFilled,
@@ -426,7 +427,7 @@ export function AgentView({
         }
       />
 
-      {opening === 'loading' && <Text role="status">Opening conversation…</Text>}
+      {opening === 'loading' && <LoadingStatus>Opening conversation…</LoadingStatus>}
       {opening === 'failed' && (
         <Button variant="light" onClick={() => void loadSession(activeSessionId, false)}>Retry opening chat</Button>
       )}

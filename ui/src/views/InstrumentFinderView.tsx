@@ -7,7 +7,6 @@ import {
   Checkbox,
   Collapse,
   Group,
-  Loader,
   Pagination,
   Paper,
   Select,
@@ -35,6 +34,7 @@ import { SectionHeader } from '../components/SectionHeader';
 import { loadSavedFilters, saveFilters, type InstrumentFilters } from '../utils/rankFilters';
 
 import { useInstrumentAlternatives } from './finder/useInstrumentAlternatives';
+import { LoadingStatus } from '../components/LoadingStatus';
 import { LoadError } from '../components/LoadError';
 import { CatalogSync } from './finder/CatalogSync';
 import { CatalogImport } from './finder/CatalogImport';
@@ -214,7 +214,7 @@ export function InstrumentFinderView({
           mb="sm"
         >
           {!similarTo ? `Similarity instrument ${similarity} is not in the local catalog`
-            : loadingAlternatives ? 'Loading comparable instruments…'
+            : loadingAlternatives ? <LoadingStatus>Loading comparable instruments…</LoadingStatus>
             : comparisonError ? 'Remove this filter to return to the full catalog.'
             : `${alternatives.length} comparable instruments · remove this filter to return to the full catalog.`}
         </Alert>
@@ -268,12 +268,8 @@ export function InstrumentFinderView({
             </Group>
           )}
         />
-      ) : similarity && !similarTo ? null : comparisonError ? (
+      ) : similarity && (!similarTo || loadingAlternatives) ? null : comparisonError ? (
         <LoadError title="Could not load comparable instruments" message={comparisonError} retry={retry} />
-      ) : loadingAlternatives ? (
-        <Group justify="center" p="xl">
-          <Loader />
-        </Group>
       ) : rows.length === 0 ? (
         <Empty
           title={similarity ? 'No comparable instruments' : 'No instrument data'}

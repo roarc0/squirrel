@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react';
-import { Alert, Anchor, Box, Button, Card, Checkbox, Group, Loader, NativeSelect, Progress, Slider, Stack, Text, UnstyledButton } from '@mantine/core';
+import { Alert, Anchor, Box, Button, Card, Checkbox, Group, NativeSelect, Progress, Slider, Stack, Text, UnstyledButton } from '@mantine/core';
 import { summaryClient, type Account, type Holding } from '../../../api';
 import { IconChevronRight } from '@tabler/icons-react';
 import type { ExposureContribution } from '../../../pb/v1/summary_pb.js';
 import { holdingClass } from '../filters';
 import { Contributions } from './Contributions';
+import { LoadingStatus } from '../../../components/LoadingStatus';
 import { LoadError } from '../../../components/LoadError';
 import { useRead } from '../../../hooks/useRead';
 import { getHideBalancesState, money, signedMoney } from '../../../utils/format';
@@ -91,7 +92,7 @@ export function GeoExposure({ accounts, holdings, currency, projected, revision,
       {includeCash && ' plus positive cash balances'} · Includes index estimates
     </Text>
     {error ? <LoadError title="Could not load exposure" message={error} retry={retry} />
-      : !data ? <Group role="status" gap="xs" my="md"><Loader size="xs" /><Text size="sm">Loading exposure…</Text></Group>
+      : !data ? <LoadingStatus>Loading exposure…</LoadingStatus>
       : <>
         {data.diagnostics.filter(d => d.severity !== 'info').map(d =>
           <Alert key={d.id} title={d.title} color="orange" p="xs">{d.message}</Alert>)}

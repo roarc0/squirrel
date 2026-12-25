@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Anchor, Badge, Button, Card, Group, Loader, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
+import { Alert, Anchor, Badge, Button, Card, Group, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
 import { IconActivity, IconArrowDownRight, IconArrowUpRight, IconExternalLink, IconRefresh } from '@tabler/icons-react';
 import { notifications } from '@mantine/notifications';
 
@@ -7,6 +7,7 @@ import { refreshReferenceRates, type ReferenceRate } from '../../api';
 import { getMarketContext, type MarketContext, type MarketMetric, type MarketObservation } from './api';
 import { SectionHeader } from '../../components/SectionHeader';
 import { errorMessage } from '../../utils/errorMessage';
+import { LoadingStatus } from '../../components/LoadingStatus';
 import { LoadError } from '../../components/LoadError';
 import { ViewShell } from '../../components/ViewShell';
 
@@ -85,7 +86,7 @@ export function MarketContextView({ rates, reload }: { rates: ReferenceRate[]; r
       />
       {error && !market && <LoadError title="Could not load market context" message={error} retry={() => void load()} />}
       {market && market.warnings.length > 0 && <Alert color="yellow" title="Some sources were unavailable">{market.warnings.join(' · ')}</Alert>}
-      {loading && <Paper withBorder radius="lg" p="xl"><Group justify="center" role="status"><Loader size="sm" /><Text c="dimmed">Collecting market context…</Text></Group></Paper>}
+      {loading && <Paper withBorder radius="lg" p="xl"><LoadingStatus>Collecting market context…</LoadingStatus></Paper>}
       {(market || rates.length > 0) && (
         <Stack gap="xl">
           {market && <SimpleGrid cols={{ base: 1, lg: 2 }}>

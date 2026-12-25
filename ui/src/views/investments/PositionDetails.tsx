@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Anchor, Box, Button, Group, SegmentedControl, Stack, Text } from '@mantine/core';
 import { summaryClient, type Account, type Instrument, type Snapshot } from '../../api';
+import { LoadingStatus } from '../../components/LoadingStatus';
 import { LoadError } from '../../components/LoadError';
 import { useRead } from '../../hooks/useRead';
 import { coverageReason, reportDate, unidentifiedBps, weights, type Dimension } from './analysis/analysis';
@@ -68,7 +69,7 @@ function FundExposure({ instrument, currency, valueMinor }: { instrument: Instru
   const [dimension, setDimension] = useState<Dimension>('holdings');
   const { data, error, retry } = useRead(readCompositions);
   if (error) return <LoadError warning title="Could not load fund weights" message={error} retry={retry} />;
-  if (!data) return <Text size="xs" c="dimmed">Loading fund weights…</Text>;
+  if (!data) return <LoadingStatus>Loading fund weights…</LoadingStatus>;
   const profile = data.funds.find(f => Number(f.instrumentId) === instrument.id);
   const date = reportDate(profile, dimension);
   const table = weights(profile, dimension);

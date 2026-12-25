@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { LoadingStatus } from '../../../components/LoadingStatus';
 import { LoadError } from '../../../components/LoadError';
 import { Anchor, Box, Button, Card, Group, NativeSelect, Progress, SegmentedControl, SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { IconChevronDown, IconChevronRight, IconRefresh } from '@tabler/icons-react';
@@ -193,7 +194,7 @@ export default function PortfolioAnalysis({ accounts, holdings, allAccounts, all
                 }))]} />
               <Text size="xs" c="dimmed" mt={4}>{highlighted ? 'Highlighting one position. Select All positions to reset.' : 'Each row names its largest source. Select a position or segment to follow it across rows.'}</Text>
             </>}
-            {!profiles && !error ? <Text mt="md" size="sm">Loading breakdowns…</Text> : <>
+            {!profiles && !error ? <LoadingStatus>Loading breakdowns…</LoadingStatus> : <>
               {error && <Text size="xs" c="orange">Fund weights unavailable. Only direct holdings can be identified.</Text>}
               {profiles && split && <Box mt="sm">
                 <Group justify="space-between" gap={4}>

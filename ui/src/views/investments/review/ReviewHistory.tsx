@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Button, Group, Modal, Paper, Stack, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { snapshotClient } from '../../../api';
+import { LoadingStatus } from '../../../components/LoadingStatus';
 import { LoadError } from '../../../components/LoadError';
 import { useRead } from '../../../hooks/useRead';
 import { errorMessage } from '../../../utils/errorMessage';
@@ -33,7 +34,7 @@ export function ReviewHistory({back, done}: {back:()=>void; done:()=>Promise<voi
       <Text size="sm">Last 20 saved reviews. Only the latest outstanding review can be undone, and only while its saved state still matches.</Text>
       {error && <Alert color="red">{error}</Alert>}
       {loadError && <LoadError title="Could not load review history" message={loadError} retry={retry} />}
-      {!history && !loadError && <Text>Loading history…</Text>}
+      {!history && !loadError && <LoadingStatus>Loading history…</LoadingStatus>}
       {history?.length === 0 && <Text>No saved reviews yet.</Text>}
       {history?.map(r => {
         const open = selected === r.id;

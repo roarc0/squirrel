@@ -7,13 +7,13 @@ import {
   Collapse,
   Divider,
   Group,
-  Loader,
   Skeleton,
   Stack,
   Table,
   Text,
 } from '@mantine/core';
 import { useInstrumentAlternatives } from './useInstrumentAlternatives';
+import { LoadingStatus } from '../../components/LoadingStatus';
 import { LoadError } from '../../components/LoadError';
 import { IconArrowRight, IconArrowsExchange, IconChevronDown, IconChevronUp } from '@tabler/icons-react';
 import { type Instrument, type InstrumentAlternative } from '../../api';
@@ -119,7 +119,7 @@ export function InstrumentAlternatives({ instrument, instruments, score, onOpenD
             <IconArrowsExchange size={18} color="var(--mantine-color-teal-6)" />
             <Text fw={700} size="sm">Similar ETFs with a Better Score</Text>
             {loadingAlts ? (
-              <Loader size="xs" />
+              <LoadingStatus>Loading alternatives…</LoadingStatus>
             ) : comparisonError ? (
               <Badge color="orange" variant="light" size="sm">Incomplete</Badge>
             ) : (
