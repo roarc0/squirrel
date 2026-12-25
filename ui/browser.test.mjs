@@ -839,8 +839,14 @@ test('ETF Explorer shares Finder actions and keeps the category through detail n
     indexName: ['World Index', 'Global Index', 'Aggregate Index'][i], terBps: '15', trackingErrorBps: '0',
   }));
   await page.route('**/v1.InstrumentService/ListInstruments', route => route.fulfill({json: {instruments}}));
-  await page.route('**/v1.InstrumentService/StarInstrument', route => {
-    assert.deepEqual(route.request().postDataJSON(), {isin: first, starred: true});
+  let releaseStar;
+  const waitStar = new Promise(resolve => { releaseStar = resolve; });
+  const updates = [];
+  await page.route('**/v1.InstrumentService/StarInstrument', async route => {
+    const {isin, starred} = route.request().postDataJSON();
+    updates.push([isin,!!starred]);
+    if (updates.length === 1) await waitStar;
+    if (updates.length === 2) return route.fulfill({status:503,json:{code:'unavailable',message:'Star failed'}});
     return route.fulfill({json: {}});
   });
   await page.route('**/v1.InstrumentService/GetInstrument*', route => route.fulfill({json: {}}));
@@ -851,7 +857,22 @@ test('ETF Explorer shares Finder actions and keeps the category through detail n
   await page.getByText('Tracking difference — · Error 0.00%').first().waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   await page.getByRole('button', {name: 'Star ' + first, exact: true}).click();
-  await page.getByRole('button', {name: 'Unstar ' + first}).waitFor();
+  const unstar = page.getByRole('button', {name: 'Unstar ' + first});
+  await unstar.waitFor();
+  assert.ok(await unstar.isDisabled(),'prevent overlapping writes to one favorite');
+  releaseStar();
+  await page.getByRole('button',{name:'Details for Atlas World'}).click();
+  const removeStar = page.getByRole('button',{name:'Remove from starred'});
+  let catalogReads = 0;
+  page.on('request', r=>{ if (r.url().endsWith('/ListInstruments')) catalogReads++; });
+  await removeStar.click();
+  await page.getByText('Star failed',{exact:true}).waitFor();
+  await removeStar.click();
+  await page.getByRole('button',{name:'Star this instrument'}).waitFor();
+  await page.getByRole('button',{name:'Back to finder'}).click();
+  await page.getByRole('button',{name:'Star '+first,exact:true}).waitFor();
+  assert.deepEqual(updates,[[first,true],[first,false],[first,false]]);
+  assert.equal(catalogReads,0);
   for (const isin of [first, second]) await page.getByRole('checkbox', {name: 'Select ' + isin + ' for comparison'}).check();
   await page.getByRole('button', {name: 'Compare 2 Selected Side-by-Side'}).click();
   await page.getByRole('dialog').getByText('Atlas Global').waitFor();

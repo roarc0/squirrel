@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { notifications } from '@mantine/notifications';
 import {
   Alert,
@@ -17,7 +17,6 @@ import {
 import { IconCompass, IconSearch, IconStar, IconStarFilled } from '@tabler/icons-react';
 import {
   lookupInstrument,
-  starInstrument,
   deleteInstrument,
   type Instrument,
 } from '../api';
@@ -27,7 +26,7 @@ import { Empty } from '../components/Empty';
 import { DataTable, TableAction } from '../components/DataTable';
 import { pageBounds } from '../utils/visual';
 import { useConfirmDelete } from '../components/ConfirmDeleteModal';
-import { useProfile, setInstrumentStarredInProfile } from '../hooks/useProfile';
+import { useProfile, savingInstrumentStar, toggleInstrumentStar } from '../hooks/useProfile';
 import { SubnavTabs } from '../components/SubnavTabs';
 import { ETFExplorer } from './explorer/ETFExplorer';
 import { useQueryParam, useQueryParamInt } from '../hooks/useQueryParam';
@@ -63,7 +62,8 @@ export function InstrumentFinderView({
   const [lookingUp, setLookingUp] = useState(false);
   const [visibleColumns, setVisibleColumns] = useState<InstrumentColumn[]>(savedInstrumentColumns);
   const [filters, setFilters] = useState<InstrumentFilters>(loadSavedFilters);
-  const [starVersion, setStarVersion] = useState(0);
+  const [profile, setProfileField] = useProfile();
+  const stars = useMemo(() => new Set(profile.starred_instruments), [profile.starred_instruments]);
 
   const [finder, setFinder] = useQueryParam('finder', 'all');
   const [rawSimilarity, setSimilarity] = useQueryParam('similarity');
@@ -106,31 +106,6 @@ export function InstrumentFinderView({
 
   const showAlternatives = (instrument: Instrument) => setSimilarityFilter(instrument.isin);
 
-  const star = async (instrument: Instrument) => {
-    const nextStarred = !instrument.starred;
-    const found = instruments.find((i) => i.id === instrument.id);
-    if (found) {
-      found.starred = nextStarred;
-    }
-    setStarVersion((v) => v + 1);
-    setInstrumentStarredInProfile(instrument.isin, nextStarred);
-
-    try {
-      await starInstrument(instrument.isin, nextStarred);
-    } catch (cause) {
-      if (found) {
-        found.starred = !nextStarred;
-      }
-      setStarVersion((v) => v + 1);
-      setInstrumentStarredInProfile(instrument.isin, !nextStarred);
-      notifications.show({
-        color: 'red',
-        title: 'Failed to update star',
-        message: cause instanceof Error ? cause.message : String(cause),
-      });
-    }
-  };
-
   const remove = (instrument: Instrument) => {
     confirmDelete(
       'instrument',
@@ -162,7 +137,7 @@ export function InstrumentFinderView({
     filters,
     localSortKey,
     localSortDir,
-    starVersion,
+    stars,
   );
   const bounds = pageBounds(sortedRows.length, page, pageSize);
   const visibleRows = sortedRows.slice(bounds.start, bounds.end);
@@ -190,18 +165,21 @@ export function InstrumentFinderView({
       }}
     />
   );
-  const starButton = (instrument: Instrument) => (
-    <TableAction
-      label={`${instrument.starred ? 'Unstar' : 'Star'} ${instrument.isin}`}
-      color="yellow"
-      variant={instrument.starred ? 'light' : 'subtle'}
-      onClick={() => void star(instrument)}
-    >
-      {instrument.starred ? <IconStarFilled size={14} /> : <IconStar size={14} />}
-    </TableAction>
-  );
+  const starButton = ({ isin }: Instrument) => {
+    const starred = stars.has(isin);
+    return (
+      <TableAction
+        label={`${starred ? 'Unstar' : 'Star'} ${isin}`}
+        color="yellow"
+        variant={starred ? 'light' : 'subtle'}
+        disabled={savingInstrumentStar(isin)}
+        onClick={() => void toggleInstrumentStar(isin)}
+      >
+        {starred ? <IconStarFilled size={14} /> : <IconStar size={14} />}
+      </TableAction>
+    );
+  };
 
-  const [, setProfileField] = useProfile();
   const [catalogToolsOpen, setCatalogToolsOpen] = useState(false);
 
   return (

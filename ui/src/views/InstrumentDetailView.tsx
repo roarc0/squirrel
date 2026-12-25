@@ -36,8 +36,8 @@ import {
   IconStarFilled,
   IconX,
 } from '@tabler/icons-react';
-import { lookupInstrument, starInstrument, instrumentClient, type Instrument, type InstrumentAlternative } from '../api';
-import { setInstrumentStarredInProfile } from '../hooks/useProfile';
+import { lookupInstrument, instrumentClient, type Instrument, type InstrumentAlternative } from '../api';
+import { useProfile, savingInstrumentStar, toggleInstrumentStar } from '../hooks/useProfile';
 import { Chip, ISINBadge, ReplicationChip, TickerBadge } from '../components/Chip';
 import { InstrumentRiskMetrics } from '../components/InstrumentRiskMetrics';
 import { instrumentLabels, label, relativeDate } from '../utils/format';
@@ -258,29 +258,8 @@ export function InstrumentDetailView({
     }
   };
 
-  const [starred, setStarred] = useState(() => Boolean(instrument?.starred));
-  useEffect(() => {
-    setStarred(Boolean(instrument?.starred));
-  }, [instrument?.starred]);
-
-  const toggleStar = async () => {
-    if (!instrument) return;
-    const next = !starred;
-    setStarred(next);
-    setInstrumentStarredInProfile(instrument.isin, next);
-    try {
-      await starInstrument(instrument.isin, next);
-      if (reload) void reload({ refreshInstruments: true });
-    } catch (cause) {
-      setStarred(!next);
-      setInstrumentStarredInProfile(instrument.isin, !next);
-      notifications.show({
-        color: 'red',
-        title: 'Failed to update star',
-        message: cause instanceof Error ? cause.message : String(cause),
-      });
-    }
-  };
+  const [profile] = useProfile();
+  const starred = profile.starred_instruments.includes(isin);
 
   const betterAlternatives = useMemo(() => {
     if (!instrument) return [];
@@ -441,7 +420,8 @@ export function InstrumentDetailView({
               variant={starred ? 'light' : 'default'}
               color={starred ? 'yellow' : undefined}
               size="md"
-              onClick={() => void toggleStar()}
+              disabled={savingInstrumentStar(isin)}
+              onClick={() => void toggleInstrumentStar(isin)}
               aria-label={starred ? 'Remove from starred' : 'Star this instrument'}
             >
               {starred ? <IconStarFilled size={16} /> : <IconStar size={16} />}

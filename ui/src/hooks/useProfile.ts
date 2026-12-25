@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { notifications } from '@mantine/notifications';
-import { profileClient } from '../api';
+import { errorMessage } from '../utils/errorMessage';
+import { profileClient, starInstrument } from '../api';
 import { setHideBalancesState } from '../utils/format';
 import { getActiveUserKey } from '../auth';
 import { resolveUserTheme, saveUserThemeLocally } from '../utils/userTheme';
@@ -48,6 +49,7 @@ export type ProfileSyncStatus = 'idle' | 'saving' | 'saved' | 'error';
 let _profile: UserProfile = { ...DEFAULTS };
 let _loaded = false;
 let generation = 0;
+const pendingStars = new Set<string>();
 let pending: Partial<UserProfile> = {};
 let saving: Promise<void> | undefined;
 let _syncStatus: ProfileSyncStatus = 'idle';
@@ -160,6 +162,7 @@ export async function flushProfile(): Promise<boolean> {
 
 export function resetProfile(): void {
   generation++;
+  pendingStars.clear();
   pending = {};
   saving = undefined;
   clearTimeout(_saveTimer);
@@ -218,15 +221,36 @@ export function useProfileSyncStatus(): { status: ProfileSyncStatus; error: stri
   };
 }
 
-export function isInstrumentStarred(isin: string): boolean {
-  return _profile.starred_instruments.includes(isin.toUpperCase());
+export function savingInstrumentStar(isin: string) {
+  return pendingStars.has(isin.toUpperCase());
+}
+
+export async function toggleInstrumentStar(isin: string) {
+  const key = isin.toUpperCase();
+  if (!_loaded || pendingStars.has(key)) return;
+  const session = generation;
+  const starred = !_profile.starred_instruments.includes(key);
+  pendingStars.add(key);
+  setInstrumentStarredInProfile(key, starred);
+  try {
+    await starInstrument(key, starred);
+  } catch (cause) {
+    if (session !== generation) return;
+    setInstrumentStarredInProfile(key, !starred);
+    notifications.show({ color: 'red', title: 'Failed to update star', message: errorMessage(cause) });
+  } finally {
+    if (session === generation) {
+      pendingStars.delete(key);
+      notify();
+    }
+  }
 }
 
 export function isBtpStarred(isin: string): boolean {
   return _profile.starred_btps.includes(isin.toUpperCase());
 }
 
-export function setInstrumentStarredInProfile(isin: string, starred: boolean): void {
+function setInstrumentStarredInProfile(isin: string, starred: boolean): void {
   const norm = isin.toUpperCase();
   const next = starred
     ? Array.from(new Set([..._profile.starred_instruments, norm]))

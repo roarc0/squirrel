@@ -17,8 +17,6 @@ export type CatalogRow = {
 const getRowSortValue = (row: CatalogRow, key: string) => {
   const inst = row.instrument;
   switch (key) {
-    case 'starred':
-      return inst.starred ? 1 : 0;
     case 'score':
       return row.score ?? -999999;
     case 'similarity':
@@ -70,7 +68,7 @@ export function useCatalogRows(
   filters: InstrumentFilters,
   localSortKey: string,
   localSortDir: SortDirection,
-  starVersion: number,
+  stars: ReadonlySet<string>,
 ) {
   const rows: CatalogRow[] = useMemo(() => {
     if (similarity) {
@@ -84,7 +82,7 @@ export function useCatalogRows(
       instrument,
       score: computeInstrumentScore(instrument),
     }));
-  }, [instruments, similarity, alternatives, starVersion]);
+  }, [instruments, similarity, alternatives]);
 
   const matchingRows = useMemo(() => {
     if (similarity) return rows;
@@ -93,7 +91,10 @@ export function useCatalogRows(
 
   const sortedRows = useMemo(() => {
     const list = [...matchingRows];
-    if (localSortKey) {
+    if (!localSortKey || localSortKey === 'starred') {
+      const direction = localSortKey && localSortDir === 'asc' ? 1 : -1;
+      list.sort((a, b) => direction * (Number(stars.has(a.instrument.isin)) - Number(stars.has(b.instrument.isin))));
+    } else {
       list.sort((a, b) => {
         const valA = getRowSortValue(a, localSortKey);
         const valB = getRowSortValue(b, localSortKey);
@@ -105,12 +106,9 @@ export function useCatalogRows(
         }
         return localSortDir === 'desc' ? -comp : comp;
       });
-    } else {
-      // Starred instruments automatically ordered at top when no column sort is selected
-      list.sort((a, b) => (b.instrument.starred ? 1 : 0) - (a.instrument.starred ? 1 : 0));
     }
     return list;
-  }, [matchingRows, localSortKey, localSortDir]);
+  }, [matchingRows, localSortKey, localSortDir, stars]);
 
   const avgTer = useMemo(() => {
     const withTer = matchingRows.filter((r) => r.instrument.ter_bps > 0);
