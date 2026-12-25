@@ -2633,3 +2633,30 @@ test('portfolio editors validate before writing, keep failed drafts and clear ca
   }
   assert.deepEqual(errors,[]);
 });
+
+test('market retries keep saved rates, source warnings and manual refresh separate', async t => {
+  const { page, open, errors } = await portfolioOnPhone(t);
+  const requests = [];
+  const observedOn = '2025-02-01';
+  await page.route('**/v1.RateService/ListReferenceRates',r=>r.fulfill({json:{rates:[
+    {code:'DFR',label:'Saved rate',observedOn,rateBps:250},
+  ]}}));
+  await page.route('**/v1.RateService/GetMarketContext',r=>{
+    requests.push(!!r.request().postDataJSON().forceRefresh);
+    return requests.length === 2 ? r.fulfill({json:{
+      warnings:['Partial series'],metrics:[{code:'EQUITY_SP500',category:'equity_market',label:'Saved index',value:5100,observedOn}],
+    }}) : r.fulfill({status:503,json:{code:'unavailable',message:'Market offline'}});
+  });
+  await open('/market','Market Context');
+  const failure = page.getByRole('alert').filter({hasText:'Market offline'});
+  await failure.getByRole('button',{name:'Retry'}).waitFor();
+  await page.getByText('Saved rate',{exact:true}).waitFor();
+  await failure.getByRole('button',{name:'Retry'}).click();
+  await page.getByText('Saved index',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Refresh all'}).click();
+  await failure.waitFor();
+  assert.ok(await page.getByText('Saved index',{exact:true}).isVisible());
+  assert.ok(await page.getByText('Partial series',{exact:true}).isVisible());
+  assert.deepEqual(requests,[false,false,true]);
+  assert.deepEqual(errors,[]);
+});

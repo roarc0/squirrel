@@ -4,8 +4,10 @@ import { IconActivity, IconArrowDownRight, IconArrowUpRight, IconExternalLink, I
 import { notifications } from '@mantine/notifications';
 
 import { refreshReferenceRates, type ReferenceRate } from '../../api';
-import { getMarketContext, type MarketMetric, type MarketObservation } from './api';
+import { getMarketContext, type MarketContext, type MarketMetric, type MarketObservation } from './api';
 import { SectionHeader } from '../../components/SectionHeader';
+import { errorMessage } from '../../utils/errorMessage';
+import { LoadError } from '../../components/LoadError';
 import { ViewShell } from '../../components/ViewShell';
 
 import { MarketChart } from './MarketChart';
@@ -31,31 +33,27 @@ const sections = [
 ];
 
 export function MarketContextView({ rates, reload }: { rates: ReferenceRate[]; reload: () => Promise<void> }) {
-  const [metrics, setMetrics] = useState<MarketMetric[]>([]);
-  const [observations, setObservations] = useState<MarketObservation[]>([]);
-  const [warnings, setWarnings] = useState<string[]>([]);
+  const [market, setMarket] = useState<MarketContext>();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
   const load = useCallback(async (refreshPolicyRates = false) => {
     if (refreshPolicyRates) setRefreshing(true);
+    else setLoading(true);
     setError('');
-    setWarnings([]);
+    let failure = 'Could not refresh market data';
     try {
-      const market = await getMarketContext('max', refreshPolicyRates);
-      setMetrics(market.metrics);
-      setObservations(market.observations);
-      setWarnings(market.warnings);
+      const next = await getMarketContext('max', refreshPolicyRates);
+      setMarket(next);
       if (refreshPolicyRates) {
+        failure = 'Could not refresh reference rates';
         await refreshReferenceRates();
         await reload();
-        notifications.show({ color: 'teal', message: 'Market context updated' });
+        if (!next.warnings.length) notifications.show({ color: 'teal', message: 'Market context updated' });
       }
-      return true;
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-      return false;
+      setError(refreshPolicyRates ? failure + '. ' + errorMessage(cause) : errorMessage(cause));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -74,29 +72,29 @@ export function MarketContextView({ rates, reload }: { rates: ReferenceRate[]; r
       observed_on: rate.observed_on,
       source_url: policySource,
     })),
-    ...metrics,
-  ], [metrics, rates]);
+    ...(market?.metrics ?? []),
+  ], [market, rates]);
 
   return (
-    <ViewShell error={error} onCloseError={() => setError('')}>
+    <ViewShell error={market && error} onCloseError={() => setError('')}>
       <SectionHeader
         title="Market Context"
         subtitle="Official public benchmarks that put cash, yield curves, real rates, equities, and diversifiers in context."
         badge={<Badge color="blue" variant="light" leftSection={<IconActivity size={12} />}>ECB & FRED Data</Badge>}
-        actions={<Button leftSection={<IconRefresh size={16} />} loading={refreshing} onClick={() => void load(true)}>Refresh all</Button>}
+        actions={<Button leftSection={<IconRefresh size={16} />} loading={refreshing} disabled={loading} onClick={() => void load(true)}>Refresh all</Button>}
       />
-      {warnings.length > 0 && <Alert color="yellow" title="Some sources were unavailable">{warnings.join(' · ')}</Alert>}
-      {loading ? (
-        <Paper withBorder radius="lg" p="xl"><Group justify="center"><Loader size="sm" /><Text c="dimmed">Collecting market context…</Text></Group></Paper>
-      ) : (
+      {error && !market && <LoadError title="Could not load market context" message={error} retry={() => void load()} />}
+      {market && market.warnings.length > 0 && <Alert color="yellow" title="Some sources were unavailable">{market.warnings.join(' · ')}</Alert>}
+      {loading && <Paper withBorder radius="lg" p="xl"><Group justify="center" role="status"><Loader size="sm" /><Text c="dimmed">Collecting market context…</Text></Group></Paper>}
+      {(market || rates.length > 0) && (
         <Stack gap="xl">
-          <SimpleGrid cols={{ base: 1, lg: 2 }}>
+          {market && <SimpleGrid cols={{ base: 1, lg: 2 }}>
             <RiskSentimentDashboard metrics={allMetrics} />
             <RecessionGaugeCard metrics={allMetrics} />
-          </SimpleGrid>
+          </SimpleGrid>}
 
           {sections.map(section => (
-            <MetricSection key={section.category} {...section} metrics={allMetrics.filter(metric => metric.category === section.category)} observations={observations} />
+            <MetricSection key={section.category} {...section} metrics={allMetrics.filter(metric => metric.category === section.category)} observations={market?.observations ?? []} />
           ))}
         </Stack>
       )}
