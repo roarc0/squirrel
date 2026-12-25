@@ -1,199 +1,30 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActionIcon,
   Alert,
   Badge,
-  Box,
   Button,
   Card,
-  Collapse,
   Divider,
   Group,
-  Loader,
   Paper,
   SimpleGrid,
   Skeleton,
   Stack,
-  Table,
   Text,
-  TextInput,
   Tooltip,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { useInstrumentAlternatives } from './finder/useInstrumentAlternatives';
 import { LoadError } from '../components/LoadError';
 import { errorMessage } from '../utils/errorMessage';
-import { LineChart } from '../components/LineChart';
-import {
-  IconArrowLeft,
-  IconArrowRight,
-  IconArrowsExchange,
-  IconChevronDown,
-  IconChevronUp,
-  IconExternalLink,
-  IconRefresh,
-  IconStar,
-  IconStarFilled,
-  IconX,
-} from '@tabler/icons-react';
-import { lookupInstrument, instrumentClient, type Instrument, type InstrumentAlternative } from '../api';
+import { IconArrowLeft, IconExternalLink, IconRefresh, IconStar, IconStarFilled } from '@tabler/icons-react';
+import { lookupInstrument, instrumentClient, type Instrument } from '../api';
 import { useProfile, savingInstrumentStar, toggleInstrumentStar } from '../hooks/useProfile';
 import { Chip, ISINBadge, ReplicationChip, TickerBadge } from '../components/Chip';
-import { InstrumentRiskMetrics } from '../components/InstrumentRiskMetrics';
-import { instrumentLabels, label, relativeDate } from '../utils/format';
+import { instrumentLabels, label, relativeDate, percent, fundSize } from '../utils/format';
 import { computeInstrumentScore, isESG, resolveInstrumentProvider } from '../utils/rankFilters';
-
-type PerfPoint = { date: string; change_bps: number };
-type PeriodKey = '1m' | '3m' | '6m' | 'ytd' | '1y' | '3y' | '5y' | 'max';
-
-const PERIODS: { key: PeriodKey; label: string }[] = [
-  { key: '1m', label: '1M' }, { key: '3m', label: '3M' }, { key: '6m', label: '6M' },
-  { key: 'ytd', label: 'YTD' }, { key: '1y', label: '1Y' }, { key: '3y', label: '3Y' },
-  { key: '5y', label: '5Y' }, { key: 'max', label: 'MAX' },
-];
-
-const PERIOD_MONTHS: Partial<Record<PeriodKey, number>> = { '1m': 1, '3m': 3, '6m': 6, '1y': 12, '3y': 36, '5y': 60 };
-
-function periodCutoff(key: PeriodKey): Date {
-  if (key === 'max') return new Date(0);
-  const now = new Date();
-  if (key === 'ytd') return new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
-  const months = PERIOD_MONTHS[key]!;
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months, now.getUTCDate()));
-}
-
-function findStartIndex(points: PerfPoint[], cutoff: Date): number {
-  if (points.length === 0) return 0;
-  const t = cutoff.getTime();
-  let idx = 0;
-  for (let i = 0; i < points.length; i++) {
-    if (Date.parse(`${points[i].date}T00:00:00Z`) <= t) idx = i;
-    else break;
-  }
-  return idx;
-}
-
-function isPeriodAvailable(points: PerfPoint[], key: PeriodKey): boolean {
-  if (key === 'max') return points.length > 0;
-  const t = periodCutoff(key).getTime();
-  return points.some(p => Date.parse(`${p.date}T00:00:00Z`) <= t);
-}
-
-function normalizeFrom(points: PerfPoint[], startIdx: number): number[] {
-  if (points.length === 0 || startIdx >= points.length) return [];
-  const rawStart = points[startIdx].change_bps / 100;
-  const denom = 100 + rawStart;
-  if (denom === 0) return points.slice(startIdx).map(() => 0);
-  return points.slice(startIdx).map(p => ((p.change_bps / 100) - rawStart) / denom * 100);
-}
-
-function formatReturn(points: PerfPoint[], key: PeriodKey): string {
-  if (!isPeriodAvailable(points, key)) return '—';
-  const vals = normalizeFrom(points, findStartIndex(points, periodCutoff(key)));
-  if (vals.length === 0) return '—';
-  const v = vals[vals.length - 1];
-  return `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`;
-}
-
-function PerformanceChart({ points, isin, fetchedAt }: { points: PerfPoint[]; isin: string; fetchedAt: string }) {
-  const [period, setPeriod] = useState<PeriodKey>('max');
-  const [customDate, setCustomDate] = useState('');
-  // Resolve the cutoff: custom date overrides period
-  const cutoff = useMemo(() => {
-    if (customDate) {
-      const d = new Date(`${customDate}T00:00:00Z`);
-      return isNaN(d.getTime()) ? periodCutoff(period) : d;
-    }
-    return periodCutoff(period);
-  }, [customDate, period]);
-
-  const startIdx = useMemo(() => findStartIndex(points, cutoff), [points, cutoff]);
-  const slice = useMemo(() => points.slice(startIdx), [points, startIdx]);
-  const values = useMemo(() => normalizeFrom(points, startIdx), [points, startIdx]);
-  const minDate = points.length > 0 ? points[0].date : '';
-  const maxDate = points.length > 0 ? points[points.length - 1].date : '';
-
-  return (
-    <Stack gap="sm">
-      {/* Period buttons with return % underneath */}
-      <Group gap={6} align="flex-end" wrap="wrap">
-        {PERIODS.map(p => {
-          const available = isPeriodAvailable(points, p.key);
-          const ret = formatReturn(points, p.key);
-          const isActive = !customDate && period === p.key;
-          const positive = ret.startsWith('+');
-          return (
-            <Stack key={p.key} gap={2} align="center" style={{ minWidth: 0 }}>
-              <Button
-                size="compact-xs"
-                variant={isActive ? 'filled' : 'subtle'}
-                color={isActive ? 'teal' : 'gray'}
-                disabled={!available}
-                onClick={() => { setPeriod(p.key); setCustomDate(''); }}
-                px={8}
-              >
-                {p.label}
-              </Button>
-              <Text
-                size="xs"
-                fw={600}
-                c={!available || ret === '—' ? 'dimmed' : positive ? 'teal' : 'red'}
-                style={{ lineHeight: 1, fontSize: 10 }}
-              >
-                {ret}
-              </Text>
-            </Stack>
-          );
-        })}
-        <Stack gap={2} align="center" style={{ marginLeft: 'auto' }}>
-          <Group gap={4} wrap="nowrap">
-            <TextInput
-              size="xs"
-              type="date"
-              aria-label="Chart start date"
-              value={customDate}
-              min={minDate}
-              max={maxDate}
-              onChange={e => setCustomDate(e.currentTarget.value)}
-              placeholder="From date"
-              styles={{ input: { width: 130, fontSize: 11, height: 24, minHeight: 24, padding: '0 6px' } }}
-            />
-            {customDate && (
-              <ActionIcon size="xs" variant="subtle" color="gray" aria-label="Clear chart start date" onClick={() => setCustomDate('')}>
-                <IconX size={12} />
-              </ActionIcon>
-            )}
-          </Group>
-          <Text size="xs" c="dimmed" style={{ fontSize: 10, lineHeight: 1 }}>
-            {customDate ? (() => {
-              const vals = normalizeFrom(points, startIdx);
-              if (!vals.length) return '—';
-              const v = vals[vals.length - 1];
-              return `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`;
-            })() : 'custom'}
-          </Text>
-        </Stack>
-      </Group>
-
-      {/* SVG chart */}
-      {slice.length === 0 ? (
-        <Text c="dimmed" size="sm" ta="center" py="xl">No data for this period</Text>
-      ) : (
-        <LineChart title={isin+' performance'} labels={slice.map(p=>p.date)}
-          lines={[{name:'Return',color:'var(--mantine-color-teal-5)',values,fill:true}]}
-          format={v=>(v>0?'+':'')+v.toFixed(2)+'%'}/>
-      )}
-      {slice.length > 0 && (
-        <InstrumentRiskMetrics
-          key={`${isin}:${slice[0].date}:${maxDate}:${fetchedAt}`}
-          isin={isin}
-          startDate={slice[0].date}
-          endDate={maxDate}
-        />
-      )}
-    </Stack>
-  );
-}
+import { PerformanceChart, type PerfPoint } from './finder/PerformanceChart';
+import { InstrumentAlternatives } from './finder/InstrumentAlternatives';
 
 const DOMICILE_DATA: Record<string, { flag: string; name: string }> = {
   IE: { flag: '🇮🇪', name: 'Ireland' },
@@ -207,9 +38,6 @@ const DOMICILE_DATA: Record<string, { flag: string; name: string }> = {
   SE: { flag: '🇸🇪', name: 'Sweden' },
   IT: { flag: '🇮🇹', name: 'Italy' },
 };
-
-function fmtTER(bps: number) { return `${(bps / 100).toFixed(2)}%`; }
-function fmtAUM(m: number) { return m >= 1000 ? `€${(m / 1000).toFixed(1)}b` : `€${m}m`; }
 
 export function InstrumentDetailView({
   isin,
@@ -237,11 +65,6 @@ export function InstrumentDetailView({
   const [fetching, setFetching] = useState(false);
   const [fetchError, setFetchError] = useState('');
 
-  const { alternatives, loading: loadingAlts, error: comparisonError, retry } = useInstrumentAlternatives(
-    instrument?.instrument_type === 'etf' && instrument.ucits ? instrument.id : undefined,
-  );
-  const [altsExpanded, setAltsExpanded] = useState(false);
-
   const score = instrument ? computeInstrumentScore(instrument) : null;
 
   const handleFetch = async () => {
@@ -260,73 +83,6 @@ export function InstrumentDetailView({
 
   const [profile] = useProfile();
   const starred = profile.starred_instruments.includes(isin);
-
-  const betterAlternatives = useMemo(() => {
-    if (!instrument) return [];
-
-    const map = new Map<string, InstrumentAlternative>();
-    for (const a of alternatives) {
-      map.set(a.instrument.isin, a);
-    }
-
-    if (instruments.length > 0) {
-      for (const cand of instruments) {
-        if (cand.isin === instrument.isin || cand.id === instrument.id) continue;
-        if (cand.instrument_type !== 'etf' || !cand.ucits || cand.data_status !== 'enriched') continue;
-        if (cand.asset_class !== instrument.asset_class) continue;
-
-        const sameIndex = Boolean(instrument.index_name && cand.index_name && cand.index_name.toLowerCase().trim() === instrument.index_name.toLowerCase().trim());
-        const sameFocus = Boolean(instrument.investment_focus && cand.investment_focus && cand.investment_focus.toLowerCase().trim() === instrument.investment_focus.toLowerCase().trim());
-
-        if (sameIndex || sameFocus) {
-          if (!map.has(cand.isin)) {
-            const matchType = sameIndex ? 'exact_index' : 'same_exposure';
-            const candScore = computeInstrumentScore(cand);
-            map.set(cand.isin, {
-              instrument: cand,
-              match: matchType,
-              better: Boolean(candScore !== null && score !== null && candScore > score),
-              score: candScore ?? 0,
-              reasons: [
-                sameIndex ? `Tracks same index (${cand.index_name})` : `Same exposure (${cand.investment_focus})`,
-                cand.ter_bps < instrument.ter_bps ? `Lower TER (${(cand.ter_bps / 100).toFixed(2)}% vs ${(instrument.ter_bps / 100).toFixed(2)}%)` : '',
-                cand.fund_size_million > instrument.fund_size_million ? `Larger fund (€${cand.fund_size_million}m vs €${instrument.fund_size_million}m)` : '',
-              ].filter(Boolean),
-            });
-          }
-        }
-      }
-    }
-
-    const result: {
-      alt: InstrumentAlternative;
-      inst: Instrument;
-      score: number | null;
-      scoreDiff: number;
-      terSavings: number;
-    }[] = [];
-
-    for (const a of map.values()) {
-      const altInst = a.instrument;
-      const altScore = a.score ?? computeInstrumentScore(altInst);
-      const sDiff = altScore !== null && score !== null ? Math.round((altScore - score) * 10) / 10 : (a.better ? 1 : 0);
-      const isBetter = (altScore !== null && score !== null && altScore > score) || (score === null && altScore !== null) || a.better;
-
-      if (isBetter) {
-        const terDiffBps = (instrument.ter_bps ?? 0) - (altInst.ter_bps ?? 0);
-        result.push({
-          alt: a,
-          inst: altInst,
-          score: altScore,
-          scoreDiff: sDiff,
-          terSavings: terDiffBps / 100,
-        });
-      }
-    }
-
-    result.sort((x, y) => (y.scoreDiff - x.scoreDiff) || (y.terSavings - x.terSavings));
-    return result;
-  }, [instrument, alternatives, instruments, score]);
 
   const load = useCallback(async (refresh = false) => {
     setStatus(refresh ? 'refreshing' : 'loading');
@@ -508,12 +264,12 @@ export function InstrumentDetailView({
       <SimpleGrid cols={{ base: 2, sm: 3, md: 6 }} spacing="sm">
         <Paper withBorder p="xs" radius="sm" ta="center">
           <Text size="11px" c="dimmed" tt="uppercase" fw={600}>TER</Text>
-          <Text size="lg" fw={700} c="teal">{fmtTER(instrument.ter_bps)}</Text>
+          <Text size="lg" fw={700} c="teal">{percent(instrument.ter_bps)}</Text>
         </Paper>
 
         <Paper withBorder p="xs" radius="sm" ta="center">
           <Text size="11px" c="dimmed" tt="uppercase" fw={600}>Fund Size</Text>
-          <Text size="lg" fw={700}>{fmtAUM(instrument.fund_size_million)}</Text>
+          <Text size="lg" fw={700}>{fundSize(instrument.fund_size_million)}</Text>
         </Paper>
 
         <Paper withBorder p="xs" radius="sm" ta="center">
@@ -559,181 +315,8 @@ export function InstrumentDetailView({
         </Paper>
       </SimpleGrid>
 
-      {/* Expandable Section: Similar ETFs with a Better Score */}
       {instrument.instrument_type === 'etf' && (
-        <Card withBorder p={0} radius="md" style={{ overflow: 'hidden' }}>
-          <Box
-            p="sm"
-            style={{
-              cursor: 'pointer',
-              backgroundColor: 'var(--mantine-color-default-hover)',
-              userSelect: 'none',
-            }}
-            onClick={() => setAltsExpanded(v => !v)}
-          >
-            <Group justify="space-between" align="center">
-              <Group gap="xs" align="center">
-                <IconArrowsExchange size={18} color="var(--mantine-color-teal-6)" />
-                <Text fw={700} size="sm">Similar ETFs with a Better Score</Text>
-                {loadingAlts ? (
-                  <Loader size="xs" />
-                ) : comparisonError ? (
-                  <Badge color="orange" variant="light" size="sm">Incomplete</Badge>
-                ) : (
-                  <Badge
-                    size="sm"
-                    variant={betterAlternatives.length > 0 ? 'filled' : 'light'}
-                    color={betterAlternatives.length > 0 ? 'teal' : 'gray'}
-                  >
-                    {betterAlternatives.length} {betterAlternatives.length === 1 ? 'higher-scoring alternative' : 'higher-scoring alternatives'}
-                  </Badge>
-                )}
-              </Group>
-              <Group gap="xs">
-                <Text size="xs" c="dimmed">
-                  {altsExpanded ? 'Hide' : 'Show'}
-                </Text>
-                <ActionIcon variant="subtle" size="sm" color="gray" aria-label="Toggle alternatives table" aria-expanded={altsExpanded}>
-                  {altsExpanded ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
-                </ActionIcon>
-              </Group>
-            </Group>
-          </Box>
-
-          {comparisonError && <LoadError warning title="Could not load all alternatives" message={comparisonError} retry={retry} />}
-          <Collapse expanded={altsExpanded}>
-            <Divider />
-            <Box p="sm">
-              {loadingAlts ? (
-                <Skeleton height={140} radius="sm" />
-              ) : comparisonError && !betterAlternatives.length ? (
-                <Text size="sm" c="dimmed">Retry the comparison to check for higher-scoring ETFs.</Text>
-              ) : betterAlternatives.length === 0 ? (
-                <Stack align="center" py="md" gap="xs">
-                  <Text size="sm" c="dimmed">
-                    No higher-scoring similar ETFs found in catalog.
-                  </Text>
-                  <Text size="xs" c="dimmed">
-                    {score !== null ? `This ETF currently has the top composite score (${score.toFixed(1)}/100) among comparable funds.` : 'Enrich this ETF to compute composite rankings.'}
-                  </Text>
-                </Stack>
-              ) : (
-                <Table.ScrollContainer minWidth={700}>
-                  <Table verticalSpacing="xs" striped highlightOnHover>
-                    <Table.Thead>
-                      <Table.Tr>
-                        <Table.Th>Alternative ETF</Table.Th>
-                        <Table.Th>Score</Table.Th>
-                        <Table.Th>TER</Table.Th>
-                        <Table.Th>Fund Size</Table.Th>
-                        <Table.Th>Policy / Replication</Table.Th>
-                        <Table.Th>Why it's Better</Table.Th>
-                        <Table.Th style={{ textAlign: 'right' }}>Action</Table.Th>
-                      </Table.Tr>
-                    </Table.Thead>
-                    <Table.Tbody>
-                      {betterAlternatives.map(({ alt, inst, score: altScore, scoreDiff, terSavings }) => (
-                        <Table.Tr key={inst.isin}>
-                          <Table.Td>
-                            <Stack gap={2}>
-                              <Group gap={6} align="center">
-                                {inst.ticker && <TickerBadge ticker={inst.ticker} size="xs" />}
-                                <Text
-                                  size="sm"
-                                  fw={600}
-                                  style={{ cursor: onOpenDetail ? 'pointer' : 'default', textDecoration: onOpenDetail ? 'underline' : 'none' }}
-                                  onClick={() => onOpenDetail?.(inst.isin)}
-                                >
-                                  {inst.name}
-                                </Text>
-                              </Group>
-                              <Group gap={4} mt={2}>
-                                <ISINBadge isin={inst.isin} size="xs" />
-                                {isESG(inst) && <Chip size="xs" colorKey="esg">ESG</Chip>}
-                                <Badge size="xs" variant="light" color={alt.match === 'exact_index' ? 'blue' : 'gray'}>
-                                  {alt.match === 'exact_index' ? 'Exact Benchmark' : 'Same Exposure'}
-                                </Badge>
-                              </Group>
-                            </Stack>
-                          </Table.Td>
-                          <Table.Td>
-                            <Group gap={4} align="center">
-                              <Badge size="sm" variant="filled" color="grape">
-                                {altScore !== null ? altScore.toFixed(1) : '—'}
-                              </Badge>
-                              {scoreDiff > 0 && (
-                                <Badge size="xs" variant="light" color="teal">
-                                  +{scoreDiff.toFixed(1)}
-                                </Badge>
-                              )}
-                            </Group>
-                          </Table.Td>
-                          <Table.Td>
-                            <Stack gap={1}>
-                              <Text size="sm" fw={600}>{fmtTER(inst.ter_bps)}</Text>
-                              {terSavings > 0 ? (
-                                <Text size="11px" c="teal" fw={600}>
-                                  -{(terSavings).toFixed(2)}% (Saves €{Math.round(terSavings * 100)}/yr per €10k)
-                                </Text>
-                              ) : terSavings < 0 ? (
-                                <Text size="11px" c="dimmed">
-                                  +{(-terSavings).toFixed(2)}%
-                                </Text>
-                              ) : (
-                                <Text size="11px" c="dimmed">Same cost</Text>
-                              )}
-                            </Stack>
-                          </Table.Td>
-                          <Table.Td>
-                            <Stack gap={1}>
-                              <Text size="sm" fw={600}>{fmtAUM(inst.fund_size_million)}</Text>
-                              {instrument.fund_size_million > 0 && inst.fund_size_million >= instrument.fund_size_million * 1.5 && (
-                                <Text size="11px" c="teal" fw={600}>
-                                  {(inst.fund_size_million / instrument.fund_size_million).toFixed(1)}x larger
-                                </Text>
-                              )}
-                            </Stack>
-                          </Table.Td>
-                          <Table.Td>
-                            <Group gap={4}>
-                              <Chip size="xs" colorKey={inst.distribution === 'accumulating' ? 'acc' : 'dist'}>
-                                {inst.distribution === 'accumulating' ? 'Acc' : 'Dist'}
-                              </Chip>
-                              <ReplicationChip value={inst.replication} size="xs" />
-                            </Group>
-                          </Table.Td>
-                          <Table.Td>
-                            <Stack gap={2}>
-                              {alt.reasons.length > 0 ? (
-                                alt.reasons.slice(0, 2).map((r, i) => (
-                                  <Text key={i} size="xs" c={r.startsWith('Saves') || r.startsWith('Lower') || r.includes('larger') ? 'teal' : 'dimmed'}>
-                                    • {r}
-                                  </Text>
-                                ))
-                              ) : (
-                                <Text size="xs" c="teal">• Higher overall composite score</Text>
-                              )}
-                            </Stack>
-                          </Table.Td>
-                          <Table.Td style={{ textAlign: 'right' }}>
-                            <Button
-                              size="xs"
-                              variant="light"
-                              rightSection={<IconArrowRight size={13} />}
-                              onClick={() => onOpenDetail?.(inst.isin)}
-                            >
-                              View ETF
-                            </Button>
-                          </Table.Td>
-                        </Table.Tr>
-                      ))}
-                    </Table.Tbody>
-                  </Table>
-                </Table.ScrollContainer>
-              )}
-            </Box>
-          </Collapse>
-        </Card>
+        <InstrumentAlternatives instrument={instrument} instruments={instruments} score={score} onOpenDetail={onOpenDetail} />
       )}
 
       {/* Chart card */}

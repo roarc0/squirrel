@@ -897,10 +897,22 @@ test('ETF Explorer shares Finder actions and keeps the category through detail n
     status:503, json:{code:'unavailable',message:'Comparison offline'},
   }), {times:1});
   await failComparison();
+  await page.route('**/v1.InstrumentService/GetInstrumentPerformance', route => route.fulfill({ json:{
+    series:[{date:'2024-01-31'},{date:'2024-02-14',changeBps:'1000'},{date:'2024-02-29',changeBps:'2100'}],
+  }}));
   await page.getByRole('button', {name: 'Details for Atlas Bonds'}).click();
+  const chartDate = page.getByLabel('Chart start date', {exact:true});
+  await chartDate.fill('2024-02-15');
+  await page.getByText('+10.0%', {exact:true}).first().waitFor();
+  await chartDate.fill('2024-02-29');
+  await page.getByText('0.0%', {exact:true}).first().waitFor();
+  await page.getByRole('button',{name:'Clear chart start date'}).click();
+  assert.equal(await chartDate.inputValue(), '');
   const comparisonError = page.getByRole('alert').filter({hasText:'Comparison offline'});
   await comparisonError.waitFor();
-  await page.getByRole('button',{name:'Toggle alternatives table'}).click();
+  const toggle = page.getByRole('button',{name:'Toggle alternatives table'});
+  await toggle.press('Enter');
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
   assert.equal(await page.getByText(/top composite score|No higher-scoring|0 higher-scoring/).count(),0);
   await comparisonError.getByRole('button',{name:'Retry'}).click();
   await page.getByText(/No higher-scoring similar ETFs/).waitFor();

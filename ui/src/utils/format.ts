@@ -63,11 +63,13 @@ export const compactMoney = (value: number, currency: string) => formatMoney(val
 export const signedMoney = (value: number | undefined, currency: string) =>
   (!hideBalancesGlobal && value !== undefined && Number.isFinite(value) && value > 0 ? '+' : '') + money(value, currency);
 
-export function signedPercent(points: number) {
-  if (!Number.isFinite(points)) return '—';
-  const text = points.toFixed(2);
-  return Number(text) === 0 ? '0.00%' : (points > 0 ? '+' : '') + text + '%';
+export function signedPercent(points: number | undefined, digits = 2) {
+  if (points === undefined || !Number.isFinite(points)) return '—';
+  const text = points.toFixed(digits);
+  return Number(text) === 0 ? (0).toFixed(digits) + '%' : (points > 0 ? '+' : '') + text + '%';
 }
+
+export function fundSize(m: number) { return m >= 1000 ? `€${(m / 1000).toFixed(1)}b` : `€${m}m`; }
 
 export const changeColor = (value: number) => value > 0 ? 'var(--gain)' : value < 0 ? 'var(--loss)' : 'dimmed';
 
