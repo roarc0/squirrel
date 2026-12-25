@@ -5,6 +5,7 @@ import {
   computeInstrumentScore,
   isESG,
   matchesFilters,
+  parseSearchTerms,
   resolveInstrumentProvider,
   type InstrumentFilters,
 } from '../../utils/rankFilters';
@@ -86,29 +87,31 @@ export function useCatalogRows(
 
   const matchingRows = useMemo(() => {
     if (similarity) return rows;
-    return rows.filter(({ instrument }) => matchesFilters(instrument, filters));
+    const terms = parseSearchTerms(filters.query, filters.excludeQuery);
+    const asOf = Date.now();
+    return rows.filter(({ instrument }) => matchesFilters(instrument, filters, asOf, terms));
   }, [rows, similarity, filters]);
 
+  const sortStars = !localSortKey || localSortKey === 'starred' ? stars : undefined;
   const sortedRows = useMemo(() => {
-    const list = [...matchingRows];
-    if (!localSortKey || localSortKey === 'starred') {
-      const direction = localSortKey && localSortDir === 'asc' ? 1 : -1;
-      list.sort((a, b) => direction * (Number(stars.has(a.instrument.isin)) - Number(stars.has(b.instrument.isin))));
-    } else {
-      list.sort((a, b) => {
-        const valA = getRowSortValue(a, localSortKey);
-        const valB = getRowSortValue(b, localSortKey);
-        let comp = 0;
-        if (typeof valA === 'string' && typeof valB === 'string') {
-          comp = valA.localeCompare(valB);
-        } else {
-          comp = (valA ?? 0) < (valB ?? 0) ? -1 : (valA ?? 0) > (valB ?? 0) ? 1 : 0;
-        }
-        return localSortDir === 'desc' ? -comp : comp;
-      });
+    if (sortStars) {
+      if (!sortStars.size) return matchingRows;
+      const favorites: CatalogRow[] = [];
+      const others: CatalogRow[] = [];
+      for (const row of matchingRows) {
+        (sortStars.has(row.instrument.isin) ? favorites : others).push(row);
+      }
+      return localSortKey && localSortDir === 'asc' ? others.concat(favorites) : favorites.concat(others);
     }
-    return list;
-  }, [matchingRows, localSortKey, localSortDir, stars]);
+    const direction = localSortDir === 'desc' ? -1 : 1;
+    return matchingRows
+      .map(row => ({ row, value: getRowSortValue(row, localSortKey) ?? 0 }))
+      .sort(({ value: a }, { value: b }) => {
+        if (typeof a === 'string' && typeof b === 'string') return direction * a.localeCompare(b);
+        return direction * (a < b ? -1 : a > b ? 1 : 0);
+      })
+      .map(item => item.row);
+  }, [matchingRows, localSortKey, localSortDir, sortStars]);
 
   const avgTer = useMemo(() => {
     const withTer = matchingRows.filter((r) => r.instrument.ter_bps > 0);

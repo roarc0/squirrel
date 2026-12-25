@@ -1,8 +1,7 @@
 import type { Instrument } from '../api.ts';
+import { bps, n } from './format.ts';
 
-export type Numeric = string | number;
-export const n = (value: Numeric | undefined) => (value === '' || value === undefined ? 0 : Number(value));
-export const bps = (value: Numeric | undefined) => Math.round(n(value) * 100);
+type Numeric = string | number;
 
 export interface InstrumentFilters {
   query: string;
@@ -303,9 +302,9 @@ export function saveCustomPresets(presets: FilterPreset[]) {
 export function matchesFilters(
   instrument: Partial<Instrument>,
   filters: InstrumentFilters,
-  asOf: number = Date.now()
+  asOf: number = Date.now(),
+  { includes, excludes } = parseSearchTerms(filters.query, filters.excludeQuery),
 ): boolean {
-  const { includes, excludes } = parseSearchTerms(filters.query, filters.excludeQuery);
 
   if (includes.length > 0 || excludes.length > 0) {
     const instProvider = resolveInstrumentProvider(instrument);
