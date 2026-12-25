@@ -26,7 +26,7 @@ import {
 import { ScrollPosition } from './components/ScrollPosition';
 import { AppSkeleton, InitialSkeleton } from './components/AppSkeleton';
 import { OpenResource, Resources } from './components/resources/Resources';
-import { readRows, routeRows, type RowKey, type Rows } from './hooks/routeRows';
+import { createRowReader, rowsForRoute, routeRows, type RowKey, type Rows } from './hooks/routeRows';
 import { useQueryParam } from './hooks/useQueryParam';
 import { locationRoute, useWorkspaceRoute } from './hooks/useWorkspaceRoute';
 import {
@@ -72,6 +72,7 @@ export default function App() {
   dataRef.current = data;
   const [error, setError] = useState('');
   const [reloading, setReloading] = useState(false);
+  const reader = useRef<ReturnType<typeof createRowReader>>(null);
   const loadId = useRef(0);
   const load = useCallback(async (opts?: ReloadOptions) => {
     const request = ++loadId.current;
@@ -85,13 +86,15 @@ export default function App() {
       // Refresh every previously opened slice after a write, including empty results.
       const keys = cached
         ? (Object.keys(emptyRows) as RowKey[]).filter(key => key === 'instruments' ? opts?.refreshInstruments : cached[key] !== undefined)
-        : routeRows[initial.section] ?? [];
+        : rowsForRoute(initial);
+      const readRows = createRowReader();
       const [summary, accounts, rows, user] = await Promise.all([
         getSummary(), listAccounts(), readRows(keys), fetchMe(), loadProfile(),
       ]);
       if (request !== loadId.current) return;
+      reader.current = readRows;
       opts?.onLoaded?.();
-      setData(prev => ({ ...prev, summary, accounts, ...rows }));
+      setData(prev => ({ instruments: prev?.instruments, summary, accounts, ...rows }));
       setNeedsLogin(false);
       setError('');
       setCurrentUser(user);
@@ -162,10 +165,11 @@ export default function App() {
   const [mobileNavOpened, setMobileNavOpened] = useState(false);
   const { tick: refreshTick, toggle: handleToggleRefresh } = useContinuousRefresh(currentUser?.google_id);
   useEffect(() => {
-    if (refreshTick?.phase !== 'waiting' || refreshTick.hasError || !dataRef.current?.instruments) return;
+    const previous = dataRef.current?.instruments;
+    if (refreshTick?.phase !== 'waiting' || refreshTick.hasError || !previous) return;
     let active = true;
     listInstruments().then(instruments => {
-      if (active) setData(current => current ? { ...current, instruments: instruments ?? [] } : current);
+      if (active) setData(current => current?.instruments === previous ? { ...current, instruments: instruments ?? [] } : current);
     }).catch(() => {});
     return () => { active = false; };
   }, [refreshTick, currentUser?.google_id]);
@@ -186,7 +190,7 @@ export default function App() {
   const hideBalances = profile.hide_balances;
   const { route, navigate, openSubtab } = useWorkspaceRoute(profile.active_tab);
   const activeTab = route.section;
-  const panelKeys = routeRows[activeTab] ?? noRows;
+  const panelKeys = rowsForRoute(route);
   const dialogKeys = updateMode ? routeRows.review : quickSearchOpened ? routeRows.search : noRows;
   const pending = (key:RowKey) => data?.[key] === undefined;
   const panelLoading = panelKeys.some(pending);
@@ -197,12 +201,13 @@ export default function App() {
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     setRowsError('');
-    if (!data || !missing.length) return;
+    const readRows = reader.current;
+    if (!data || !readRows || !missing.length) return;
     let active = true;
     readRows(missing).then(rows => {
       if (active) setData(current => current === data ? { ...current, ...rows } : current);
     }).catch(cause => {
-      if (!active) return;
+      if (!active || reader.current !== readRows) return;
       if (isUnauthenticatedError(cause)) {
         setData(undefined);
         resetWorkspace();

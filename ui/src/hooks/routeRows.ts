@@ -1,3 +1,4 @@
+import type { RouteState } from '../utils/routes';
 import { listHoldings, listInstruments, listReferenceRates, listSnapshots, listTaxRates } from '../api';
 
 const loaders = {
@@ -19,6 +20,33 @@ export const routeRows: Record<string, RowKey[]> = {
   search: ['holdings', 'instruments'],
 };
 
-export async function readRows(keys: RowKey[]): Promise<Partial<Rows>> {
-  return Object.fromEntries(await Promise.all(keys.map(async key => [key, await loaders[key]()])));
+const investmentTabs: Record<string, RowKey[]> = {
+  targets: ['holdings'],
+  analysis: ['holdings', 'instruments'],
+  performance: ['holdings', 'instruments', 'snapshots'],
+};
+const none: RowKey[] = [];
+
+export function rowsForRoute({ section, subtab }: RouteState) {
+  if (section === 'investments' && subtab) return investmentTabs[subtab] ?? routeRows.investments;
+  return routeRows[section] ?? none;
+}
+
+// One reader per workspace load. Navigation and retries can share unfinished
+// batches, but a write or user switch must never reuse their results.
+export function createRowReader() {
+  const reads = new Map<RowKey, Promise<Rows[RowKey]>>();
+  return async (keys: RowKey[]): Promise<Partial<Rows>> => {
+    return Object.fromEntries(await Promise.all(keys.map(async key => {
+      let read = reads.get(key);
+      if (!read) {
+        read = loaders[key]().catch(error => {
+          reads.delete(key);
+          throw error;
+        });
+        reads.set(key, read);
+      }
+      return [key, await read];
+    })));
+  };
 }

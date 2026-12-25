@@ -2129,6 +2129,38 @@ test('Cold Overview skips catalog and rates, retries a failed catalog and reuses
   assert.deepEqual(requests,['ListInstruments','ListInstruments']);
 });
 
+test('Investment tabs share pending reads and retry only the failed data', async t => {
+  const { page, origin } = await portfolioOnPhone(t);
+  await page.setViewportSize({width:1366,height:840});
+  const catalog = Promise.withResolvers();
+  let reads = 0, taxes = 0, snapshots = 0;
+  await page.route('**/ListInstruments', async route => {
+    reads++;
+    await catalog.promise;
+    await route.fulfill({ json:{} });
+  });
+  await page.route('**/ListSnapshots', route => {
+    snapshots++;
+    return route.fulfill({ json:{} });
+  });
+  await page.route('**/ListTaxRates', route => ++taxes === 1
+    ? route.fulfill({status:503,json:{code:'unavailable',message:'Tax rates offline'}})
+    : route.fulfill({json:{}}));
+  await page.goto(origin+'/investments/targets');
+  const tab = name => page.getByRole('tab',{name,exact:true});
+  await tab('Targets').waitFor();
+  assert.deepEqual([reads,taxes,snapshots],[0,0,0]);
+  const pending = page.waitForRequest('**/ListInstruments');
+  await page.locator('.app-sidebar').getByRole('button',{name:'Instruments',exact:true}).click();
+  await pending;
+  await page.locator('.app-sidebar').getByRole('button',{name:'Investments',exact:true}).click();
+  await page.getByText(/Tax rates offline/).first().waitFor();
+  catalog.resolve();
+  await page.getByRole('button',{name:'Retry loading data'}).click();
+  await tab('Holdings & PAC').waitFor();
+  assert.deepEqual([reads,taxes,snapshots],[1,2,1]);
+});
+
 test('Keyboard navigation follows the selected investment tab', async t => {
   const {page, open} = await portfolioOnPhone(t);
   await open('/investments', 'Investments');
