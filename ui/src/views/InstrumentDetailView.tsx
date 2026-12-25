@@ -20,6 +20,9 @@ import {
   Tooltip,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
+import { useInstrumentAlternatives } from './finder/useInstrumentAlternatives';
+import { LoadError } from '../components/LoadError';
+import { errorMessage } from '../utils/errorMessage';
 import { LineChart } from '../components/LineChart';
 import {
   IconArrowLeft,
@@ -33,7 +36,7 @@ import {
   IconStarFilled,
   IconX,
 } from '@tabler/icons-react';
-import { lookupInstrument, starInstrument, getInstrumentAlternatives, instrumentClient, type Instrument, type InstrumentAlternative } from '../api';
+import { lookupInstrument, starInstrument, instrumentClient, type Instrument, type InstrumentAlternative } from '../api';
 import { setInstrumentStarredInProfile } from '../hooks/useProfile';
 import { Chip, ISINBadge, ReplicationChip, TickerBadge } from '../components/Chip';
 import { InstrumentRiskMetrics } from '../components/InstrumentRiskMetrics';
@@ -234,8 +237,9 @@ export function InstrumentDetailView({
   const [fetching, setFetching] = useState(false);
   const [fetchError, setFetchError] = useState('');
 
-  const [alternatives, setAlternatives] = useState<InstrumentAlternative[]>([]);
-  const [loadingAlts, setLoadingAlts] = useState(false);
+  const { alternatives, loading: loadingAlts, error: comparisonError, retry } = useInstrumentAlternatives(
+    instrument?.instrument_type === 'etf' && instrument.ucits ? instrument.id : undefined,
+  );
   const [altsExpanded, setAltsExpanded] = useState(false);
 
   const score = instrument ? computeInstrumentScore(instrument) : null;
@@ -277,26 +281,6 @@ export function InstrumentDetailView({
       });
     }
   };
-
-  useEffect(() => {
-    if (!instrument?.id || instrument.instrument_type !== 'etf' || !instrument.ucits) {
-      setAlternatives([]);
-      return;
-    }
-    let active = true;
-    setLoadingAlts(true);
-    void getInstrumentAlternatives(instrument.id)
-      .then(res => {
-        if (active) setAlternatives(res ?? []);
-      })
-      .catch(() => {
-        if (active) setAlternatives([]);
-      })
-      .finally(() => {
-        if (active) setLoadingAlts(false);
-      });
-    return () => { active = false; };
-  }, [instrument?.id, instrument?.instrument_type, instrument?.ucits]);
 
   const betterAlternatives = useMemo(() => {
     if (!instrument) return [];
@@ -376,7 +360,7 @@ export function InstrumentDetailView({
       setFetchedAt(res.fetchedAt ?? '');
       setStatus('idle');
     } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : String(e));
+      setErrorMsg(errorMessage(e));
       setStatus('error');
     }
   }, [isin]);
@@ -613,6 +597,8 @@ export function InstrumentDetailView({
                 <Text fw={700} size="sm">Similar ETFs with a Better Score</Text>
                 {loadingAlts ? (
                   <Loader size="xs" />
+                ) : comparisonError ? (
+                  <Badge color="orange" variant="light" size="sm">Incomplete</Badge>
                 ) : (
                   <Badge
                     size="sm"
@@ -627,18 +613,21 @@ export function InstrumentDetailView({
                 <Text size="xs" c="dimmed">
                   {altsExpanded ? 'Hide' : 'Show'}
                 </Text>
-                <ActionIcon variant="subtle" size="sm" color="gray" aria-label="Toggle alternatives table">
+                <ActionIcon variant="subtle" size="sm" color="gray" aria-label="Toggle alternatives table" aria-expanded={altsExpanded}>
                   {altsExpanded ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
                 </ActionIcon>
               </Group>
             </Group>
           </Box>
 
+          {comparisonError && <LoadError warning title="Could not load all alternatives" message={comparisonError} retry={retry} />}
           <Collapse expanded={altsExpanded}>
             <Divider />
             <Box p="sm">
               {loadingAlts ? (
                 <Skeleton height={140} radius="sm" />
+              ) : comparisonError && !betterAlternatives.length ? (
+                <Text size="sm" c="dimmed">Retry the comparison to check for higher-scoring ETFs.</Text>
               ) : betterAlternatives.length === 0 ? (
                 <Stack align="center" py="md" gap="xs">
                   <Text size="sm" c="dimmed">
@@ -774,10 +763,7 @@ export function InstrumentDetailView({
         {status === 'loading' ? (
           <Skeleton height={300} radius="sm" />
         ) : status === 'error' && series.length === 0 ? (
-          <Stack align="center" py="xl" gap="xs">
-            <Text c="red" size="sm">{errorMsg || 'Could not load performance data'}</Text>
-            <Button size="xs" variant="light" onClick={() => void load(false)}>Retry</Button>
-          </Stack>
+          <LoadError title="Could not load performance data" message={errorMsg} retry={() => void load(false)} />
         ) : series.length === 0 ? (
           <Stack align="center" py="xl" gap="xs">
             <Text c="dimmed" size="sm">No performance data loaded yet</Text>

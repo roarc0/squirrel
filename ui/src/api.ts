@@ -595,8 +595,8 @@ export async function starInstrument(isin: string, starred: boolean): Promise<vo
   await instrumentClient.starInstrument({ isin, starred });
 }
 
-export async function getInstrumentAlternatives(id: number | bigint): Promise<InstrumentAlternative[]> {
-  const res = await instrumentClient.getInstrumentAlternatives({ id: BigInt(id) });
+export async function getInstrumentAlternatives(id: number | bigint, signal: AbortSignal): Promise<InstrumentAlternative[]> {
+  const res = await instrumentClient.getInstrumentAlternatives({ id: BigInt(id) }, { signal });
   return (res.alternatives ?? []).map((a: any) => ({
     instrument: protoToInstrument(a.instrument),
     match: a.match as InstrumentAlternative['match'],

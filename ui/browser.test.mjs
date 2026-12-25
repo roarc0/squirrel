@@ -860,12 +860,28 @@ test('ETF Explorer shares Finder actions and keeps the category through detail n
   assert.equal(await page.getByLabel('Search catalog',{exact:true}).inputValue(), 'Bonds');
   await page.getByRole('tab', {name: 'Discover'}).click();
   await page.getByRole('button', {name: /Fixed income/}).click();
+  const failComparison = () => page.route('**/v1.InstrumentService/GetInstrumentAlternatives', r => r.fulfill({
+    status:503, json:{code:'unavailable',message:'Comparison offline'},
+  }), {times:1});
+  await failComparison();
   await page.getByRole('button', {name: 'Details for Atlas Bonds'}).click();
+  const comparisonError = page.getByRole('alert').filter({hasText:'Comparison offline'});
+  await comparisonError.waitFor();
+  await page.getByRole('button',{name:'Toggle alternatives table'}).click();
+  assert.equal(await page.getByText(/top composite score|No higher-scoring|0 higher-scoring/).count(),0);
+  await comparisonError.getByRole('button',{name:'Retry'}).click();
+  await page.getByText(/No higher-scoring similar ETFs/).waitFor();
   await page.getByRole('button', {name: 'Back to finder'}).click();
   await page.getByRole('button', {name: 'Details for Atlas Bonds'}).waitFor();
   await page.setViewportSize({width: 1366, height: 900});
   await page.reload();
   await page.getByRole('button', {name: 'Details for Atlas Bonds'}).waitFor();
+  await failComparison();
+  await page.goto(new URL('/instruments?similarity='+first,page.url()).href);
+  await comparisonError.waitFor();
+  assert.equal(await page.getByText(/No comparable instruments|0 comparable instruments/).count(),0);
+  await comparisonError.getByRole('button',{name:'Retry'}).click();
+  await page.getByText('No comparable instruments',{exact:true}).waitFor();
   assert.deepEqual(errors, []);
 });
 

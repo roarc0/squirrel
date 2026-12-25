@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { notifications } from '@mantine/notifications';
 import {
   Alert,
@@ -18,10 +18,8 @@ import { IconCompass, IconSearch, IconStar, IconStarFilled } from '@tabler/icons
 import {
   lookupInstrument,
   starInstrument,
-  getInstrumentAlternatives,
   deleteInstrument,
   type Instrument,
-  type InstrumentAlternative,
 } from '../api';
 import { InstrumentModal } from '../components/InstrumentModal';
 import { CompareModal } from '../components/CompareModal';
@@ -37,6 +35,8 @@ import { ViewShell } from '../components/ViewShell';
 import { SectionHeader } from '../components/SectionHeader';
 import { loadSavedFilters, saveFilters, type InstrumentFilters } from '../utils/rankFilters';
 
+import { useInstrumentAlternatives } from './finder/useInstrumentAlternatives';
+import { LoadError } from '../components/LoadError';
 import { CatalogSync } from './finder/CatalogSync';
 import { CatalogImport } from './finder/CatalogImport';
 import { useCatalogRows } from './finder/useCatalogRows';
@@ -69,8 +69,6 @@ export function InstrumentFinderView({
   const [rawSimilarity, setSimilarity] = useQueryParam('similarity');
   const similarity = rawSimilarity.toUpperCase();
   const discovering = !similarity && finder === 'discover';
-  const [alternatives, setAlternatives] = useState<InstrumentAlternative[]>([]);
-  const [loadingAlternatives, setLoadingAlternatives] = useState(false);
 
   const [page, setPage] = useQueryParamInt('page', 1);
   const [pageSize, setPageSize] = useQueryParamInt('pageSize', 50);
@@ -156,6 +154,7 @@ export function InstrumentFinderView({
 
   const similarTo = instruments.find((instrument) => instrument.isin === similarity);
 
+  const { alternatives, loading: loadingAlternatives, error: comparisonError, retry } = useInstrumentAlternatives(similarTo?.id);
   const { rows, matchingRows, sortedRows, avgTer } = useCatalogRows(
     instruments,
     alternatives,
@@ -203,38 +202,6 @@ export function InstrumentFinderView({
   );
 
   const [, setProfileField] = useProfile();
-  useEffect(() => {
-    if (!similarity) {
-      setAlternatives([]);
-      setLoadingAlternatives(false);
-      return;
-    }
-    if (!similarTo) {
-      setAlternatives([]);
-      setLoadingAlternatives(false);
-      setError(`Similarity instrument ${similarity} is not in the local catalog`);
-      return;
-    }
-    let active = true;
-    setLoadingAlternatives(true);
-    void getInstrumentAlternatives(similarTo.id)
-      .then((result) => {
-        if (active) {
-          setAlternatives(result ?? []);
-          setError('');
-        }
-      })
-      .catch((cause) => {
-        if (active) setError(cause instanceof Error ? cause.message : String(cause));
-      })
-      .finally(() => {
-        if (active) setLoadingAlternatives(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [similarity, similarTo?.id]);
-
   const [catalogToolsOpen, setCatalogToolsOpen] = useState(false);
 
   return (
@@ -274,8 +241,9 @@ export function InstrumentFinderView({
           onClose={() => setSimilarityFilter()}
           mb="sm"
         >
-          {loadingAlternatives
-            ? 'Loading comparable instruments…'
+          {!similarTo ? `Similarity instrument ${similarity} is not in the local catalog`
+            : loadingAlternatives ? 'Loading comparable instruments…'
+            : comparisonError ? 'Remove this filter to return to the full catalog.'
             : `${alternatives.length} comparable instruments · remove this filter to return to the full catalog.`}
         </Alert>
       )}
@@ -328,6 +296,8 @@ export function InstrumentFinderView({
             </Group>
           )}
         />
+      ) : similarity && !similarTo ? null : comparisonError ? (
+        <LoadError title="Could not load comparable instruments" message={comparisonError} retry={retry} />
       ) : loadingAlternatives ? (
         <Group justify="center" p="xl">
           <Loader />
