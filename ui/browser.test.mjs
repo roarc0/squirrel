@@ -2498,6 +2498,10 @@ test('Market cards, charts and search use the shell palette in both themes', asy
       return [s.backgroundColor,s.borderRightColor,s.color];
     });
     const shell = await colors(page.locator('.app-sidebar'));
+    assert.equal(await page.locator('.sidebar-user-card').getByText('Personal Portfolio',{exact:true}).count(),1);
+    assert.equal(await page.getByText(/stash, track & grow/i).count(),1);
+    assert.equal(await page.getByText('recessiondashboard.com',{exact:true}).count(),1);
+    assert.equal(await page.getByRole('link',{name:'recessiondashboard.com'}).getAttribute('href'),'https://recessiondashboard.com/');
     const panel = label => page.getByText(label,{exact:true}).first().locator('xpath=ancestor::*[contains(@class,"mantine-Paper-root")][1]');
     for (const label of ['Risk Sentiment & Allocation','Recession Score & Signals','Deposit facility','Example index','Policy rates history']) {
       assert.deepEqual(await colors(panel(label)),shell,scheme+' '+label);

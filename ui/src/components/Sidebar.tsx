@@ -93,11 +93,7 @@ export function Sidebar(props: SidebarProps) {
     onToggleRefresh,
   } = props;
   const userName = formatUserName(currentUser);
-  const userSubtitle = currentUser?.is_admin
-    ? 'Admin'
-    : currentUser?.email
-    ? currentUser.email
-    : 'Personal Portfolio';
+  const userSubtitle = currentUser?.is_admin ? 'Admin' : currentUser?.email;
 
   const intent = (key:string) => ({
     onPointerEnter: () => onIntent(key),
@@ -429,17 +425,15 @@ export function Sidebar(props: SidebarProps) {
               <Text size="xs" fw={650} truncate lh={1.2}>
                 {userName}
               </Text>
-              <Text size="11px" c="dimmed" truncate lh={1.2}>
-                {userSubtitle}
-              </Text>
+              {userSubtitle && (
+                <Text size="11px" c="dimmed" truncate lh={1.2}>
+                  {userSubtitle}
+                </Text>
+              )}
             </div>
             <IconChevronRight size={14} style={{ opacity: 0.5 }} />
           </UnstyledButton>
         </UserMenu>
-
-        <Text size="10px" c="dimmed" ta="center" style={{ letterSpacing: '0.02em' }}>
-          squirrel · stash, track & grow
-        </Text>
       </Stack>
     </aside>
   );

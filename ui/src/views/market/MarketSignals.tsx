@@ -86,10 +86,7 @@ export function RecessionGaugeCard({ metrics }: { metrics: MarketMetric[] }) {
       <Stack gap="md">
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>
-            <Group gap="xs">
-              <Text fw={700} fz="lg">Recession Score & Signals</Text>
-              <Badge color="blue" variant="light" size="xs">recessiondashboard.com</Badge>
-            </Group>
+            <Text fw={700} fz="lg">Recession Score & Signals</Text>
             <Text size="xs" c="dimmed">Composite recession indicator tracking pre-recession signals.</Text>
           </Stack>
           <Anchor href="https://recessiondashboard.com/" target="_blank" rel="noreferrer" size="xs">

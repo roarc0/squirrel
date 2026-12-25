@@ -10,6 +10,10 @@ Use consistent type, spacing, borders, surface depth, headers, toolbars and acti
 
 Use `--canvas` for the page, `--surface` for cards and dialogs, `--quiet` for inset panels and `--line` for borders. These colors live in [styles.css](../ui/src/styles.css). [userTheme.ts](../ui/src/utils/userTheme.ts) applies them to Mantine controls and provides `seriesColor` so switching accents keeps chart lines distinct. The [browser suite](../ui/browser.test.mjs) checks Market Context and search against the sidebar in both themes.
 
+[LineChart](../ui/src/components/LineChart.tsx) starts with every series enabled. Use its legend to toggle individual lines. The axis and tooltip show the same dates, including the day when available. Arrow keys move one point. Home and End inspect the first and last points in the visible range. Drag to zoom and press Escape to reset.
+
+[EditorModal](../ui/src/components/EditorModal.tsx) keeps Cancel and Save in view while fields scroll. Account, investment, instrument and snapshot editors use it. Enter in a field leaves saving to the Save button. A failed request keeps the draft open with the error beside the actions. Check that blank required amounts stop submission and explicit zeros still save.
+
 ## 2. Investments
 
 Keep holdings and PAC together. Compare current weights, target weights and future contributions using distinct labels. Keep the chart and primary totals high on the page. Put account and currency scope where it applies to all four tabs. The sketch shows selected rows.
